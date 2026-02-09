@@ -15,7 +15,9 @@
     "@fastify/cors": "^10.x",
     "@fastify/websocket": "^11.x",
     "@flowcode/types": "workspace:*",
+    "@prisma/client": "^7.3.0",
     "fastify": "^5.x",
+    "prisma": "^7.3.0",
     "zod": "^3.x"
   },
   "devDependencies": {

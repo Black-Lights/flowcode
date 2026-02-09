@@ -15,5 +15,8 @@
   ],
   "github.copilot.chat.reviewSelection.instructions": [
     { "file": ".github/agents/Reviewer.agent.md" }
-  ]
+  ],
+  "chat.tools.terminal.autoApprove": {
+    "pnpm": true
+  }
 }

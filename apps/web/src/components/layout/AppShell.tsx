@@ -1,0 +1,144 @@
+import { useCallback, useState } from 'react';
+
+import { CanvasView } from '../canvas/CanvasView';
+import { CacheTray } from '../panels/CacheTray';
+import { ModuleSearch } from '../panels/ModuleSearch';
+
+import { CanvasToolbar } from './CanvasToolbar';
+
+// ============================================================
+//  Props
+// ============================================================
+
+interface AppShellProps {
+  className?: string;
+}
+
+// ============================================================
+//  AppShell — main layout
+// ============================================================
+//
+//  ┌──────────────────────────────────────────────────┐
+//  │  Toolbar (top bar)                                │
+//  ├────────┬─────────────────────────────┬───────────┤
+//  │ Search │       Canvas (React Flow)   │ Property  │
+//  │ Sidebar│                             │  Editor   │
+//  │ (left) │                             │  (right)  │
+//  ├────────┴─────────────────────────────┴───────────┤
+//  │  Cache Tray (bottom)                              │
+//  └──────────────────────────────────────────────────┘
+
+export const AppShell = ({ className = '' }: AppShellProps) => {
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(false);
+  const [bottomOpen, setBottomOpen] = useState(true);
+
+  const handleToggleLeft = useCallback(() => {
+    setLeftOpen((v) => !v);
+  }, []);
+  const handleToggleRight = useCallback(() => {
+    setRightOpen((v) => !v);
+  }, []);
+  const handleToggleBottom = useCallback(() => {
+    setBottomOpen((v) => !v);
+  }, []);
+
+  return (
+    <div className={`flex h-screen w-screen flex-col bg-surface ${className}`}>
+      {/* ---- Top toolbar ---- */}
+      <CanvasToolbar />
+
+      {/* ---- Main area ---- */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* ---- Left sidebar: Module Search ---- */}
+        {leftOpen && (
+          <aside className="flex w-64 shrink-0 flex-col border-r border-default bg-surface">
+            <div className="flex items-center justify-between border-b border-default px-3 py-2">
+              <span className="text-xs font-semibold text-secondary">Modules</span>
+              <button
+                type="button"
+                onClick={handleToggleLeft}
+                className="text-xs text-tertiary hover:text-primary"
+              >
+                ✕
+              </button>
+            </div>
+            <ModuleSearch className="flex-1" />
+          </aside>
+        )}
+
+        {/* Toggle button when sidebar is collapsed */}
+        {!leftOpen && (
+          <button
+            type="button"
+            onClick={handleToggleLeft}
+            className="flex w-6 shrink-0 items-center justify-center border-r border-default bg-surface-secondary text-tertiary hover:text-primary"
+          >
+            ▶
+          </button>
+        )}
+
+        {/* ---- Center: Canvas ---- */}
+        <main className="relative flex-1">
+          <CanvasView />
+        </main>
+
+        {/* ---- Right sidebar: Property Editor (Phase 1 placeholder) ---- */}
+        {rightOpen && (
+          <aside className="flex w-72 shrink-0 flex-col border-l border-default bg-surface">
+            <div className="flex items-center justify-between border-b border-default px-3 py-2">
+              <span className="text-xs font-semibold text-secondary">Properties</span>
+              <button
+                type="button"
+                onClick={handleToggleRight}
+                className="text-xs text-tertiary hover:text-primary"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex flex-1 items-center justify-center p-4 text-xs text-tertiary">
+              Select a block to edit its properties.
+            </div>
+          </aside>
+        )}
+
+        {!rightOpen && (
+          <button
+            type="button"
+            onClick={handleToggleRight}
+            className="flex w-6 shrink-0 items-center justify-center border-l border-default bg-surface-secondary text-tertiary hover:text-primary"
+          >
+            ◀
+          </button>
+        )}
+      </div>
+
+      {/* ---- Bottom: Cache Tray / Artifact Panel ---- */}
+      {bottomOpen && (
+        <div className="border-t border-default bg-surface">
+          <div className="flex items-center justify-between border-b border-default px-3 py-1">
+            <span className="text-xs font-semibold text-secondary">Cache Tray</span>
+            <button
+              type="button"
+              onClick={handleToggleBottom}
+              className="text-xs text-tertiary hover:text-primary"
+            >
+              ✕
+            </button>
+          </div>
+          <CacheTray />
+        </div>
+      )}
+
+      {!bottomOpen && (
+        <button
+          type="button"
+          onClick={handleToggleBottom}
+          className="border-t border-default bg-surface-secondary px-3 py-1 text-xs text-tertiary hover:text-primary"
+        >
+          ▲ Cache Tray
+        </button>
+      )}
+    </div>
+  );
+};

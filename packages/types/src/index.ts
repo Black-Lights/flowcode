@@ -1,6 +1,9 @@
 // Graph types
 export * from './graph';
 
+// Module definitions
+export * from './modules';
+
 // Artifact types
 export * from './artifacts';
 

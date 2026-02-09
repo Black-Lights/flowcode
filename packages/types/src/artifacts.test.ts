@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CodePreviewArtifactSchema,
   ConfidenceScoreArtifactSchema,
+  DataShapeArtifactSchema,
+  ExecutionSummaryArtifactSchema,
   PlanArtifactSchema,
   ValidationReportArtifactSchema,
-  DataShapeArtifactSchema,
-  CodePreviewArtifactSchema,
-  ExecutionSummaryArtifactSchema,
 } from './artifacts';
 import { createTestConfidenceArtifact, createTestPlanArtifact } from './test-utils/factories';
 

@@ -12,8 +12,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@flowcode/ai-client": "workspace:*",
     "@flowcode/types": "workspace:*",
-    "@flowcode/ai-client": "workspace:*"
+    "zod": "^3.x"
   },
   "devDependencies": {
     "@flowcode/eslint-config": "workspace:*",

@@ -1,0 +1,208 @@
+import { Handle, Position } from '@xyflow/react';
+import type { NodeProps } from '@xyflow/react';
+import { useCallback, useState } from 'react';
+
+import type { FlowNodeData, Port } from '@flowcode/types';
+
+import { useCanvasStore } from '../../stores/canvas-store';
+
+// ============================================================
+//  Port-type colour palette (CSS variable fallbacks)
+// ============================================================
+
+const PORT_COLOR: Record<string, string> = {
+  dataframe: '#3b82f6',
+  series: '#8b5cf6',
+  string: '#10b981',
+  number: '#f59e0b',
+  boolean: '#ef4444',
+  image: '#ec4899',
+  model: '#6366f1',
+  array: '#06b6d4',
+  file: '#78716c',
+  dict: '#14b8a6',
+  any: '#9ca3af',
+};
+
+// ============================================================
+//  Category header colour map
+// ============================================================
+
+const CATEGORY_BG: Record<string, string> = {
+  'data-io': 'bg-blue-600',
+  'data-transform': 'bg-violet-600',
+  'data-clean': 'bg-emerald-600',
+  'ml-model': 'bg-amber-600',
+  'ml-evaluate': 'bg-rose-600',
+  visualization: 'bg-pink-600',
+  utility: 'bg-slate-600',
+  custom: 'bg-gray-600',
+};
+
+// ============================================================
+//  Small Port Handle
+// ============================================================
+
+interface PortHandleProps {
+  port: Port;
+  nodeId: string;
+}
+
+const PortHandle = ({ port, nodeId }: PortHandleProps) => {
+  const [tooltipVisible, setTooltipVisible] = useState(false);
+  const isInput = port.direction === 'input';
+  const handleId = `${nodeId}-${port.direction}-${port.id}`;
+
+  const handleMouseEnter = useCallback(() => {
+    setTooltipVisible(true);
+  }, []);
+  const handleMouseLeave = useCallback(() => {
+    setTooltipVisible(false);
+  }, []);
+
+  return (
+    <div
+      className={`relative flex items-center ${isInput ? '' : 'flex-row-reverse'} gap-1 py-0.5`}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
+      <Handle
+        type={isInput ? 'target' : 'source'}
+        position={isInput ? Position.Left : Position.Right}
+        id={handleId}
+        className="!h-2.5 !w-2.5 !rounded-full !border-2 !border-white"
+        style={{ backgroundColor: PORT_COLOR[port.dataType] ?? '#9ca3af' }}
+      />
+      <span className={`text-xs text-secondary ${isInput ? 'pl-3' : 'pr-3'}`}>
+        {port.label}
+        {port.required && <span className="text-red-400">*</span>}
+      </span>
+
+      {/* Tooltip on hover */}
+      {tooltipVisible && (
+        <div
+          className={`absolute z-50 w-40 rounded-md border border-default bg-surface-secondary p-2 text-xs shadow-lg ${
+            isInput ? 'left-4' : 'right-4'
+          } top-full mt-1`}
+        >
+          <p className="font-medium text-primary">{port.label}</p>
+          <p className="text-tertiary">Type: {port.dataType}</p>
+          <p className="text-tertiary">{port.required ? 'Required' : 'Optional'}</p>
+          <p className="mt-1 text-secondary">{port.description}</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============================================================
+//  Props
+// ============================================================
+
+type BlockNodeProps = NodeProps & {
+  data: FlowNodeData;
+};
+
+// ============================================================
+//  BlockNode Component
+// ============================================================
+
+export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
+  const [collapsed, setCollapsed] = useState(false);
+  const cacheNode = useCanvasStore((s) => s.cacheNode);
+
+  const inputPorts = data.ports.filter((p) => p.direction === 'input');
+  const outputPorts = data.ports.filter((p) => p.direction === 'output');
+
+  const handleToggleCollapse = useCallback(() => {
+    setCollapsed((prev) => !prev);
+  }, []);
+
+  const handleCache = useCallback(() => {
+    cacheNode(id);
+  }, [cacheNode, id]);
+
+  const categoryBg = CATEGORY_BG[data.category] ?? 'bg-gray-600';
+
+  return (
+    <div
+      className={`min-w-40 rounded-lg border-2 bg-surface shadow-md transition-colors ${
+        selected ? 'border-accent-primary' : 'border-default'
+      }`}
+    >
+      {/* Header */}
+      <div
+        className={`flex items-center justify-between rounded-t-md px-3 py-1.5 text-white ${categoryBg}`}
+      >
+        <span className="truncate text-xs font-semibold">{data.label}</span>
+        <div className="flex items-center gap-1">
+          {/* Confidence badge slot — invisible until Phase 1B */}
+          <span className="hidden" data-slot="confidence-badge" />
+          <button
+            type="button"
+            onClick={handleCache}
+            className="rounded p-0.5 text-white/60 hover:text-white"
+            title="Cache block"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleCollapse}
+            className="rounded p-0.5 text-white/60 hover:text-white"
+            title={collapsed ? 'Expand' : 'Collapse'}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              {collapsed ? (
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+              )}
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Body — ports */}
+      {!collapsed && (
+        <div className="flex justify-between gap-4 px-1 py-2">
+          {/* Input ports — left side */}
+          <div className="flex flex-col">
+            {inputPorts.map((port) => (
+              <PortHandle key={port.id} port={port} nodeId={id} />
+            ))}
+          </div>
+          {/* Output ports — right side */}
+          <div className="flex flex-col items-end">
+            {outputPorts.map((port) => (
+              <PortHandle key={port.id} port={port} nodeId={id} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Collapsed hint */}
+      {collapsed && (
+        <div className="px-3 py-1 text-center text-xs text-tertiary">
+          {String(inputPorts.length)} in / {String(outputPorts.length)} out
+        </div>
+      )}
+    </div>
+  );
+};

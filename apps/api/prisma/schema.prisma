@@ -1,0 +1,57 @@
+// FlowCode — Prisma Schema
+// PostgreSQL database for projects, quotas, and knowledge patterns
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+//  Project — user pipeline graphs
+// ============================================================
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  language    String   @default("python")
+  graphJson   Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  userId      String
+}
+
+// ============================================================
+//  Quota — per-user AI token tracking (Phase 1B, schema ready now)
+// ============================================================
+
+model UserQuota {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  tokensUsed  Int      @default(0)
+  tokensLimit Int      @default(5000)
+  periodStart DateTime @default(now())
+  periodEnd   DateTime
+  tier        String   @default("free")
+}
+
+// ============================================================
+//  Knowledge Base — user patterns (Phase 2A, schema ready now)
+// ============================================================
+
+model KnowledgePattern {
+  id          String   @id @default(cuid())
+  userId      String
+  patternType String   // 'block-cooccurrence', 'parameter-preference', 'connection-pattern', 'error-resolution'
+  patternData Json
+  frequency   Int      @default(1)
+  lastUsedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([userId, patternType])
+  @@index([userId, lastUsedAt])
+}
