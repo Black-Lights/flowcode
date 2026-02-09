@@ -7,6 +7,14 @@ import type { FlowNodeData, Port } from '@flowcode/types';
 import { useCanvasStore } from '../../stores/canvas-store';
 
 // ============================================================
+//  Helpers — stop event propagation for buttons inside nodes
+// ============================================================
+
+const stopPropagation = (e: React.MouseEvent) => {
+  e.stopPropagation();
+};
+
+// ============================================================
 //  Port-type colour palette (CSS variable fallbacks)
 // ============================================================
 
@@ -81,14 +89,14 @@ const PortHandle = ({ port, nodeId }: PortHandleProps) => {
       {/* Tooltip on hover */}
       {tooltipVisible && (
         <div
-          className={`absolute z-50 w-40 rounded-md border border-default bg-surface-secondary p-2 text-xs shadow-lg ${
+          className={`absolute z-[100] w-44 rounded-md border border-gray-200 bg-white p-2 text-xs shadow-xl pointer-events-none ${
             isInput ? 'left-4' : 'right-4'
-          } top-full mt-1`}
+          } bottom-full mb-1`}
         >
-          <p className="font-medium text-primary">{port.label}</p>
-          <p className="text-tertiary">Type: {port.dataType}</p>
-          <p className="text-tertiary">{port.required ? 'Required' : 'Optional'}</p>
-          <p className="mt-1 text-secondary">{port.description}</p>
+          <p className="font-semibold text-gray-900">{port.label}</p>
+          <p className="text-gray-500">Type: {port.dataType}</p>
+          <p className="text-gray-500">{port.required ? 'Required' : 'Optional'}</p>
+          {port.description && <p className="mt-1 text-gray-600">{port.description}</p>}
         </div>
       )}
     </div>
@@ -141,6 +149,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           <button
             type="button"
             onClick={handleCache}
+            onMouseDown={stopPropagation}
             className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
             title="Cache block"
           >
@@ -158,6 +167,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           <button
             type="button"
             onClick={handleToggleCollapse}
+            onMouseDown={stopPropagation}
             className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
             title={collapsed ? 'Expand' : 'Collapse'}
           >
