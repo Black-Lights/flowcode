@@ -11,8 +11,14 @@ export * from './ai/provider';
 export * from './api/contracts';
 export * from './api/quota';
 
+// Tool interface
+export * from './tools';
+
 // Environment config
 export * from './config';
 
 // Errors
 export * from './errors';
+
+// Test utilities
+export * from './test-utils/factories';
