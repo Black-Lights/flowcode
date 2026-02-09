@@ -15,11 +15,13 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { FlowNodeData, ModuleDefinition } from '@flowcode/types';
+import { findPortByHandle, validateConnectionByHandles } from '@flowcode/graph-engine';
+import type { FlowNodeData, ModuleDefinition, PortDataType, PortDirection } from '@flowcode/types';
 import { createEdgeId, createNodeId } from '@flowcode/types';
 
 import { useCanvasStore } from '../../stores/canvas-store';
 
+import { edgeTypes } from './edge-types';
 import { nodeTypes } from './node-types';
 
 // ============================================================
@@ -41,7 +43,10 @@ const toRfEdges = (edges: ReturnType<typeof useCanvasStore.getState>['edges']): 
     sourceHandle: e.sourceHandle,
     target: e.target,
     targetHandle: e.targetHandle,
-    type: 'smoothstep',
+    type: 'custom',
+    data: {
+      validationLevel: e.validationLevel,
+    },
   }));
 
 // ============================================================
@@ -93,6 +98,14 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
     }
     setRfEdges(toRfEdges(storeEdges));
   }, [storeEdges]);
+
+  // ---- Connection-in-progress state for snap-to-valid-ports ----
+  const [connectingFrom, setConnectingFrom] = useState<{
+    nodeId: string;
+    portId: string;
+    portType: PortDataType;
+    direction: PortDirection;
+  } | null>(null);
 
   // ---- RF change handlers ----
   const handleNodesChange = useCallback((changes: NodeChange[]) => {
@@ -160,31 +173,76 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
     event.dataTransfer.dropEffect = 'move';
   }, []);
 
-  // ---- Connection handler ----
+  // ---- Connection handler with validation ----
   const handleConnect = useCallback(
     (connection: Connection) => {
       if (!connection.source || !connection.target) return;
       if (!connection.sourceHandle || !connection.targetHandle) return;
 
-      const edgeId = createEdgeId(
-        connection.source,
-        connection.sourceHandle,
-        connection.target,
-        connection.targetHandle,
-      );
+      // Validate the connection using graph-engine
+      try {
+        const result = validateConnectionByHandles(
+          connection.sourceHandle,
+          connection.targetHandle,
+          storeNodes,
+          storeEdges,
+        );
 
-      addEdge({
-        id: edgeId,
-        source: connection.source,
-        sourceHandle: connection.sourceHandle,
-        target: connection.target,
-        targetHandle: connection.targetHandle,
-        validated: false,
-        validationLevel: 'ok',
+        if (!result.valid) {
+          // Connection rejected — error level
+          // TODO: show toast notification (Phase 1B)
+          return;
+        }
+
+        const edgeId = createEdgeId(
+          connection.source,
+          connection.sourceHandle,
+          connection.target,
+          connection.targetHandle,
+        );
+
+        skipNextEdgeSync.current = true;
+        addEdge({
+          id: edgeId,
+          source: connection.source,
+          sourceHandle: connection.sourceHandle,
+          target: connection.target,
+          targetHandle: connection.targetHandle,
+          validated: true,
+          validationLevel: result.level,
+        });
+      } catch {
+        // Handle parsing errors gracefully — reject the connection
+        // TODO: show toast notification (Phase 1B)
+      }
+    },
+    [addEdge, storeNodes, storeEdges],
+  );
+
+  // ---- Connection start/end for snap-to-valid-ports ----
+  const handleConnectStart = useCallback(
+    (
+      _event: MouseEvent | TouchEvent,
+      params: { nodeId: string | null; handleId: string | null },
+    ) => {
+      if (!params.nodeId || !params.handleId) return;
+
+      const portInfo = findPortByHandle(params.handleId, storeNodes);
+      if (!portInfo) return;
+
+      setConnectingFrom({
+        nodeId: params.nodeId,
+        portId: portInfo.port.id,
+        portType: portInfo.port.dataType,
+        direction: portInfo.port.direction,
       });
     },
-    [addEdge],
+    [storeNodes],
   );
+
+  const handleConnectEnd = useCallback(() => {
+    setConnectingFrom(null);
+  }, []);
 
   // ---- Selection handling ----
   const handleSelectionChange = useCallback(
@@ -199,15 +257,24 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   );
 
   return (
-    <div className={`h-full w-full ${className}`} onDrop={handleDrop} onDragOver={handleDragOver}>
+    <div
+      className={`h-full w-full ${className}`}
+      data-connecting={connectingFrom ? 'true' : undefined}
+      data-connecting-type={connectingFrom?.portType}
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+    >
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
         onNodeDragStop={handleNodeDragStop}
         onConnect={handleConnect}
+        onConnectStart={handleConnectStart}
+        onConnectEnd={handleConnectEnd}
         onSelectionChange={handleSelectionChange}
         fitView
         snapToGrid

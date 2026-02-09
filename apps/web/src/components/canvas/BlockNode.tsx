@@ -108,16 +108,38 @@ type BlockNodeProps = NodeProps & {
 // ============================================================
 
 export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [viewMode, setViewMode] = useState<'collapsed' | 'normal' | 'expanded'>('normal');
   const cacheNode = useCanvasStore((s) => s.cacheNode);
 
   const inputPorts = data.ports.filter((p) => p.direction === 'input');
   const outputPorts = data.ports.filter((p) => p.direction === 'output');
 
-  const handleToggleCollapse = useCallback((e: React.PointerEvent) => {
+  // Port visibility: normal shows required + first 3, expanded shows all
+  const filterPorts = useCallback(
+    (ports: Port[]): Port[] => {
+      if (viewMode === 'expanded') return ports;
+      if (viewMode === 'collapsed') return [];
+      // normal: required first, then remaining, up to 3
+      const required = ports.filter((p) => p.required);
+      const optional = ports.filter((p) => !p.required);
+      const maxVisible = 3;
+      if (required.length >= maxVisible) return required.slice(0, maxVisible);
+      return [...required, ...optional.slice(0, maxVisible - required.length)];
+    },
+    [viewMode],
+  );
+
+  const visibleInputs = filterPorts(inputPorts);
+  const visibleOutputs = filterPorts(outputPorts);
+
+  const handleToggleViewMode = useCallback((e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    setCollapsed((prev) => !prev);
+    setViewMode((prev) => {
+      if (prev === 'expanded') return 'normal';
+      if (prev === 'normal') return 'collapsed';
+      return 'expanded';
+    });
   }, []);
 
   const handleCache = useCallback(
@@ -164,9 +186,11 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           </button>
           <button
             type="button"
-            onPointerDown={handleToggleCollapse}
+            onPointerDown={handleToggleViewMode}
             className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
-            title={collapsed ? 'Expand' : 'Collapse'}
+            title={
+              viewMode === 'expanded' ? 'Normal' : viewMode === 'normal' ? 'Collapse' : 'Expand'
+            }
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -176,7 +200,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
               stroke="currentColor"
               strokeWidth={2}
             >
-              {collapsed ? (
+              {viewMode === 'collapsed' ? (
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               ) : (
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
@@ -187,25 +211,37 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
       </div>
 
       {/* Body — ports */}
-      {!collapsed && (
+      {viewMode !== 'collapsed' && (
         <div className="flex justify-between gap-4 px-1 py-2">
           {/* Input ports — left side */}
           <div className="flex flex-col">
-            {inputPorts.map((port) => (
+            {visibleInputs.map((port) => (
               <PortHandle key={port.id} port={port} nodeId={id} />
             ))}
           </div>
           {/* Output ports — right side */}
           <div className="flex flex-col items-end">
-            {outputPorts.map((port) => (
+            {visibleOutputs.map((port) => (
               <PortHandle key={port.id} port={port} nodeId={id} />
             ))}
           </div>
         </div>
       )}
 
+      {/* Port count indicator for normal mode when some are hidden */}
+      {viewMode === 'normal' &&
+        (visibleInputs.length < inputPorts.length ||
+          visibleOutputs.length < outputPorts.length) && (
+          <div className="px-3 pb-1 text-center text-xs text-tertiary">
+            {String(
+              inputPorts.length - visibleInputs.length + outputPorts.length - visibleOutputs.length,
+            )}{' '}
+            more ports hidden
+          </div>
+        )}
+
       {/* Collapsed hint */}
-      {collapsed && (
+      {viewMode === 'collapsed' && (
         <div className="px-3 py-1 text-center text-xs text-tertiary">
           {String(inputPorts.length)} in / {String(outputPorts.length)} out
         </div>

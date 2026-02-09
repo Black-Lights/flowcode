@@ -81,6 +81,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@flowcode/graph-engine':
+        specifier: workspace:*
+        version: link:../../packages/graph-engine
       '@flowcode/types':
         specifier: workspace:*
         version: link:../../packages/types
