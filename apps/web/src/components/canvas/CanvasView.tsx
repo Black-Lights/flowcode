@@ -1,22 +1,22 @@
 import {
-  ReactFlow,
   Background,
   Controls,
   MiniMap,
-  applyNodeChanges,
+  ReactFlow,
   applyEdgeChanges,
+  applyNodeChanges,
   useReactFlow,
   type Connection,
-  type Node,
-  type NodeChange,
   type Edge,
   type EdgeChange,
+  type Node,
+  type NodeChange,
 } from '@xyflow/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
 import '@xyflow/react/dist/style.css';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { FlowNodeData, ModuleDefinition } from '@flowcode/types';
-import { createNodeId, createEdgeId } from '@flowcode/types';
+import { createEdgeId, createNodeId } from '@flowcode/types';
 
 import { useCanvasStore } from '../../stores/canvas-store';
 

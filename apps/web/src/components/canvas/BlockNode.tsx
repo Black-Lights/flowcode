@@ -1,18 +1,10 @@
-import { Handle, Position } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
+import { Handle, Position } from '@xyflow/react';
 import { useCallback, useState } from 'react';
 
 import type { FlowNodeData, Port } from '@flowcode/types';
 
 import { useCanvasStore } from '../../stores/canvas-store';
-
-// ============================================================
-//  Helpers — stop event propagation for buttons inside nodes
-// ============================================================
-
-const stopPropagation = (e: React.MouseEvent) => {
-  e.stopPropagation();
-};
 
 // ============================================================
 //  Port-type colour palette (CSS variable fallbacks)
@@ -122,13 +114,20 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
   const inputPorts = data.ports.filter((p) => p.direction === 'input');
   const outputPorts = data.ports.filter((p) => p.direction === 'output');
 
-  const handleToggleCollapse = useCallback(() => {
+  const handleToggleCollapse = useCallback((e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
     setCollapsed((prev) => !prev);
   }, []);
 
-  const handleCache = useCallback(() => {
-    cacheNode(id);
-  }, [cacheNode, id]);
+  const handleCache = useCallback(
+    (e: React.PointerEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      cacheNode(id);
+    },
+    [cacheNode, id],
+  );
 
   const categoryBg = CATEGORY_BG[data.category] ?? 'bg-gray-600';
 
@@ -148,8 +147,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           <span className="hidden" data-slot="confidence-badge" />
           <button
             type="button"
-            onClick={handleCache}
-            onMouseDown={stopPropagation}
+            onPointerDown={handleCache}
             className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
             title="Cache block"
           >
@@ -166,8 +164,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           </button>
           <button
             type="button"
-            onClick={handleToggleCollapse}
-            onMouseDown={stopPropagation}
+            onPointerDown={handleToggleCollapse}
             className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
             title={collapsed ? 'Expand' : 'Collapse'}
           >
