@@ -10,7 +10,7 @@ import type { FlowEdge, FlowNode } from '@flowcode/types';
 interface CanvasState {
   nodes: FlowNode[];
   edges: FlowEdge[];
-  selectedNodeIds: Set<string>;
+  selectedNodeIds: string[];
   cachedNodes: FlowNode[];
 }
 
@@ -40,7 +40,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
     // ----- initial state -----
     nodes: [],
     edges: [],
-    selectedNodeIds: new Set<string>(),
+    selectedNodeIds: [] as string[],
     cachedNodes: [],
 
     // ----- actions -----
@@ -55,7 +55,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         draft.nodes = draft.nodes.filter((n) => n.id !== nodeId);
         // Also remove edges connected to this node
         draft.edges = draft.edges.filter((e) => e.source !== nodeId && e.target !== nodeId);
-        draft.selectedNodeIds.delete(nodeId);
+        draft.selectedNodeIds = draft.selectedNodeIds.filter((id) => id !== nodeId);
       });
     },
 
@@ -80,13 +80,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
 
     selectNodes: (nodeIds) => {
       set((draft) => {
-        draft.selectedNodeIds = new Set(nodeIds);
+        draft.selectedNodeIds = [...nodeIds];
       });
     },
 
     clearSelection: () => {
       set((draft) => {
-        draft.selectedNodeIds = new Set<string>();
+        draft.selectedNodeIds = [];
       });
     },
 
@@ -102,7 +102,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         draft.nodes.splice(idx, 1);
         // Remove connected edges
         draft.edges = draft.edges.filter((e) => e.source !== nodeId && e.target !== nodeId);
-        draft.selectedNodeIds.delete(nodeId);
+        draft.selectedNodeIds = draft.selectedNodeIds.filter((id) => id !== nodeId);
       });
     },
 
@@ -122,7 +122,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       set((draft) => {
         draft.nodes = [];
         draft.edges = [];
-        draft.selectedNodeIds = new Set<string>();
+        draft.selectedNodeIds = [];
         draft.cachedNodes = [];
       });
     },
