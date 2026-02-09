@@ -143,6 +143,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   const storeEdges = useCanvasStore((s) => s.edges);
   const addNode = useCanvasStore((s) => s.addNode);
   const addEdge = useCanvasStore((s) => s.addEdge);
+  const removeEdge = useCanvasStore((s) => s.removeEdge);
   const updateNode = useCanvasStore((s) => s.updateNode);
   const selectNodes = useCanvasStore((s) => s.selectNodes);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
@@ -184,9 +185,18 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
     setRfNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 
-  const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
-    setRfEdges((eds) => applyEdgeChanges(changes, eds));
-  }, []);
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange[]) => {
+      // Sync removals (keyboard Delete, etc.) back to the Zustand store
+      for (const change of changes) {
+        if (change.type === 'remove') {
+          removeEdge(change.id);
+        }
+      }
+      setRfEdges((eds) => applyEdgeChanges(changes, eds));
+    },
+    [removeEdge],
+  );
 
   // ---- Sync drag-end position back to store ----
   const handleNodeDragStop = useCallback(
@@ -358,6 +368,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         onConnectStart={handleConnectStart}
         onConnectEnd={handleConnectEnd}
         onSelectionChange={handleSelectionChange}
+        deleteKeyCode="Delete"
         fitView
         snapToGrid
         snapGrid={[16, 16]}

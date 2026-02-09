@@ -1,5 +1,11 @@
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
-import { useCallback, useState } from 'react';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  getSmoothStepPath,
+  useInternalNode,
+  type EdgeProps,
+} from '@xyflow/react';
+import { useCallback, useMemo, useState } from 'react';
 
 import type { PortDataType, ValidationLevel } from '@flowcode/types';
 
@@ -61,6 +67,8 @@ type CustomEdgeProps = EdgeProps & {
 
 export const CustomEdge = ({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -80,6 +88,21 @@ export const CustomEdge = ({
   const sourcePortLabel = data?.sourcePortLabel ?? '';
   const targetPortLabel = data?.targetPortLabel ?? '';
 
+  // Lookup source and target nodes for smart offset calculation
+  const sourceNode = useInternalNode(source);
+  const targetNode = useInternalNode(target);
+
+  // Calculate dynamic offset to route edges around nodes
+  const offset = useMemo(() => {
+    if (!sourceNode || !targetNode) return 40;
+    const sourceRight = sourceNode.position.x + (sourceNode.measured.width ?? 200);
+    const targetLeft = targetNode.position.x;
+    const gap = targetLeft - sourceRight;
+    // If nodes are close or overlapping horizontally, increase offset
+    if (gap < 80) return Math.max(60, 120 - gap);
+    return Math.min(gap * 0.35, 80);
+  }, [sourceNode, targetNode]);
+
   const [edgePath, labelX, labelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -87,6 +110,8 @@ export const CustomEdge = ({
     targetY,
     sourcePosition,
     targetPosition,
+    borderRadius: 12,
+    offset,
   });
 
   const strokeColor = PORT_COLOR[sourcePortType] ?? '#9ca3af';
@@ -108,17 +133,19 @@ export const CustomEdge = ({
     [removeEdge, id],
   );
 
+  const showControls = hovered || selected;
+
   return (
     <>
-      {/* Invisible hit area for hover */}
+      {/* Invisible hit area for hover — wider stroke for easy targeting */}
       <path
         d={edgePath}
         fill="none"
         stroke="transparent"
-        strokeWidth={16}
+        strokeWidth={20}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className="cursor-pointer"
+        style={{ cursor: 'pointer' }}
       />
 
       {/* Main edge path */}
@@ -140,47 +167,83 @@ export const CustomEdge = ({
 
       {/* Edge label renderer for delete button + tooltip */}
       <EdgeLabelRenderer>
-        {/* Delete button on hover */}
-        {hovered && (
-          <button
-            type="button"
-            onClick={handleDelete}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
-            className="nodrag nopan absolute flex h-5 w-5 items-center justify-center rounded-full border border-default bg-surface text-xs text-secondary shadow-md hover:bg-red-100 hover:text-red-600"
+        {/* Delete button on hover or selected */}
+        {showControls && (
+          <div
             style={{
+              position: 'absolute',
               transform: `translate(-50%, -50%) translate(${String(labelX)}px, ${String(labelY)}px)`,
               pointerEvents: 'all',
             }}
-            title="Delete connection"
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
           >
-            ×
-          </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: '50%',
+                border: '1px solid #e5e7eb',
+                backgroundColor: '#fff',
+                color: '#6b7280',
+                fontSize: 12,
+                lineHeight: '18px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
+              }}
+              onMouseOver={(e) => {
+                e.currentTarget.style.backgroundColor = '#fee2e2';
+                e.currentTarget.style.color = '#dc2626';
+              }}
+              onMouseOut={(e) => {
+                e.currentTarget.style.backgroundColor = '#fff';
+                e.currentTarget.style.color = '#6b7280';
+              }}
+              title="Delete connection"
+            >
+              ×
+            </button>
+          </div>
         )}
 
         {/* Tooltip on hover */}
         {hovered && (sourcePortLabel || targetPortLabel || validationMessage) && (
           <div
-            className="absolute z-50 rounded-md border border-default bg-surface px-2 py-1 text-xs shadow-lg pointer-events-none"
             style={{
+              position: 'absolute',
               transform: `translate(-50%, -100%) translate(${String(labelX)}px, ${String(labelY - 16)}px)`,
+              pointerEvents: 'none',
+              zIndex: 50,
+              borderRadius: 6,
+              border: '1px solid #e5e7eb',
+              backgroundColor: '#fff',
+              padding: '4px 8px',
+              fontSize: 12,
+              boxShadow: '0 4px 6px rgba(0,0,0,0.07)',
             }}
           >
             {sourcePortLabel && targetPortLabel && (
-              <p className="font-medium text-primary">
+              <p style={{ fontWeight: 600, color: '#111827', margin: 0 }}>
                 {sourcePortLabel} → {targetPortLabel}
               </p>
             )}
-            <p className="text-secondary">Type: {sourcePortType}</p>
+            <p style={{ color: '#6b7280', margin: 0 }}>Type: {sourcePortType}</p>
             {validationMessage && (
               <p
-                className={
-                  validationLevel === 'error'
-                    ? 'text-red-500'
-                    : validationLevel === 'warning'
-                      ? 'text-amber-500'
-                      : 'text-green-500'
-                }
+                style={{
+                  color:
+                    validationLevel === 'error'
+                      ? '#ef4444'
+                      : validationLevel === 'warning'
+                        ? '#f59e0b'
+                        : '#22c55e',
+                  margin: 0,
+                }}
               >
                 {validationMessage}
               </p>
