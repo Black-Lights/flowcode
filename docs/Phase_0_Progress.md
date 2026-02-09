@@ -77,28 +77,28 @@
 
 **Guide Section:** Lines 881–2007 | **10 Tasks** | **Commit Sequence:** Lines 1991–2007
 
-| #    | Task                             | Description                                                                                           | Lines     | Status | Date |
-| ---- | -------------------------------- | ----------------------------------------------------------------------------------------------------- | --------- | ------ | ---- |
-| 2.1  | Implement Core Graph Schema      | FlowGraph, FlowNode, FlowEdge, FlowPort, BlockConfig — types + Zod schemas                            | 887–1149  | [ ]    |      |
-| 2.2  | Implement Artifact Types         | All 6 artifact types with Zod schemas (Plan, Validation, DataShape, Confidence, Execution, Knowledge) | 1152–1340 | [ ]    |      |
-| 2.3  | Implement AIProvider Interface   | AIProvider, AIRequest, AIResponse, ModelCapability, PromptTemplate types                              | 1343–1466 | [ ]    |      |
-| 2.4  | Implement Error Classes          | FlowCodeError base + GraphValidationError, AIServiceError, ExecutionError, QuotaExceededError         | 1469–1528 | [ ]    |      |
-| 2.5  | Implement Quota Types            | QuotaTier, UserQuota, QuotaUsage types and Zod schemas                                                | 1531–1565 | [ ]    |      |
-| 2.6  | Implement API Contract Types     | ApiResponse, ApiError, all endpoint request/response types                                            | 1568–1636 | [ ]    |      |
-| 2.7  | Write Graph Schema Tests         | Comprehensive Vitest tests for all Zod schemas                                                        | 1639–1699 | [ ]    |      |
-| 2.8  | Write Test Factories             | createMockNode, createMockEdge, createMockGraph factory functions                                     | 1702–1801 | [ ]    |      |
-| 2.9  | Build the Design System          | Tailwind tokens, ThemeProvider, Button, Input, Card, Badge, Tooltip components                        | 1804–1955 | [ ]    |      |
-| 2.10 | Implement Agentic Tool Interface | ToolDefinition, ToolRegistry, ToolResult types in @flowcode/agentic                                   | 1958–1988 | [ ]    |      |
+| #    | Task                             | Description                                                                                           | Lines     | Status | Date       |
+| ---- | -------------------------------- | ----------------------------------------------------------------------------------------------------- | --------- | ------ | ---------- |
+| 2.1  | Implement Core Graph Schema      | FlowGraph, FlowNode, FlowEdge, FlowPort, BlockConfig — types + Zod schemas                            | 887–1149  | [x]    | 2026-02-09 |
+| 2.2  | Implement Artifact Types         | All 6 artifact types with Zod schemas (Plan, Validation, DataShape, Confidence, Execution, Knowledge) | 1152–1340 | [x]    | 2026-02-09 |
+| 2.3  | Implement AIProvider Interface   | AIProvider, AIRequest, AIResponse, ModelCapability, PromptTemplate types                              | 1343–1466 | [x]    | 2026-02-09 |
+| 2.4  | Implement Error Classes          | FlowCodeError base + GraphValidationError, AIServiceError, ExecutionError, QuotaExceededError         | 1469–1528 | [x]    | 2026-02-09 |
+| 2.5  | Implement Quota Types            | QuotaTier, UserQuota, QuotaUsage types and Zod schemas                                                | 1531–1565 | [x]    | 2026-02-09 |
+| 2.6  | Implement API Contract Types     | ApiResponse, ApiError, all endpoint request/response types                                            | 1568–1636 | [x]    | 2026-02-09 |
+| 2.7  | Write Graph Schema Tests         | Comprehensive Vitest tests for all Zod schemas                                                        | 1639–1699 | [x]    | 2026-02-09 |
+| 2.8  | Write Test Factories             | createMockNode, createMockEdge, createMockGraph factory functions                                     | 1702–1801 | [x]    | 2026-02-09 |
+| 2.9  | Build the Design System          | Tailwind tokens, ThemeProvider, Button, Input, Card, Badge, Tooltip components                        | 1804–1955 | [x]    | 2026-02-09 |
+| 2.10 | Implement Agentic Tool Interface | ToolDefinition, ToolRegistry, ToolResult types in @flowcode/agentic                                   | 1958–1988 | [x]    | 2026-02-09 |
 
 ### Week 2 Gate Check
 
-- [ ] All types compile with zero errors
-- [ ] Every Zod schema validates correctly (round-trip parse tests)
-- [ ] Test factories produce valid objects
-- [ ] All error classes instantiate and serialize properly
+- [x] All types compile with zero errors
+- [x] Every Zod schema validates correctly (round-trip parse tests)
+- [x] Test factories produce valid objects
+- [x] All error classes instantiate and serialize properly
 - [ ] UI components render in Storybook / isolation
-- [ ] `@flowcode/types` barrel exports everything
-- [ ] `pnpm build && pnpm test` passes across entire monorepo
+- [x] `@flowcode/types` barrel exports everything
+- [x] `pnpm build && pnpm test` passes across entire monorepo
 
 ---
 
@@ -172,9 +172,9 @@
 | ------------- | ----------- | --------- | --------- | ------- |
 | Prerequisites | 3           | 3         | 0         | 100%    |
 | Week 1        | 17          | 17        | 0         | 100%    |
-| Week 2        | 10          | 0         | 10        | 0%      |
+| Week 2        | 10          | 10        | 0         | 100%    |
 | Week 3        | 8           | 0         | 8         | 0%      |
-| **Total**     | **38**      | **20**    | **18**    | **53%** |
+| **Total**     | **38**      | **30**    | **8**     | **79%** |
 
 ---
 
