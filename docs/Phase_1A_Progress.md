@@ -28,26 +28,26 @@
 
 **Guide Section:** §2 | **7 Tasks**
 
-| #   | Task                                   | Description                                                                           | Guide Section | Status | Date |
-| --- | -------------------------------------- | ------------------------------------------------------------------------------------- | ------------- | ------ | ---- |
-| 4.1 | Graph Engine — `validateConnection()`  | Port type compatibility matrix, direction rules, duplicate/self-connection prevention | Task 4.1      | [ ]    |      |
-| 4.2 | Graph Engine — Traversal               | `topologicalSort()`, `findCycles()`, `getExecutionOrder()` with Kahn's algorithm      | Task 4.2      | [ ]    |      |
-| 4.3 | Graph Engine — Dependency Resolution   | `resolveNodeDependencies()`, `resolvePackageDependencies()`, barrel export            | Task 4.3      | [ ]    |      |
-| 4.4 | Enhanced Block Node — Port Grouping    | Three-mode port visibility (collapsed/normal/expanded)                                | Task 4.4      | [ ]    |      |
-| 4.5 | Edge Styling — Custom Edge Component   | Type-colored, validation-aware, animated, delete button, tooltip                      | Task 4.5      | [ ]    |      |
-| 4.6 | Canvas — Snap-to-Valid-Ports           | Dim incompatible ports, highlight compatible ports during connection drag             | Task 4.6      | [ ]    |      |
-| 4.7 | Connection Validation on Edge Creation | Validate connections with toast feedback, reject errors, allow warnings               | Task 4.7      | [ ]    |      |
+| #   | Task                                   | Description                                                                           | Guide Section | Status | Date       |
+| --- | -------------------------------------- | ------------------------------------------------------------------------------------- | ------------- | ------ | ---------- |
+| 4.1 | Graph Engine — `validateConnection()`  | Port type compatibility matrix, direction rules, duplicate/self-connection prevention | Task 4.1      | [x]    | 2026-02-09 |
+| 4.2 | Graph Engine — Traversal               | `topologicalSort()`, `findCycles()`, `getExecutionOrder()` with Kahn's algorithm      | Task 4.2      | [x]    | 2026-02-09 |
+| 4.3 | Graph Engine — Dependency Resolution   | `resolveNodeDependencies()`, `resolvePackageDependencies()`, barrel export            | Task 4.3      | [x]    | 2026-02-09 |
+| 4.4 | Enhanced Block Node — Port Grouping    | Three-mode port visibility (collapsed/normal/expanded)                                | Task 4.4      | [x]    | 2026-02-09 |
+| 4.5 | Edge Styling — Custom Edge Component   | Type-colored, validation-aware, animated, delete button, tooltip                      | Task 4.5      | [x]    | 2026-02-09 |
+| 4.6 | Canvas — Snap-to-Valid-Ports           | Dim incompatible ports, highlight compatible ports during connection drag             | Task 4.6      | [x]    | 2026-02-09 |
+| 4.7 | Connection Validation on Edge Creation | Validate connections with toast feedback, reject errors, allow warnings               | Task 4.7      | [x]    | 2026-02-09 |
 
 ### Week 4 Gate Check
 
-- [ ] `validateConnection()` covers all 11 port data types
-- [ ] `topologicalSort()` correctly orders linear, branching, and merging DAGs
-- [ ] `findCycles()` detects cycles and returns correct node paths
-- [ ] Block nodes have three view modes (collapsed/normal/expanded)
-- [ ] Custom edge component shows type coloring and validation state
-- [ ] Snap-to-valid-ports dims incompatible targets during connection drag
-- [ ] Connection validation rejects incompatible types with toast feedback
-- [ ] `pnpm build && pnpm lint && pnpm test` passes
+- [x] `validateConnection()` covers all 11 port data types
+- [x] `topologicalSort()` correctly orders linear, branching, and merging DAGs
+- [x] `findCycles()` detects cycles and returns correct node paths
+- [x] Block nodes have three view modes (collapsed/normal/expanded)
+- [x] Custom edge component shows type coloring and validation state
+- [x] Snap-to-valid-ports dims incompatible targets during connection drag
+- [x] Connection validation rejects incompatible types with toast feedback
+- [x] `pnpm build && pnpm lint && pnpm test` passes
 
 ---
 
