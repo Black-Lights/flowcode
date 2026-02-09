@@ -1,0 +1,37 @@
+{
+  "name": "web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/",
+    "test": "vitest run",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@flowcode/types": "workspace:*",
+    "@flowcode/ui": "workspace:*",
+    "@xyflow/react": "^12.x",
+    "immer": "^10.x",
+    "nanoid": "^5.x",
+    "react": "^18.x",
+    "react-dom": "^18.x",
+    "zod": "^3.x",
+    "zustand": "^5.x"
+  },
+  "devDependencies": {
+    "@flowcode/eslint-config": "workspace:*",
+    "@tailwindcss/vite": "^4.x",
+    "@testing-library/react": "^16.x",
+    "@types/react": "^18.x",
+    "@types/react-dom": "^18.x",
+    "@vitejs/plugin-react": "^4.x",
+    "tailwindcss": "^4.x",
+    "typescript": "^5.x",
+    "vite": "^6.x",
+    "vitest": "^2.x"
+  }
+}

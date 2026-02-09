@@ -1,0 +1,27 @@
+{
+  "name": "api",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.x",
+    "@fastify/websocket": "^11.x",
+    "@flowcode/types": "workspace:*",
+    "fastify": "^5.x",
+    "zod": "^3.x"
+  },
+  "devDependencies": {
+    "@flowcode/eslint-config": "workspace:*",
+    "tsx": "^4.x",
+    "typescript": "^5.x",
+    "vitest": "^2.x"
+  }
+}

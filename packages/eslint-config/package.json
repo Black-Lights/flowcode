@@ -1,0 +1,6 @@
+{
+  "name": "@flowcode/eslint-config",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Shared ESLint configuration - rules defined in root eslint.config.js (flat config)"
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@flowcode/types",
+  "version": "0.0.1",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "nanoid": "^5.x",
+    "zod": "^3.x"
+  },
+  "devDependencies": {
+    "@flowcode/eslint-config": "workspace:*",
+    "typescript": "^5.x",
+    "vitest": "^2.x"
+  }
+}
