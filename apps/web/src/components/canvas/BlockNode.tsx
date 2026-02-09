@@ -141,7 +141,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           <button
             type="button"
             onClick={handleCache}
-            className="rounded p-0.5 text-white/60 hover:text-white"
+            className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
             title="Cache block"
           >
             <svg
@@ -158,7 +158,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           <button
             type="button"
             onClick={handleToggleCollapse}
-            className="rounded p-0.5 text-white/60 hover:text-white"
+            className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
             title={collapsed ? 'Expand' : 'Collapse'}
           >
             <svg

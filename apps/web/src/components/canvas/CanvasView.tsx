@@ -3,11 +3,16 @@ import {
   Background,
   Controls,
   MiniMap,
+  applyNodeChanges,
+  applyEdgeChanges,
+  useReactFlow,
   type Connection,
   type Node,
+  type NodeChange,
   type Edge,
+  type EdgeChange,
 } from '@xyflow/react';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import '@xyflow/react/dist/style.css';
 
 import type { FlowNodeData, ModuleDefinition } from '@flowcode/types';
@@ -16,6 +21,28 @@ import { createNodeId, createEdgeId } from '@flowcode/types';
 import { useCanvasStore } from '../../stores/canvas-store';
 
 import { nodeTypes } from './node-types';
+
+// ============================================================
+//  Helpers — convert store types ↔ React Flow types
+// ============================================================
+
+const toRfNodes = (nodes: ReturnType<typeof useCanvasStore.getState>['nodes']): Node[] =>
+  nodes.map((n) => ({
+    id: n.id,
+    type: n.type,
+    position: n.position,
+    data: { ...n.data } as Record<string, unknown>,
+  }));
+
+const toRfEdges = (edges: ReturnType<typeof useCanvasStore.getState>['edges']): Edge[] =>
+  edges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    sourceHandle: e.sourceHandle,
+    target: e.target,
+    targetHandle: e.targetHandle,
+    type: 'smoothstep',
+  }));
 
 // ============================================================
 //  Props
@@ -30,31 +57,60 @@ interface CanvasViewProps {
 // ============================================================
 
 export const CanvasView = ({ className = '' }: CanvasViewProps) => {
-  const nodes = useCanvasStore((s) => s.nodes);
-  const edges = useCanvasStore((s) => s.edges);
+  const storeNodes = useCanvasStore((s) => s.nodes);
+  const storeEdges = useCanvasStore((s) => s.edges);
   const addNode = useCanvasStore((s) => s.addNode);
   const addEdge = useCanvasStore((s) => s.addEdge);
+  const updateNode = useCanvasStore((s) => s.updateNode);
   const selectNodes = useCanvasStore((s) => s.selectNodes);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
   const restoreNode = useCanvasStore((s) => s.restoreNode);
+  const { screenToFlowPosition } = useReactFlow();
 
-  // ---- React Flow needs plain objects, not our branded types ----
-  const rfNodes = nodes.map((n) => ({
-    id: n.id,
-    type: n.type,
-    position: n.position,
-    data: { ...n.data } as Record<string, unknown>,
-    selected: false,
-  }));
+  // ---- Local RF state — React Flow needs mutable control ----
+  const [rfNodes, setRfNodes] = useState<Node[]>(() => toRfNodes(storeNodes));
+  const [rfEdges, setRfEdges] = useState<Edge[]>(() => toRfEdges(storeEdges));
 
-  const rfEdges: Edge[] = edges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    sourceHandle: e.sourceHandle,
-    target: e.target,
-    targetHandle: e.targetHandle,
-    type: 'smoothstep',
-  }));
+  // Track whether the latest store change was caused by us (drag-stop sync)
+  // to avoid a redundant rfNodes rebuild.
+  const skipNextNodeSync = useRef(false);
+  const skipNextEdgeSync = useRef(false);
+
+  // ---- Sync store → RF when store changes externally ----
+  // (add/remove node, cache, restore, resetGraph, etc.)
+  useEffect(() => {
+    if (skipNextNodeSync.current) {
+      skipNextNodeSync.current = false;
+      return;
+    }
+    setRfNodes(toRfNodes(storeNodes));
+  }, [storeNodes]);
+
+  useEffect(() => {
+    if (skipNextEdgeSync.current) {
+      skipNextEdgeSync.current = false;
+      return;
+    }
+    setRfEdges(toRfEdges(storeEdges));
+  }, [storeEdges]);
+
+  // ---- RF change handlers ----
+  const handleNodesChange = useCallback((changes: NodeChange[]) => {
+    setRfNodes((nds) => applyNodeChanges(changes, nds));
+  }, []);
+
+  const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
+    setRfEdges((eds) => applyEdgeChanges(changes, eds));
+  }, []);
+
+  // ---- Sync drag-end position back to store ----
+  const handleNodeDragStop = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      skipNextNodeSync.current = true;
+      updateNode(node.id, { position: node.position });
+    },
+    [updateNode],
+  );
 
   // ---- Drop handler: module from sidebar or restore from cache ----
   const handleDrop = useCallback(
@@ -75,12 +131,11 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
       const parsed: unknown = JSON.parse(moduleData);
       const mod = parsed as ModuleDefinition;
 
-      // Calculate canvas-relative position
-      const bounds = (event.currentTarget as HTMLDivElement).getBoundingClientRect();
-      const position = {
-        x: event.clientX - bounds.left,
-        y: event.clientY - bounds.top,
-      };
+      // Convert screen coordinates to flow coordinates (accounts for pan & zoom)
+      const position = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
 
       const nodeId = createNodeId();
 
@@ -97,7 +152,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
 
       addNode({ id: nodeId, type: 'block', position, data });
     },
-    [addNode, restoreNode],
+    [addNode, restoreNode, screenToFlowPosition],
   );
 
   const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
@@ -149,6 +204,9 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         nodes={rfNodes}
         edges={rfEdges}
         nodeTypes={nodeTypes}
+        onNodesChange={handleNodesChange}
+        onEdgesChange={handleEdgesChange}
+        onNodeDragStop={handleNodeDragStop}
         onConnect={handleConnect}
         onSelectionChange={handleSelectionChange}
         fitView
