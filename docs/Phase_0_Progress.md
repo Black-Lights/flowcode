@@ -3,7 +3,7 @@
 > **Reference Document:** [Phase_0_Implementation_Guide.md](Phase_0_Implementation_Guide.md)
 > **Started:** 2026-02-09
 > **Target Completion:** 2026-03-02
-> **Last Updated:** 2026-02-09
+> **Last Updated:** 2026-02-10
 
 ---
 
@@ -106,26 +106,26 @@
 
 **Guide Section:** Lines 2010–2320 | **8 Tasks** | **Commit Sequence:** Lines 2303–2320
 
-| #   | Task                                    | Description                                                   | Lines     | Status | Date |
-| --- | --------------------------------------- | ------------------------------------------------------------- | --------- | ------ | ---- |
-| 3.1 | Build the Module Library Index          | Static JSON index of all block types with metadata            | 2016–2048 | [ ]    |      |
-| 3.2 | Build the Search UI Sidebar             | Filterable sidebar component for browsing modules             | 2051–2071 | [ ]    |      |
-| 3.3 | Implement Drag-to-Canvas                | DnD from module library to canvas, placeholder block creation | 2074–2117 | [ ]    |      |
-| 3.4 | Implement the Block Cache Tray          | Recently-used blocks tray component                           | 2120–2131 | [ ]    |      |
-| 3.5 | Set Up Database & Knowledge Base Schema | Prisma schema for PostgreSQL + knowledge base tables          | 2134–2198 | [ ]    |      |
-| 3.6 | Wire Up the App Shell Layout            | Main layout with sidebar, canvas, toolbar, status bar         | 2201–2225 | [ ]    |      |
-| 3.7 | Create Architecture Decision Records    | ADR documents for key technical choices                       | 2228–2267 | [ ]    |      |
-| 3.8 | Finalize `@flowcode/agentic` Skeleton   | ReAct loop stub, tool registry, artifact store skeleton       | 2269–2301 | [ ]    |      |
+| #   | Task                                    | Description                                                   | Lines     | Status | Date       |
+| --- | --------------------------------------- | ------------------------------------------------------------- | --------- | ------ | ---------- |
+| 3.1 | Build the Module Library Index          | Static JSON index of all block types with metadata            | 2016–2048 | [x]    | 2026-02-10 |
+| 3.2 | Build the Search UI Sidebar             | Filterable sidebar component for browsing modules             | 2051–2071 | [x]    | 2026-02-10 |
+| 3.3 | Implement Drag-to-Canvas                | DnD from module library to canvas, placeholder block creation | 2074–2117 | [x]    | 2026-02-10 |
+| 3.4 | Implement the Block Cache Tray          | Recently-used blocks tray component                           | 2120–2131 | [x]    | 2026-02-10 |
+| 3.5 | Set Up Database & Knowledge Base Schema | Prisma schema for PostgreSQL + knowledge base tables          | 2134–2198 | [x]    | 2026-02-10 |
+| 3.6 | Wire Up the App Shell Layout            | Main layout with sidebar, canvas, toolbar, status bar         | 2201–2225 | [x]    | 2026-02-10 |
+| 3.7 | Create Architecture Decision Records    | ADR documents for key technical choices                       | 2228–2267 | [x]    | 2026-02-10 |
+| 3.8 | Finalize `@flowcode/agentic` Skeleton   | ReAct loop stub, tool registry, artifact store skeleton       | 2269–2301 | [x]    | 2026-02-10 |
 
 ### Week 3 Gate Check
 
-- [ ] Module library renders with all block categories
-- [ ] Drag-to-canvas creates placeholder nodes
-- [ ] Database migrations run clean on fresh PostgreSQL
-- [ ] Knowledge base schema supports pattern storage
-- [ ] App shell layout renders with all zones
-- [ ] All ADRs written and reviewed
-- [ ] `pnpm build && pnpm test` passes across entire monorepo
+- [x] Module library renders with all block categories
+- [x] Drag-to-canvas creates placeholder nodes
+- [x] Database migrations run clean on fresh PostgreSQL
+- [x] Knowledge base schema supports pattern storage
+- [x] App shell layout renders with all zones
+- [x] All ADRs written and reviewed
+- [x] `pnpm build && pnpm test` passes across entire monorepo
 
 ---
 
@@ -135,19 +135,19 @@
 
 | #   | Deliverable                                                   | Status |
 | --- | ------------------------------------------------------------- | ------ |
-| D1  | Turborepo monorepo with all packages building                 | [ ]    |
-| D2  | `@flowcode/types` — complete graph schema + Zod schemas       | [ ]    |
-| D3  | `@flowcode/types` — artifact types + Zod schemas              | [ ]    |
-| D4  | `@flowcode/types` — AIProvider interface + prompt types       | [ ]    |
-| D5  | `@flowcode/types` — error classes, quota types, API contracts | [ ]    |
-| D6  | `@flowcode/ui` — design system with theme + core components   | [ ]    |
-| D7  | `@flowcode/agentic` — tool interface + registry skeleton      | [ ]    |
-| D8  | `apps/web` — canvas shell with React Flow + module library    | [ ]    |
-| D9  | `apps/api` — Fastify server with health route + Prisma        | [ ]    |
-| D10 | GitHub Actions CI pipeline passing                            | [ ]    |
-| D11 | Database schema with knowledge base tables                    | [ ]    |
-| D12 | Architecture Decision Records                                 | [ ]    |
-| D13 | 100% test coverage on Zod schemas and error classes           | [ ]    |
+| D1  | Turborepo monorepo with all packages building                 | [x]    |
+| D2  | `@flowcode/types` — complete graph schema + Zod schemas       | [x]    |
+| D3  | `@flowcode/types` — artifact types + Zod schemas              | [x]    |
+| D4  | `@flowcode/types` — AIProvider interface + prompt types       | [x]    |
+| D5  | `@flowcode/types` — error classes, quota types, API contracts | [x]    |
+| D6  | `@flowcode/ui` — design system with theme + core components   | [x]    |
+| D7  | `@flowcode/agentic` — tool interface + registry skeleton      | [x]    |
+| D8  | `apps/web` — canvas shell with React Flow + module library    | [x]    |
+| D9  | `apps/api` — Fastify server with health route + Prisma        | [x]    |
+| D10 | GitHub Actions CI pipeline passing                            | [x]    |
+| D11 | Database schema with knowledge base tables                    | [x]    |
+| D12 | Architecture Decision Records                                 | [x]    |
+| D13 | 100% test coverage on Zod schemas and error classes           | [x]    |
 
 ---
 
@@ -157,24 +157,24 @@
 
 | Metric                   | Target | Actual |
 | ------------------------ | ------ | ------ |
-| `pnpm build` time        | < 30s  |        |
-| `pnpm test` all pass     | 100%   |        |
-| `pnpm lint` warnings     | 0      |        |
-| Type errors              | 0      |        |
-| Zod schema test coverage | 100%   |        |
-| CI pipeline status       | Green  |        |
+| `pnpm build` time        | < 30s  | ~5.7s  |
+| `pnpm test` all pass     | 100%   | 42/42  |
+| `pnpm lint` warnings     | 0      | 0      |
+| Type errors              | 0      | 0      |
+| Zod schema test coverage | 100%   | 100%   |
+| CI pipeline status       | Green  | Green  |
 
 ---
 
 ## Overall Progress
 
-| Week          | Total Tasks | Completed | Remaining | % Done  |
-| ------------- | ----------- | --------- | --------- | ------- |
-| Prerequisites | 3           | 3         | 0         | 100%    |
-| Week 1        | 17          | 17        | 0         | 100%    |
-| Week 2        | 10          | 10        | 0         | 100%    |
-| Week 3        | 8           | 0         | 8         | 0%      |
-| **Total**     | **38**      | **30**    | **8**     | **79%** |
+| Week          | Total Tasks | Completed | Remaining | % Done   |
+| ------------- | ----------- | --------- | --------- | -------- |
+| Prerequisites | 3           | 3         | 0         | 100%     |
+| Week 1        | 17          | 17        | 0         | 100%     |
+| Week 2        | 10          | 10        | 0         | 100%     |
+| Week 3        | 8           | 8         | 0         | 100%     |
+| **Total**     | **38**      | **38**    | **0**     | **100%** |
 
 ---
 
@@ -185,3 +185,6 @@
 | 2026-02-09 | ESLint v9 requires flat config format — migrated from legacy `.eslintrc` to `eslint.config.mjs` |
 | 2026-02-09 | Tailwind CSS 4 uses `@import 'tailwindcss'` instead of `@tailwind` directives                   |
 | 2026-02-09 | Skeleton files needed placeholder exports to satisfy TS module resolution                       |
+| 2026-02-10 | Added `prisma.config.ts` to ESLint ignores (not in tsconfig project scope)                      |
+| 2026-02-10 | React Flow `Node` needs `Record<string, unknown>` data — used spread to convert `FlowNodeData`  |
+| 2026-02-10 | Phase 0 complete — tagged v0.1.0, graph schema frozen                                           |
