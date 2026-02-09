@@ -16,7 +16,14 @@ import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { findPortByHandle, validateConnectionByHandles } from '@flowcode/graph-engine';
-import type { FlowNodeData, ModuleDefinition, PortDataType, PortDirection } from '@flowcode/types';
+import type {
+  FlowEdge,
+  FlowNode,
+  FlowNodeData,
+  ModuleDefinition,
+  PortDataType,
+  PortDirection,
+} from '@flowcode/types';
 import { createEdgeId, createNodeId } from '@flowcode/types';
 
 import { useCanvasStore } from '../../stores/canvas-store';
@@ -36,18 +43,88 @@ const toRfNodes = (nodes: ReturnType<typeof useCanvasStore.getState>['nodes']): 
     data: { ...n.data } as Record<string, unknown>,
   }));
 
-const toRfEdges = (edges: ReturnType<typeof useCanvasStore.getState>['edges']): Edge[] =>
-  edges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    sourceHandle: e.sourceHandle,
-    target: e.target,
-    targetHandle: e.targetHandle,
-    type: 'custom',
-    data: {
-      validationLevel: e.validationLevel,
-    },
-  }));
+const toRfEdges = (edges: FlowEdge[], nodes: FlowNode[]): Edge[] =>
+  edges.map((e) => {
+    const sourceInfo = findPortByHandle(e.sourceHandle, nodes);
+    const targetInfo = findPortByHandle(e.targetHandle, nodes);
+    return {
+      id: e.id,
+      source: e.source,
+      sourceHandle: e.sourceHandle,
+      target: e.target,
+      targetHandle: e.targetHandle,
+      type: 'custom',
+      data: {
+        sourcePortType: sourceInfo?.port.dataType ?? 'any',
+        validationLevel: e.validationLevel,
+        sourcePortLabel: sourceInfo?.port.label,
+        targetPortLabel: targetInfo?.port.label,
+      },
+    };
+  });
+
+// ============================================================
+//  Overlap Resolution
+// ============================================================
+
+/**
+ * Checks whether the dragged node overlaps any other node and returns
+ * a nudged position that resolves the collision via minimum-displacement
+ * push.  Snaps the final position to the 16 px grid.
+ *
+ * @returns A new {x,y} if overlap was detected, or null if the node is clear.
+ */
+const resolveNodeOverlap = (
+  draggedNode: Node,
+  allNodes: Node[],
+  padding = 16,
+): { x: number; y: number } | null => {
+  const dw = draggedNode.measured?.width ?? 200;
+  const dh = draggedNode.measured?.height ?? 100;
+  let dx = draggedNode.position.x;
+  let dy = draggedNode.position.y;
+  let moved = false;
+
+  for (let iter = 0; iter < 5; iter++) {
+    let overlapping = false;
+
+    for (const other of allNodes) {
+      if (other.id === draggedNode.id) continue;
+
+      const ow = other.measured?.width ?? 200;
+      const oh = other.measured?.height ?? 100;
+      const ox = other.position.x;
+      const oy = other.position.y;
+
+      // AABB overlap test
+      if (dx < ox + ow && dx + dw > ox && dy < oy + oh && dy + dh > oy) {
+        overlapping = true;
+        moved = true;
+
+        const pushRight = ox + ow + padding - dx;
+        const pushLeft = dx + dw + padding - ox;
+        const pushDown = oy + oh + padding - dy;
+        const pushUp = dy + dh + padding - oy;
+
+        const min = Math.min(pushRight, pushLeft, pushDown, pushUp);
+
+        if (min === pushRight) dx += pushRight;
+        else if (min === pushLeft) dx -= pushLeft;
+        else if (min === pushDown) dy += pushDown;
+        else dy -= pushUp;
+
+        break; // restart overlap check after nudging
+      }
+    }
+
+    if (!overlapping) break;
+  }
+
+  if (moved) {
+    return { x: Math.round(dx / 16) * 16, y: Math.round(dy / 16) * 16 };
+  }
+  return null;
+};
 
 // ============================================================
 //  Props
@@ -70,16 +147,15 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   const selectNodes = useCanvasStore((s) => s.selectNodes);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
   const restoreNode = useCanvasStore((s) => s.restoreNode);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, getNodes } = useReactFlow();
 
   // ---- Local RF state — React Flow needs mutable control ----
   const [rfNodes, setRfNodes] = useState<Node[]>(() => toRfNodes(storeNodes));
-  const [rfEdges, setRfEdges] = useState<Edge[]>(() => toRfEdges(storeEdges));
+  const [rfEdges, setRfEdges] = useState<Edge[]>(() => toRfEdges(storeEdges, storeNodes));
 
   // Track whether the latest store change was caused by us (drag-stop sync)
   // to avoid a redundant rfNodes rebuild.
   const skipNextNodeSync = useRef(false);
-  const skipNextEdgeSync = useRef(false);
 
   // ---- Sync store → RF when store changes externally ----
   // (add/remove node, cache, restore, resetGraph, etc.)
@@ -92,12 +168,8 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   }, [storeNodes]);
 
   useEffect(() => {
-    if (skipNextEdgeSync.current) {
-      skipNextEdgeSync.current = false;
-      return;
-    }
-    setRfEdges(toRfEdges(storeEdges));
-  }, [storeEdges]);
+    setRfEdges(toRfEdges(storeEdges, storeNodes));
+  }, [storeEdges, storeNodes]);
 
   // ---- Connection-in-progress state for snap-to-valid-ports ----
   const [connectingFrom, setConnectingFrom] = useState<{
@@ -119,10 +191,21 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   // ---- Sync drag-end position back to store ----
   const handleNodeDragStop = useCallback(
     (_event: React.MouseEvent, node: Node) => {
+      const allNodes = getNodes();
+      const nudgedPosition = resolveNodeOverlap(node, allNodes);
+      const finalPosition = nudgedPosition ?? node.position;
+
+      if (nudgedPosition) {
+        // Snap the local RF state to the nudged position immediately
+        setRfNodes((nds) =>
+          nds.map((n) => (n.id === node.id ? { ...n, position: finalPosition } : n)),
+        );
+      }
+
       skipNextNodeSync.current = true;
-      updateNode(node.id, { position: node.position });
+      updateNode(node.id, { position: finalPosition });
     },
-    [updateNode],
+    [updateNode, getNodes],
   );
 
   // ---- Drop handler: module from sidebar or restore from cache ----
@@ -196,12 +279,11 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
 
         const edgeId = createEdgeId(
           connection.source,
-          connection.sourceHandle,
+          result.sourcePort.id,
           connection.target,
-          connection.targetHandle,
+          result.targetPort.id,
         );
 
-        skipNextEdgeSync.current = true;
         addEdge({
           id: edgeId,
           source: connection.source,
