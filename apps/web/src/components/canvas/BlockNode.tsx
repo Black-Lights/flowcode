@@ -4,28 +4,11 @@ import { useCallback, useState } from 'react';
 
 import type { ConfidenceScoreArtifact, FlowNodeData, Port } from '@flowcode/types';
 
+import { PORT_COLOR, PORT_COLOR_FALLBACK } from '../../lib/port-colors';
 import { useArtifactStore } from '../../stores/artifact-store';
 import { useCanvasStore } from '../../stores/canvas-store';
 
 import { ConfidenceBadge } from './ConfidenceBadge';
-
-// ============================================================
-//  Port-type colour palette (CSS variable fallbacks)
-// ============================================================
-
-const PORT_COLOR: Record<string, string> = {
-  dataframe: '#3b82f6',
-  series: '#8b5cf6',
-  string: '#10b981',
-  number: '#f59e0b',
-  boolean: '#ef4444',
-  image: '#ec4899',
-  model: '#6366f1',
-  array: '#06b6d4',
-  file: '#78716c',
-  dict: '#14b8a6',
-  any: '#9ca3af',
-};
 
 // ============================================================
 //  Category header colour map
@@ -74,7 +57,7 @@ const PortHandle = ({ port, nodeId }: PortHandleProps) => {
         position={isInput ? Position.Left : Position.Right}
         id={handleId}
         className="!h-2.5 !w-2.5 !rounded-full !border-2 !border-white"
-        style={{ backgroundColor: PORT_COLOR[port.dataType] ?? '#9ca3af' }}
+        style={{ backgroundColor: PORT_COLOR[port.dataType] ?? PORT_COLOR_FALLBACK }}
       />
       <span className={`text-xs text-secondary ${isInput ? 'pl-3' : 'pr-3'}`}>
         {port.label}

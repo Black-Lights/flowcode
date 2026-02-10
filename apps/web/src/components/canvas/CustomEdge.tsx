@@ -9,25 +9,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type { PortDataType, ValidationLevel } from '@flowcode/types';
 
+import { PORT_COLOR, PORT_COLOR_FALLBACK } from '../../lib/port-colors';
 import { useCanvasStore } from '../../stores/canvas-store';
-
-// ============================================================
-//  Port-type colour palette (shared with BlockNode)
-// ============================================================
-
-const PORT_COLOR: Record<string, string> = {
-  dataframe: '#3b82f6',
-  series: '#8b5cf6',
-  string: '#10b981',
-  number: '#f59e0b',
-  boolean: '#ef4444',
-  image: '#ec4899',
-  model: '#6366f1',
-  array: '#06b6d4',
-  file: '#78716c',
-  dict: '#14b8a6',
-  any: '#9ca3af',
-};
 
 // ============================================================
 //  Validation styling
@@ -114,7 +97,7 @@ export const CustomEdge = ({
     offset,
   });
 
-  const strokeColor = PORT_COLOR[sourcePortType] ?? '#9ca3af';
+  const strokeColor = PORT_COLOR[sourcePortType] ?? PORT_COLOR_FALLBACK;
   const validationStyles = VALIDATION_STYLE[validationLevel];
 
   const handleMouseEnter = useCallback(() => {
@@ -231,7 +214,10 @@ export const CustomEdge = ({
               {/* Data type badge */}
               <span
                 className="inline-block rounded-full px-1.5 py-0.5 text-white"
-                style={{ fontSize: 10, backgroundColor: PORT_COLOR[sourcePortType] ?? '#9ca3af' }}
+                style={{
+                  fontSize: 10,
+                  backgroundColor: PORT_COLOR[sourcePortType] ?? PORT_COLOR_FALLBACK,
+                }}
               >
                 {sourcePortType}
               </span>

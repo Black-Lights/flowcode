@@ -1,0 +1,77 @@
+import { useCallback, useEffect } from 'react';
+
+import { useQuotaStore } from '../../stores/quota-store';
+
+// ============================================================
+//  Constants
+// ============================================================
+
+const REFRESH_INTERVAL_MS = 60_000;
+const NEAR_LIMIT_THRESHOLD = 80;
+const OVER_LIMIT_THRESHOLD = 100;
+
+// ============================================================
+//  Props
+// ============================================================
+
+interface QuotaBarProps {
+  readonly className?: string;
+}
+
+// ============================================================
+//  QuotaBar Component
+// ============================================================
+
+export const QuotaBar = ({ className = '' }: QuotaBarProps) => {
+  const tokensUsed = useQuotaStore((s) => s.tokensUsed);
+  const tokensLimit = useQuotaStore((s) => s.tokensLimit);
+  const tier = useQuotaStore((s) => s.tier);
+  const error = useQuotaStore((s) => s.error);
+  const fetchQuota = useQuotaStore((s) => s.fetchQuota);
+
+  const handleRetry = useCallback(() => {
+    void fetchQuota();
+  }, [fetchQuota]);
+
+  useEffect(() => {
+    void fetchQuota();
+    const interval = setInterval(() => {
+      void fetchQuota();
+    }, REFRESH_INTERVAL_MS);
+    return () => {
+      clearInterval(interval);
+    };
+  }, [fetchQuota]);
+
+  // Error state — show retry button
+  if (error) {
+    return (
+      <div className={`flex items-center gap-1 text-xs ${className}`}>
+        <span className="text-red-400">Quota unavailable</span>
+        <button type="button" onClick={handleRetry} className="text-accent-primary hover:underline">
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const percentage = tokensLimit > 0 ? Math.min((tokensUsed / tokensLimit) * 100, 100) : 0;
+  const isNearLimit = percentage >= NEAR_LIMIT_THRESHOLD;
+  const isOverLimit = percentage >= OVER_LIMIT_THRESHOLD;
+
+  const barColor = isOverLimit ? 'bg-red-500' : isNearLimit ? 'bg-amber-400' : 'bg-emerald-500';
+
+  return (
+    <div className={`flex items-center gap-2 text-xs ${className}`} title={`${tier} tier`}>
+      <span className="text-secondary">
+        {tokensUsed.toLocaleString()}/{tokensLimit.toLocaleString()}
+      </span>
+      <div className="h-1.5 w-20 rounded-full bg-surface-secondary">
+        <div
+          className={`h-full rounded-full transition-all ${barColor}`}
+          style={{ width: `${String(percentage)}%` }}
+        />
+      </div>
+    </div>
+  );
+};
