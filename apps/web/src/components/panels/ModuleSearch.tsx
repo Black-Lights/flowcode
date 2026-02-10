@@ -112,8 +112,16 @@ interface ModuleSearchProps {
 // ============================================================
 
 export const ModuleSearch = ({ className = '' }: ModuleSearchProps) => {
-  const { query, activeCategory, results, resultCount, handleQueryChange, handleCategoryChange } =
-    useModuleSearch();
+  const {
+    query,
+    activeCategory,
+    results,
+    resultCount,
+    pypiResult,
+    pypiLoading,
+    handleQueryChange,
+    handleCategoryChange,
+  } = useModuleSearch();
 
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -171,8 +179,30 @@ export const ModuleSearch = ({ className = '' }: ModuleSearchProps) => {
         {results.map((mod) => (
           <ModuleResultItem key={mod.id} module={mod} query={query} />
         ))}
-        {resultCount === 0 && (
+        {resultCount === 0 && !pypiLoading && !pypiResult && (
           <p className="py-8 text-center text-sm text-tertiary">No modules match your search.</p>
+        )}
+
+        {/* PyPI loading indicator */}
+        {pypiLoading && (
+          <div className="py-4 text-center text-xs text-tertiary">Searching PyPI…</div>
+        )}
+
+        {/* PyPI result */}
+        {pypiResult && (
+          <div className="mt-2 border-t border-default pt-2">
+            <p className="mb-2 text-xs font-semibold text-secondary">Found on PyPI</p>
+            <div className="rounded-md border border-indigo-300 bg-indigo-500/10 p-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-indigo-500 px-2 py-0.5 text-xs font-medium text-white">
+                  Dynamic
+                </span>
+                <span className="truncate text-sm font-medium text-primary">{pypiResult.name}</span>
+                <span className="text-xs text-tertiary">v{pypiResult.version}</span>
+              </div>
+              <p className="mt-1 line-clamp-2 text-xs text-secondary">{pypiResult.description}</p>
+            </div>
+          </div>
         )}
       </div>
     </div>

@@ -176,12 +176,21 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
 
   return (
     <div
-      className={`min-w-40 rounded-lg border-2 bg-surface shadow-md transition-all duration-150 ${
+      className={`relative min-w-40 rounded-lg border-2 bg-surface shadow-md transition-all duration-150 ${
         selected
           ? 'border-accent-primary ring-2 ring-accent-primary/40 shadow-lg shadow-accent-primary/20 scale-[1.02]'
           : 'border-default'
       }`}
     >
+      {/* Dynamic badge for AI-generated (PyPI) blocks */}
+      {data.aiGenerated && (
+        <div className="absolute -top-2 left-2 z-10">
+          <span className="rounded-full bg-indigo-500 px-2 py-0.5 text-xs font-medium text-white shadow-sm">
+            Dynamic
+          </span>
+        </div>
+      )}
+
       {/* Header */}
       <div
         className={`flex items-center justify-between rounded-t-md px-3 py-1.5 text-white ${categoryBg}`}

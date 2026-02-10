@@ -28,9 +28,21 @@ export { knowledgeBaseTool } from './tools/knowledge-base';
 export { predictDataShapeTool } from './tools/predict-data-shape';
 export { removeBlockTool } from './tools/remove-block';
 export { searchModulesTool } from './tools/search-modules';
-export { suggestFixTool } from './tools/suggest-fix';
+export {
+  createSuggestFixTool,
+  suggestFixInputSchema,
+  suggestFixOutputSchema,
+  suggestFixTool,
+} from './tools/suggest-fix';
+export type { SuggestFixDeps } from './tools/suggest-fix';
 export { updateParametersTool } from './tools/update-parameters';
-export { validateConnectionTool } from './tools/validate-connection';
+export {
+  createValidateConnectionTool,
+  validateConnectionInputSchema,
+  validateConnectionOutputSchema,
+  validateConnectionTool,
+} from './tools/validate-connection';
+export type { ValidateConnectionDeps } from './tools/validate-connection';
 export { validatePipelineTool } from './tools/validate-pipeline';
 
 // Artifacts
