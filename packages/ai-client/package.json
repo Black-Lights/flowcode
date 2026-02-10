@@ -12,7 +12,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@flowcode/types": "workspace:*"
+    "@anthropic-ai/sdk": "^0.74.0",
+    "@flowcode/types": "workspace:*",
+    "zod": "^3.x"
   },
   "devDependencies": {
     "@flowcode/eslint-config": "workspace:*",
