@@ -108,17 +108,17 @@ type BlockNodeProps = NodeProps & {
 // ============================================================
 
 export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
-  const [viewMode, setViewMode] = useState<'collapsed' | 'normal' | 'expanded'>('normal');
+  const [collapsed, setCollapsed] = useState(false);
+  const [portsExpanded, setPortsExpanded] = useState(false);
   const cacheNode = useCanvasStore((s) => s.cacheNode);
 
   const inputPorts = data.ports.filter((p) => p.direction === 'input');
   const outputPorts = data.ports.filter((p) => p.direction === 'output');
 
-  // Port visibility: normal shows required + first 3, expanded shows all
+  // Port visibility: expanded shows all, normal shows required + first 3
   const filterPorts = useCallback(
     (ports: Port[]): Port[] => {
-      if (viewMode === 'expanded') return ports;
-      if (viewMode === 'collapsed') return [];
+      if (portsExpanded) return ports;
       // normal: required first, then remaining, up to 3
       const required = ports.filter((p) => p.required);
       const optional = ports.filter((p) => !p.required);
@@ -126,20 +126,31 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
       if (required.length >= maxVisible) return required.slice(0, maxVisible);
       return [...required, ...optional.slice(0, maxVisible - required.length)];
     },
-    [viewMode],
+    [portsExpanded],
   );
 
   const visibleInputs = filterPorts(inputPorts);
   const visibleOutputs = filterPorts(outputPorts);
 
-  const handleToggleViewMode = useCallback((e: React.PointerEvent) => {
+  const hiddenCount =
+    inputPorts.length - visibleInputs.length + outputPorts.length - visibleOutputs.length;
+
+  // Would any ports be hidden in normal (non-expanded) mode?
+  // Truncation is 3 per side, so check each side independently.
+  const hasHiddenPorts = inputPorts.length > 3 || outputPorts.length > 3;
+
+  // Top-right button: toggle collapsed ↔ open (preserves port expansion state)
+  const handleToggleCollapse = useCallback((e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    setViewMode((prev) => {
-      if (prev === 'expanded') return 'normal';
-      if (prev === 'normal') return 'collapsed';
-      return 'expanded';
-    });
+    setCollapsed((prev) => !prev);
+  }, []);
+
+  // "X more ports hidden" / "Show less" button: toggle port expansion
+  const handleTogglePorts = useCallback((e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setPortsExpanded((prev) => !prev);
   }, []);
 
   const handleCache = useCallback(
@@ -186,11 +197,9 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           </button>
           <button
             type="button"
-            onPointerDown={handleToggleViewMode}
+            onPointerDown={handleToggleCollapse}
             className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
-            title={
-              viewMode === 'expanded' ? 'Normal' : viewMode === 'normal' ? 'Collapse' : 'Expand'
-            }
+            title={collapsed ? 'Expand block' : 'Collapse block'}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -200,7 +209,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
               stroke="currentColor"
               strokeWidth={2}
             >
-              {viewMode === 'collapsed' ? (
+              {collapsed ? (
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               ) : (
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
@@ -211,7 +220,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
       </div>
 
       {/* Body — ports */}
-      {viewMode !== 'collapsed' && (
+      {!collapsed && (
         <div className="flex justify-between gap-4 px-1 py-2">
           {/* Input ports — left side */}
           <div className="flex flex-col">
@@ -228,20 +237,28 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
         </div>
       )}
 
-      {/* Port count indicator for normal mode when some are hidden */}
-      {viewMode === 'normal' &&
-        (visibleInputs.length < inputPorts.length ||
-          visibleOutputs.length < outputPorts.length) && (
-          <div className="px-3 pb-1 text-center text-xs text-tertiary">
-            {String(
-              inputPorts.length - visibleInputs.length + outputPorts.length - visibleOutputs.length,
-            )}{' '}
-            more ports hidden
-          </div>
-        )}
+      {/* Show more / show less toggle for ports */}
+      {!collapsed && hiddenCount > 0 && !portsExpanded && (
+        <button
+          type="button"
+          onPointerDown={handleTogglePorts}
+          className="nodrag nopan w-full px-3 pb-1.5 text-center text-xs text-accent-primary hover:underline"
+        >
+          {String(hiddenCount)} more ports hidden
+        </button>
+      )}
+      {!collapsed && portsExpanded && hasHiddenPorts && (
+        <button
+          type="button"
+          onPointerDown={handleTogglePorts}
+          className="nodrag nopan w-full px-3 pb-1.5 text-center text-xs text-accent-primary hover:underline"
+        >
+          Show less
+        </button>
+      )}
 
       {/* Collapsed hint + hidden handles to keep edges connected */}
-      {viewMode === 'collapsed' && (
+      {collapsed && (
         <>
           <div className="px-3 py-1 text-center text-xs text-tertiary">
             {String(inputPorts.length)} in / {String(outputPorts.length)} out
