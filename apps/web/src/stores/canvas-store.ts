@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 
-import type { FlowEdge, FlowNode } from '@flowcode/types';
+import type { FlowEdge, FlowNode, FlowNodeData } from '@flowcode/types';
 
 // ============================================================
 //  State Interface
@@ -22,12 +22,15 @@ interface CanvasActions {
   addNode: (node: FlowNode) => void;
   removeNode: (nodeId: string) => void;
   updateNode: (nodeId: string, patch: Partial<FlowNode>) => void;
+  updateNodeData: (nodeId: string, dataPatch: Partial<FlowNodeData>) => void;
   addEdge: (edge: FlowEdge) => void;
   removeEdge: (edgeId: string) => void;
+  updateEdge: (edgeId: string, patch: Partial<FlowEdge>) => void;
   selectNodes: (nodeIds: string[]) => void;
   clearSelection: () => void;
   cacheNode: (nodeId: string) => void;
   restoreNode: (nodeId: string) => void;
+  clearCache: () => void;
   resetGraph: () => void;
 }
 
@@ -66,6 +69,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       });
     },
 
+    updateNodeData: (nodeId, dataPatch) => {
+      set((draft) => {
+        const node = draft.nodes.find((n) => n.id === nodeId);
+        if (node) Object.assign(node.data, dataPatch);
+      });
+    },
+
     addEdge: (edge) => {
       set((draft) => {
         draft.edges.push(edge);
@@ -75,6 +85,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
     removeEdge: (edgeId) => {
       set((draft) => {
         draft.edges = draft.edges.filter((e) => e.id !== edgeId);
+      });
+    },
+
+    updateEdge: (edgeId, patch) => {
+      set((draft) => {
+        const edge = draft.edges.find((e) => e.id === edgeId);
+        if (edge) Object.assign(edge, patch);
       });
     },
 
@@ -115,6 +132,12 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         node.data.cached = false;
         draft.nodes.push(node);
         draft.cachedNodes.splice(idx, 1);
+      });
+    },
+
+    clearCache: () => {
+      set((draft) => {
+        draft.cachedNodes = [];
       });
     },
 

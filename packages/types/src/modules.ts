@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import type { NodeCategory, Port } from './graph';
-import { PortSchema } from './graph';
+import type { NodeCategory, Parameter, Port } from './graph';
+import { ParameterSchema, PortSchema } from './graph';
 
 // ============================================================
 //  Module Definition
@@ -27,6 +27,8 @@ export interface ModuleDefinition {
   description: string;
   /** Hardcoded default ports matching the real Python signature. */
   defaultPorts: Port[];
+  /** Default parameters for configuration (optional — many modules have none). */
+  defaultParameters?: Parameter[];
   /** Free-form search tags. */
   tags: string[];
   /** Popularity ranking 1 (most popular) – 100. */
@@ -54,6 +56,7 @@ export const ModuleDefinitionSchema = z.object({
   ]),
   description: z.string(),
   defaultPorts: z.array(PortSchema),
+  defaultParameters: z.array(ParameterSchema).optional(),
   tags: z.array(z.string()),
   popularity: z.number().int().min(1).max(100),
 });

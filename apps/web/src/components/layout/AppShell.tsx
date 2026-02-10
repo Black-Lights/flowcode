@@ -1,8 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { useCanvasStore } from '../../stores/canvas-store';
 import { CanvasView } from '../canvas/CanvasView';
 import { CacheTray } from '../panels/CacheTray';
 import { ModuleSearch } from '../panels/ModuleSearch';
+import { PropertyEditor } from '../panels/PropertyEditor';
 
 import { CanvasToolbar } from './CanvasToolbar';
 
@@ -32,6 +34,14 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(false);
   const [bottomOpen, setBottomOpen] = useState(true);
+  const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+
+  // Auto-open right panel when a node is selected
+  useEffect(() => {
+    if (selectedNodeIds.length > 0) {
+      setRightOpen(true);
+    }
+  }, [selectedNodeIds]);
 
   const handleToggleLeft = useCallback(() => {
     setLeftOpen((v) => !v);
@@ -83,7 +93,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
           <CanvasView />
         </main>
 
-        {/* ---- Right sidebar: Property Editor (Phase 1 placeholder) ---- */}
+        {/* ---- Right sidebar: Property Editor ---- */}
         {rightOpen && (
           <aside className="flex w-72 shrink-0 flex-col border-l border-default bg-surface">
             <div className="flex items-center justify-between border-b border-default px-3 py-2">
@@ -96,9 +106,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
                 ✕
               </button>
             </div>
-            <div className="flex flex-1 items-center justify-center p-4 text-xs text-tertiary">
-              Select a block to edit its properties.
-            </div>
+            <PropertyEditor className="flex-1" />
           </aside>
         )}
 

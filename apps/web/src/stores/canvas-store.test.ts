@@ -86,4 +86,90 @@ describe('canvas-store', () => {
     expect(useCanvasStore.getState().nodes).toHaveLength(1);
     expect(useCanvasStore.getState().cachedNodes).toHaveLength(0);
   });
+
+  // ---- updateNodeData ----
+
+  it('updateNodeData patches only the data portion of a node', () => {
+    useCanvasStore.getState().addNode(makeNode('n1'));
+    useCanvasStore.getState().updateNodeData('n1', { label: 'Updated', cached: true });
+
+    const node = useCanvasStore.getState().nodes[0];
+    expect(node?.data.label).toBe('Updated');
+    expect(node?.data.cached).toBe(true);
+    // Unpatched fields remain
+    expect(node?.data.moduleName).toBe('test');
+  });
+
+  it('updateNodeData with non-existent id does nothing', () => {
+    useCanvasStore.getState().addNode(makeNode('n1'));
+    useCanvasStore.getState().updateNodeData('non-existent', { label: 'Nope' });
+
+    expect(useCanvasStore.getState().nodes[0]?.data.label).toBe('Test');
+  });
+
+  // ---- updateEdge ----
+
+  it('updateEdge patches edge properties', () => {
+    useCanvasStore.getState().addNode(makeNode('n1'));
+    useCanvasStore.getState().addNode(makeNode('n2'));
+    useCanvasStore.getState().addEdge({
+      id: 'e1',
+      source: 'n1',
+      sourceHandle: 'n1-output-out',
+      target: 'n2',
+      targetHandle: 'n2-input-in',
+      validated: false,
+      validationLevel: 'ok',
+    });
+
+    useCanvasStore.getState().updateEdge('e1', { validated: true, validationLevel: 'warning' });
+
+    const edge = useCanvasStore.getState().edges[0];
+    expect(edge?.validated).toBe(true);
+    expect(edge?.validationLevel).toBe('warning');
+    // Unpatched fields remain
+    expect(edge?.source).toBe('n1');
+  });
+
+  it('updateEdge with non-existent id does nothing', () => {
+    useCanvasStore.getState().addNode(makeNode('n1'));
+    useCanvasStore.getState().addNode(makeNode('n2'));
+    useCanvasStore.getState().addEdge({
+      id: 'e1',
+      source: 'n1',
+      sourceHandle: 'n1-output-out',
+      target: 'n2',
+      targetHandle: 'n2-input-in',
+      validated: false,
+      validationLevel: 'ok',
+    });
+
+    useCanvasStore.getState().updateEdge('non-existent', { validated: true });
+
+    expect(useCanvasStore.getState().edges[0]?.validated).toBe(false);
+  });
+
+  // ---- clearCache ----
+
+  it('clearCache empties cachedNodes without affecting graph nodes', () => {
+    useCanvasStore.getState().addNode(makeNode('n1'));
+    useCanvasStore.getState().addNode(makeNode('n2'));
+    useCanvasStore.getState().cacheNode('n1');
+    expect(useCanvasStore.getState().cachedNodes).toHaveLength(1);
+    expect(useCanvasStore.getState().nodes).toHaveLength(1);
+
+    useCanvasStore.getState().clearCache();
+
+    expect(useCanvasStore.getState().cachedNodes).toHaveLength(0);
+    expect(useCanvasStore.getState().nodes).toHaveLength(1);
+    expect(useCanvasStore.getState().nodes[0]?.id).toBe('n2');
+  });
+
+  it('clearCache on already empty cache is a no-op', () => {
+    useCanvasStore.getState().addNode(makeNode('n1'));
+    useCanvasStore.getState().clearCache();
+
+    expect(useCanvasStore.getState().cachedNodes).toHaveLength(0);
+    expect(useCanvasStore.getState().nodes).toHaveLength(1);
+  });
 });

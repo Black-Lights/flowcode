@@ -251,7 +251,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         description: mod.description,
         category: mod.category,
         ports: mod.defaultPorts,
-        parameters: [],
+        parameters: mod.defaultParameters ?? [],
         aiGenerated: false,
         cached: false,
       };

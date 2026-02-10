@@ -17,17 +17,11 @@ interface CacheTrayProps {
 export const CacheTray = ({ className = '' }: CacheTrayProps) => {
   const cachedNodes = useCanvasStore((s) => s.cachedNodes);
   const restoreNode = useCanvasStore((s) => s.restoreNode);
-  const resetGraph = useCanvasStore((s) => s.resetGraph);
+  const clearCache = useCanvasStore((s) => s.clearCache);
 
   const handleClearAll = useCallback(() => {
-    // resetGraph clears cachedNodes too; but we only want to clear cache,
-    // so we'll iterate in reverse and restore nothing — just keep nodes.
-    // Actually, for "clear all cached", we just need a dedicated action.
-    // For Phase 0 we piggyback on the store by removing each cached node.
-    // A proper `clearCache` action would be added in Phase 1.
-    // For now, reset only removes everything; we handle gracefully.
-    resetGraph();
-  }, [resetGraph]);
+    clearCache();
+  }, [clearCache]);
 
   const handleDragStart = useCallback((event: React.DragEvent<HTMLDivElement>, nodeId: string) => {
     event.dataTransfer.setData('application/flowcode-restore', nodeId);
