@@ -12,7 +12,7 @@ import { useUndoRedo, useUndoableAction } from './use-undo-redo';
 export const useKeyboardShortcuts = (): void => {
   const { handleUndo, handleRedo } = useUndoRedo();
   const undoable = useUndoableAction();
-  const { fitView } = useReactFlow();
+  const { fitView, setNodes } = useReactFlow();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -58,12 +58,16 @@ export const useKeyboardShortcuts = (): void => {
         e.preventDefault();
         const { nodes, selectNodes } = useCanvasStore.getState();
         selectNodes(nodes.map((n) => n.id));
+        // Also update React Flow's internal selection so nodes render as selected
+        // and multi-drag works
+        setNodes((nds) => nds.map((n) => ({ ...n, selected: true })));
         return;
       }
 
       // ---- Escape: Clear selection ----
       if (e.key === 'Escape') {
         useCanvasStore.getState().clearSelection();
+        setNodes((nds) => nds.map((n) => ({ ...n, selected: false })));
         return;
       }
 
@@ -105,5 +109,5 @@ export const useKeyboardShortcuts = (): void => {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleUndo, handleRedo, undoable, fitView]);
+  }, [handleUndo, handleRedo, undoable, fitView, setNodes]);
 };

@@ -30,6 +30,7 @@ import type {
 import { createEdgeId, createNodeId } from '@flowcode/types';
 
 import { useCanvasStore } from '../../stores/canvas-store';
+import { useHistoryStore } from '../../stores/history-store';
 import { useUiStore } from '../../stores/ui-store';
 
 import { edgeTypes } from './edge-types';
@@ -189,8 +190,20 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   const addToast = useUiStore((s) => s.addToast);
   const canvasLocked = useUiStore((s) => s.canvasLocked);
   const toggleCanvasLock = useUiStore((s) => s.toggleCanvasLock);
+  const pushSnapshot = useHistoryStore((s) => s.pushSnapshot);
   const { screenToFlowPosition, getNodes } = useReactFlow();
   const { zoom } = useViewport();
+
+  /** Capture current canvas state as a history snapshot (call before mutations). */
+  const snapshot = useCallback(() => {
+    const { nodes, edges, cachedNodes } = useCanvasStore.getState();
+    pushSnapshot({
+      nodes: structuredClone(nodes),
+      edges: structuredClone(edges),
+      cachedNodes: structuredClone(cachedNodes),
+      timestamp: Date.now(),
+    });
+  }, [pushSnapshot]);
 
   // ---- Local RF state — React Flow needs mutable control ----
   const [rfNodes, setRfNodes] = useState<Node[]>(() => toRfNodes(storeNodes));
@@ -223,9 +236,23 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   } | null>(null);
 
   // ---- RF change handlers ----
-  const handleNodesChange = useCallback((changes: NodeChange[]) => {
-    setRfNodes((nds) => applyNodeChanges(changes, nds));
-  }, []);
+  const handleNodesChange = useCallback(
+    (changes: NodeChange[]) => {
+      setRfNodes((nds) => {
+        const updated = applyNodeChanges(changes, nds);
+
+        // Sync RF selection changes (Shift+Click, drag-select) back to the store
+        const hasSelectionChange = changes.some((c) => c.type === 'select');
+        if (hasSelectionChange) {
+          const selectedIds = updated.filter((n) => n.selected).map((n) => n.id);
+          selectNodes(selectedIds);
+        }
+
+        return updated;
+      });
+    },
+    [selectNodes],
+  );
 
   const handleEdgesChange = useCallback(
     (changes: EdgeChange[]) => {
@@ -240,24 +267,32 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
     [removeEdge],
   );
 
+  // ---- Capture positions before drag starts (for undo) ----
+  const handleNodeDragStart = useCallback(() => {
+    snapshot();
+  }, [snapshot]);
+
   // ---- Sync drag-end position back to store ----
   const handleNodeDragStop = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
-      const allNodes = getNodes();
-      const nudgedPosition = resolveNodeOverlap(node, allNodes);
-      const finalPosition = nudgedPosition ?? node.position;
+    (_event: React.MouseEvent, _node: Node, nodes: Node[]) => {
+      const allCurrentNodes = getNodes();
 
-      if (nudgedPosition) {
-        // Snap the local RF state to the nudged position immediately
-        setRfNodes((nds) =>
-          nds.map((n) => (n.id === node.id ? { ...n, position: finalPosition } : n)),
-        );
+      // Sync ALL dragged nodes (supports multi-select drag)
+      for (const draggedNode of nodes) {
+        const nudgedPosition = resolveNodeOverlap(draggedNode, allCurrentNodes);
+        const finalPosition = nudgedPosition ?? draggedNode.position;
+
+        if (nudgedPosition) {
+          setRfNodes((nds) =>
+            nds.map((n) => (n.id === draggedNode.id ? { ...n, position: finalPosition } : n)),
+          );
+        }
+
+        skipNextNodeSync.current = true;
+        updateNode(draggedNode.id, { position: finalPosition });
       }
-
-      skipNextNodeSync.current = true;
-      updateNode(node.id, { position: finalPosition });
     },
-    [updateNode, getNodes],
+    [updateNode, getNodes, snapshot],
   );
 
   // ---- Drop handler: module from sidebar or restore from cache ----
@@ -307,9 +342,10 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
       } as Node;
       const nudgedPosition = resolveNodeOverlap(candidateNode, existingNodes);
 
+      snapshot();
       addNode({ id: nodeId, type: 'block', position: nudgedPosition ?? position, data });
     },
-    [addNode, restoreNode, screenToFlowPosition, getNodes],
+    [addNode, restoreNode, screenToFlowPosition, getNodes, snapshot],
   );
 
   const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
@@ -344,6 +380,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
           result.targetPort.id,
         );
 
+        snapshot();
         addEdge({
           id: edgeId,
           source: connection.source,
@@ -362,7 +399,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         addToast({ type: 'error', message: 'Failed to validate connection', durationMs: 4000 });
       }
     },
-    [addEdge, addToast, storeNodes, storeEdges],
+    [addEdge, addToast, storeNodes, storeEdges, snapshot],
   );
 
   // ---- Connection start/end for snap-to-valid-ports ----
@@ -417,6 +454,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
+        onNodeDragStart={handleNodeDragStart}
         onNodeDragStop={handleNodeDragStop}
         onConnect={handleConnect}
         onConnectStart={handleConnectStart}

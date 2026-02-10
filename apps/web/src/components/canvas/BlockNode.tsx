@@ -166,8 +166,10 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
 
   return (
     <div
-      className={`min-w-40 rounded-lg border-2 bg-surface shadow-md transition-colors ${
-        selected ? 'border-accent-primary' : 'border-default'
+      className={`min-w-40 rounded-lg border-2 bg-surface shadow-md transition-all duration-150 ${
+        selected
+          ? 'border-accent-primary ring-2 ring-accent-primary/40 shadow-lg shadow-accent-primary/20 scale-[1.02]'
+          : 'border-default'
       }`}
     >
       {/* Header */}
