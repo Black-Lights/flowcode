@@ -2,10 +2,12 @@
 
 // Core
 export { MAX_ITERATIONS, STEP_TIMEOUT_MS, runReActLoop } from './agent';
+export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
 export { observe } from './observer';
 export type { Observation } from './observer';
 export { createPlan } from './planner';
+export type { AgentPlan, PlanStep } from './planner';
 export { AI_TIER, selectTier } from './router';
 export type { AiTier } from './router';
 
@@ -14,7 +16,12 @@ export * from './tools/tool-registry';
 
 // Tools
 export { connectPortsTool } from './tools/connect-ports';
-export { createBlockTool } from './tools/create-block';
+export {
+  calculateConfidence,
+  createBlockInputSchema,
+  createBlockOutputSchema,
+  createCreateBlockTool,
+} from './tools/create-block';
 export { disconnectPortsTool } from './tools/disconnect-ports';
 export { generateCodeTool } from './tools/generate-code';
 export { knowledgeBaseTool } from './tools/knowledge-base';
@@ -28,7 +35,7 @@ export { validatePipelineTool } from './tools/validate-pipeline';
 
 // Artifacts
 export { createCodePreviewArtifact } from './artifacts/code-preview-artifact';
-export { createConfidenceScore } from './artifacts/confidence-score';
+export { createConfidenceScore, getConfidenceBadgeColor } from './artifacts/confidence-score';
 export { createDataShapeArtifact } from './artifacts/data-shape-artifact';
 export { createExecutionSummary } from './artifacts/execution-summary';
 export { createPlanArtifact } from './artifacts/plan-artifact';

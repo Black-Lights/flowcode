@@ -2,9 +2,12 @@ import type { NodeProps } from '@xyflow/react';
 import { Handle, Position } from '@xyflow/react';
 import { useCallback, useState } from 'react';
 
-import type { FlowNodeData, Port } from '@flowcode/types';
+import type { ConfidenceScoreArtifact, FlowNodeData, Port } from '@flowcode/types';
 
+import { useArtifactStore } from '../../stores/artifact-store';
 import { useCanvasStore } from '../../stores/canvas-store';
+
+import { ConfidenceBadge } from './ConfidenceBadge';
 
 // ============================================================
 //  Port-type colour palette (CSS variable fallbacks)
@@ -111,6 +114,13 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
   const [collapsed, setCollapsed] = useState(false);
   const [portsExpanded, setPortsExpanded] = useState(false);
   const cacheNode = useCanvasStore((s) => s.cacheNode);
+  const getArtifactsForNode = useArtifactStore((s) => s.getArtifactsForNode);
+
+  const confidenceArtifacts = getArtifactsForNode(id).filter(
+    (a): a is ConfidenceScoreArtifact => a.type === 'confidence-score',
+  );
+  const latestConfidence =
+    confidenceArtifacts.length > 0 ? confidenceArtifacts[confidenceArtifacts.length - 1] : null;
 
   const inputPorts = data.ports.filter((p) => p.direction === 'input');
   const outputPorts = data.ports.filter((p) => p.direction === 'output');
@@ -178,8 +188,19 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
       >
         <span className="truncate text-xs font-semibold">{data.label}</span>
         <div className="flex items-center gap-1">
-          {/* Confidence badge slot — invisible until Phase 1B */}
-          <span className="hidden" data-slot="confidence-badge" />
+          {/* Confidence badge — powered by artifact store */}
+          {latestConfidence && (
+            <ConfidenceBadge
+              score={latestConfidence.data.score}
+              source={
+                (latestConfidence.data as unknown as { source?: string }).source === 'static'
+                  ? 'static'
+                  : (latestConfidence.data as unknown as { source?: string }).source === 'cache'
+                    ? 'cache'
+                    : 'ai-generated'
+              }
+            />
+          )}
           <button
             type="button"
             onPointerDown={handleCache}

@@ -14,6 +14,7 @@
   "dependencies": {
     "@flowcode/ai-client": "workspace:*",
     "@flowcode/types": "workspace:*",
+    "nanoid": "^5.x",
     "zod": "^3.x"
   },
   "devDependencies": {
