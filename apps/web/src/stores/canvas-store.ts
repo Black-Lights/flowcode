@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 
 import type { FlowEdge, FlowNode, FlowNodeData } from '@flowcode/types';
+import { createNodeId } from '@flowcode/types';
 
 // ============================================================
 //  State Interface
@@ -31,6 +32,7 @@ interface CanvasActions {
   cacheNode: (nodeId: string) => void;
   restoreNode: (nodeId: string) => void;
   clearCache: () => void;
+  duplicateNode: (nodeId: string) => void;
   resetGraph: () => void;
 }
 
@@ -138,6 +140,32 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
     clearCache: () => {
       set((draft) => {
         draft.cachedNodes = [];
+      });
+    },
+
+    duplicateNode: (nodeId) => {
+      set((draft) => {
+        const source = draft.nodes.find((n) => n.id === nodeId);
+        if (!source) return;
+
+        const newNode: FlowNode = {
+          id: createNodeId(),
+          type: source.type,
+          position: { x: source.position.x + 50, y: source.position.y + 50 },
+          data: {
+            moduleName: source.data.moduleName,
+            label: source.data.label,
+            description: source.data.description,
+            category: source.data.category,
+            ports: source.data.ports.map((p) => ({ ...p })),
+            parameters: source.data.parameters.map((p) => ({ ...p })),
+            aiGenerated: source.data.aiGenerated,
+            cached: false,
+          },
+        };
+
+        draft.nodes.push(newNode);
+        draft.selectedNodeIds = [newNode.id];
       });
     },
 

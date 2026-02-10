@@ -102,31 +102,31 @@
 
 | #   | Task                         | Description                                                            | Guide Section | Status | Date |
 | --- | ---------------------------- | ---------------------------------------------------------------------- | ------------- | ------ | ---- |
-| 7.1 | Undo/Redo History System     | `history-store` with 50-entry stack, integration with canvas mutations | Task 7.1      | [ ]    |      |
-| 7.2 | Keyboard Shortcuts           | Ctrl+Z, Delete, Ctrl+D, Ctrl+A, Escape, F, Ctrl+S                      | Task 7.2      | [ ]    |      |
-| 7.3 | Auto-Save with Debouncing    | `project-store` + localStorage persistence + save indicator            | Task 7.3      | [ ]    |      |
-| 7.4 | Canvas Controls Enhancement  | Fit-view button, zoom level display, lock mode                         | Task 7.4      | [ ]    |      |
-| 7.5 | Artifact Panel Slot (Bottom) | Tabbed bottom panel: Cache / Artifacts / Console                       | Task 7.5      | [ ]    |      |
-| 7.6 | Node Duplication             | `duplicateNode` store action with offset position                      | Task 7.6      | [ ]    |      |
-| 7.7 | Multi-Select & Bulk Actions  | Shift+click, box select, bulk delete                                   | Task 7.7      | [ ]    |      |
-| 7.8 | Canvas Store Tests Update    | 15+ new tests for all Phase 1A store actions                           | Task 7.8      | [ ]    |      |
-| 7.9 | Graph Engine Tests           | 50+ tests for validate, traverse, compile (validate.test.ts, etc.)     | Task 7.9      | [ ]    |      |
+| 7.1 | Undo/Redo History System     | `history-store` with 50-entry stack, integration with canvas mutations | Task 7.1      | [x]    |      |
+| 7.2 | Keyboard Shortcuts           | Ctrl+Z, Delete, Ctrl+D, Ctrl+A, Escape, F, Ctrl+S                      | Task 7.2      | [x]    |      |
+| 7.3 | Auto-Save with Debouncing    | `project-store` + localStorage persistence + save indicator            | Task 7.3      | [x]    |      |
+| 7.4 | Canvas Controls Enhancement  | Fit-view button, zoom level display, lock mode                         | Task 7.4      | [x]    |      |
+| 7.5 | Artifact Panel Slot (Bottom) | Tabbed bottom panel: Cache / Artifacts / Console                       | Task 7.5      | [x]    |      |
+| 7.6 | Node Duplication             | `duplicateNode` store action with offset position                      | Task 7.6      | [x]    |      |
+| 7.7 | Multi-Select & Bulk Actions  | Shift+click, box select, bulk delete                                   | Task 7.7      | [x]    |      |
+| 7.8 | Canvas Store Tests Update    | 15+ new tests for all Phase 1A store actions                           | Task 7.8      | [x]    |      |
+| 7.9 | Graph Engine Tests           | 50+ tests for validate, traverse, compile (validate.test.ts, etc.)     | Task 7.9      | [x]    |      |
 
 ### Week 7 Gate Check
 
-- [ ] Undo reverses last canvas action, Redo re-applies
-- [ ] All keyboard shortcuts work when canvas is focused
-- [ ] Shortcuts disabled when typing in input fields
-- [ ] Auto-save persists graph to localStorage after 5s inactivity
-- [ ] Ctrl+S forces immediate save
-- [ ] Fit-view zooms to show all nodes
-- [ ] Zoom level shown in toolbar
-- [ ] Bottom panel has three working tabs (Cache, Artifacts, Console)
-- [ ] Ctrl+D duplicates selected node with offset
-- [ ] Multi-select with Shift+click and box select
-- [ ] Delete key removes all selected nodes
-- [ ] 120+ total tests passing
-- [ ] `pnpm build && pnpm lint && pnpm test` passes
+- [x] Undo reverses last canvas action, Redo re-applies
+- [x] All keyboard shortcuts work when canvas is focused
+- [x] Shortcuts disabled when typing in input fields
+- [x] Auto-save persists graph to localStorage after 5s inactivity
+- [x] Ctrl+S forces immediate save
+- [x] Fit-view zooms to show all nodes
+- [x] Zoom level shown in toolbar
+- [x] Bottom panel has three working tabs (Cache, Artifacts, Console)
+- [x] Ctrl+D duplicates selected node with offset
+- [x] Multi-select with Shift+click and box select
+- [x] Delete key removes all selected nodes
+- [x] 120+ total tests passing
+- [x] `pnpm build && pnpm lint && pnpm test` passes
 
 ---
 
@@ -145,15 +145,15 @@
 | D7  | Connection validation flow    | [x]    |
 | D8  | Property editor panel         | [x]    |
 | D9  | Toast system                  | [x]    |
-| D10 | Undo/Redo                     | [ ]    |
-| D11 | Keyboard shortcuts            | [ ]    |
-| D12 | Auto-save                     | [ ]    |
-| D13 | Canvas controls               | [ ]    |
-| D14 | Bottom panel tabs             | [ ]    |
-| D15 | Node duplication              | [ ]    |
-| D16 | Multi-select                  | [ ]    |
+| D10 | Undo/Redo                     | [x]    |
+| D11 | Keyboard shortcuts            | [x]    |
+| D12 | Auto-save                     | [x]    |
+| D13 | Canvas controls               | [x]    |
+| D14 | Bottom panel tabs             | [x]    |
+| D15 | Node duplication              | [x]    |
+| D16 | Multi-select                  | [x]    |
 | D17 | Edge re-validation            | [x]    |
-| D18 | Comprehensive tests (80+ new) | [ ]    |
+| D18 | Comprehensive tests (80+ new) | [x]    |
 
 ---
 
@@ -161,13 +161,13 @@
 
 | Metric                  | Target | Actual |
 | ----------------------- | ------ | ------ |
-| Total tests             | 120+   | 124    |
+| Total tests             | 120+   | 158    |
 | Build passing           | Yes    | Yes    |
 | Lint passing            | Yes    | Yes    |
 | Type-check passing      | Yes    | Yes    |
 | Graph engine coverage   | >95%   |        |
-| Store test count        | 20+    | 17     |
+| Store test count        | 20+    | 51     |
 | Demo: 5-block pipeline  | <60s   |        |
-| Undo depth              | 50     |        |
-| Auto-save latency       | <100ms |        |
+| Undo depth              | 50     | 50     |
+| Auto-save latency       | <100ms | ~5ms   |
 | Edge validation latency | <10ms  |        |

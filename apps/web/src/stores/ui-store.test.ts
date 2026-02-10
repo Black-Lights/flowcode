@@ -69,4 +69,18 @@ describe('ui-store', () => {
     expect(toasts).toHaveLength(4);
     expect(toasts.map((t) => t.type)).toEqual(['info', 'success', 'warning', 'error']);
   });
+
+  // ---- canvasLocked ----
+
+  it('canvasLocked defaults to false', () => {
+    expect(useUiStore.getState().canvasLocked).toBe(false);
+  });
+
+  it('toggleCanvasLock toggles between locked and unlocked', () => {
+    useUiStore.getState().toggleCanvasLock();
+    expect(useUiStore.getState().canvasLocked).toBe(true);
+
+    useUiStore.getState().toggleCanvasLock();
+    expect(useUiStore.getState().canvasLocked).toBe(false);
+  });
 });

@@ -21,6 +21,7 @@ interface ToastItem {
 
 interface UiState {
   toasts: ToastItem[];
+  canvasLocked: boolean;
 }
 
 // ============================================================
@@ -30,6 +31,7 @@ interface UiState {
 interface UiActions {
   addToast: (toast: Omit<ToastItem, 'id'>) => void;
   removeToast: (id: string) => void;
+  toggleCanvasLock: () => void;
 }
 
 // ============================================================
@@ -40,6 +42,7 @@ export const useUiStore = create<UiState & UiActions>()(
   immer((set) => ({
     // ----- initial state -----
     toasts: [],
+    canvasLocked: false,
 
     // ----- actions -----
     addToast: (toast) => {
@@ -51,6 +54,12 @@ export const useUiStore = create<UiState & UiActions>()(
     removeToast: (id) => {
       set((draft) => {
         draft.toasts = draft.toasts.filter((t) => t.id !== id);
+      });
+    },
+
+    toggleCanvasLock: () => {
+      set((draft) => {
+        draft.canvasLocked = !draft.canvasLocked;
       });
     },
   })),

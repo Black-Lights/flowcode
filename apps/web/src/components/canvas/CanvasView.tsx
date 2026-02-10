@@ -2,10 +2,13 @@ import {
   Background,
   Controls,
   MiniMap,
+  Panel,
   ReactFlow,
+  SelectionMode,
   applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
+  useViewport,
   type Connection,
   type Edge,
   type EdgeChange,
@@ -184,7 +187,10 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   const clearSelection = useCanvasStore((s) => s.clearSelection);
   const restoreNode = useCanvasStore((s) => s.restoreNode);
   const addToast = useUiStore((s) => s.addToast);
+  const canvasLocked = useUiStore((s) => s.canvasLocked);
+  const toggleCanvasLock = useUiStore((s) => s.toggleCanvasLock);
   const { screenToFlowPosition, getNodes } = useReactFlow();
+  const { zoom } = useViewport();
 
   // ---- Local RF state — React Flow needs mutable control ----
   const [rfNodes, setRfNodes] = useState<Node[]>(() => toRfNodes(storeNodes));
@@ -416,6 +422,12 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         onConnectStart={handleConnectStart}
         onConnectEnd={handleConnectEnd}
         onSelectionChange={handleSelectionChange}
+        nodesDraggable={!canvasLocked}
+        nodesConnectable={!canvasLocked}
+        elementsSelectable={!canvasLocked}
+        multiSelectionKeyCode="Shift"
+        selectionOnDrag={false}
+        selectionMode={SelectionMode.Partial}
         deleteKeyCode="Delete"
         fitView
         snapToGrid
@@ -424,6 +436,23 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         <Background gap={16} size={1} />
         <Controls />
         <MiniMap />
+        <Panel position="bottom-center">
+          <div className="flex items-center gap-2 rounded-md border border-default bg-surface px-2 py-1 shadow-sm">
+            <span className="text-xs text-secondary">{Math.round(zoom * 100)}%</span>
+            <button
+              type="button"
+              onClick={toggleCanvasLock}
+              className={`rounded px-1.5 py-0.5 text-xs ${
+                canvasLocked
+                  ? 'bg-warning/20 text-warning'
+                  : 'bg-surface-secondary text-tertiary hover:text-secondary'
+              }`}
+              title={canvasLocked ? 'Unlock canvas' : 'Lock canvas'}
+            >
+              {canvasLocked ? '🔒' : '🔓'}
+            </button>
+          </div>
+        </Panel>
       </ReactFlow>
     </div>
   );

@@ -1,6 +1,9 @@
 import { useCallback } from 'react';
 
+import { useUndoRedo } from '../../hooks/use-undo-redo';
 import { useCanvasStore } from '../../stores/canvas-store';
+import { useHistoryStore } from '../../stores/history-store';
+import { useProjectStore } from '../../stores/project-store';
 
 // ============================================================
 //  Props
@@ -16,10 +19,21 @@ interface CanvasToolbarProps {
 
 export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
   const resetGraph = useCanvasStore((s) => s.resetGraph);
+  const canUndo = useHistoryStore((s) => s.canUndo);
+  const canRedo = useHistoryStore((s) => s.canRedo);
+  const isDirty = useProjectStore((s) => s.isDirty);
+  const lastSavedAt = useProjectStore((s) => s.lastSavedAt);
+  const projectName = useProjectStore((s) => s.projectName);
+  const saveToLocal = useProjectStore((s) => s.saveToLocal);
+  const { handleUndo, handleRedo } = useUndoRedo();
 
   const handleNew = useCallback(() => {
     resetGraph();
   }, [resetGraph]);
+
+  const handleSave = useCallback(() => {
+    saveToLocal();
+  }, [saveToLocal]);
 
   return (
     <div
@@ -28,6 +42,7 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
       {/* Left: project-level actions */}
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold text-primary">FlowCode</span>
+        <span className="text-xs text-secondary">{projectName}</span>
         <button
           type="button"
           onClick={handleNew}
@@ -35,23 +50,38 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
         >
           New
         </button>
+        <button
+          type="button"
+          onClick={handleSave}
+          className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary"
+        >
+          Save
+        </button>
+        {isDirty && <span className="text-xs text-warning">●</span>}
+        {lastSavedAt && (
+          <span className="text-xs text-tertiary">
+            Saved {new Date(lastSavedAt).toLocaleTimeString()}
+          </span>
+        )}
       </div>
 
-      {/* Center: placeholder zoom controls (React Flow also provides its own) */}
+      {/* Center: undo / redo */}
       <div className="flex items-center gap-2">
         <button
           type="button"
-          className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-tertiary"
-          disabled
-          title="Undo — Phase 1"
+          onClick={handleUndo}
+          disabled={!canUndo()}
+          className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary disabled:text-tertiary disabled:opacity-50"
+          title="Undo (Ctrl+Z)"
         >
           Undo
         </button>
         <button
           type="button"
-          className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-tertiary"
-          disabled
-          title="Redo — Phase 1"
+          onClick={handleRedo}
+          disabled={!canRedo()}
+          className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary disabled:text-tertiary disabled:opacity-50"
+          title="Redo (Ctrl+Shift+Z)"
         >
           Redo
         </button>
