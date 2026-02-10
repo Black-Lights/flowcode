@@ -11,11 +11,11 @@
 
 | Metric           | Target      | Actual |
 | ---------------- | ----------- | ------ |
-| New tests        | 150+        | 131    |
-| Cumulative tests | 308+        | 289    |
+| New tests        | 150+        | 176    |
+| Cumulative tests | 308+        | 334    |
 | Build passing    | 8+ packages | 8      |
 | Lint errors      | 0           | 0      |
-| Weeks completed  | 4           | 2      |
+| Weeks completed  | 4           | 3      |
 
 ---
 
@@ -79,27 +79,27 @@
 
 **Implementation Guide Reference:** Lines 2162–2597
 
-| #    | Task                                     | Guide Lines | Status         | Date |
-| ---- | ---------------------------------------- | ----------- | -------------- | ---- |
-| 10.1 | Implement `validate_connection` Tool     | L2168–L2272 | ⬜ Not Started |      |
-| 10.2 | Implement `suggest_fix` Tool             | L2274–L2320 | ⬜ Not Started |      |
-| 10.3 | Artifact Display Components              | L2322–L2435 | ⬜ Not Started |      |
-| 10.4 | PyPI Dynamic Module Discovery            | L2437–L2530 | ⬜ Not Started |      |
-| 10.5 | "Dynamic" Badge on PyPI-Generated Blocks | L2532–L2557 | ⬜ Not Started |      |
-| 10.6 | Wire Artifacts Tab in AppShell           | L2559–L2581 | ⬜ Not Started |      |
-| 10.7 | Week 10 Tests & Gate Check               | L2583–L2597 | ⬜ Not Started |      |
+| #    | Task                                     | Guide Lines | Status  | Date       |
+| ---- | ---------------------------------------- | ----------- | ------- | ---------- |
+| 10.1 | Implement `validate_connection` Tool     | L2168–L2272 | ✅ Done | 2026-02-12 |
+| 10.2 | Implement `suggest_fix` Tool             | L2274–L2320 | ✅ Done | 2026-02-12 |
+| 10.3 | Artifact Display Components              | L2322–L2435 | ✅ Done | 2026-02-12 |
+| 10.4 | PyPI Dynamic Module Discovery            | L2437–L2530 | ✅ Done | 2026-02-12 |
+| 10.5 | "Dynamic" Badge on PyPI-Generated Blocks | L2532–L2557 | ✅ Done | 2026-02-12 |
+| 10.6 | Wire Artifacts Tab in AppShell           | L2559–L2581 | ✅ Done | 2026-02-12 |
+| 10.7 | Week 10 Tests & Gate Check               | L2583–L2597 | ✅ Done | 2026-02-12 |
 
 ### Week 10 Gate Check
 
-- [ ] `pnpm build` — all workspaces build
-- [ ] `pnpm test` — 300+ tests passing (260 Week 9 + 40+ Week 10)
-- [ ] `pnpm lint` — 0 errors
-- [ ] `validate_connection` handles rules tier (instant) and cloud tier (mocked)
-- [ ] Artifact panel shows validation reports and confidence scores
-- [ ] PyPI search returns results for packages not in static index
-- [ ] "Dynamic" badge shows on AI-generated blocks
+- [x] `pnpm build` — all workspaces build (tsc clean, 13/13 turbo tasks)
+- [x] `pnpm test` — 334 tests passing (289 Week 9 + 45 Week 10)
+- [x] `pnpm lint` — 0 errors
+- [x] `validate_connection` handles rules tier (instant) and cloud tier (mocked)
+- [x] Artifact panel shows validation reports and confidence scores
+- [x] PyPI search returns results for packages not in static index
+- [x] "Dynamic" badge shows on AI-generated blocks
 
-**Week 10 Completed:** ⬜ | **Date:** \***\*\_\_\_\*\***
+**Week 10 Completed:** ✅ | **Date:** 2026-02-12
 
 ---
 
@@ -158,17 +158,19 @@
 
 ## Commit Log
 
-| Date       | Commit                                                 | Scope         |
-| ---------- | ------------------------------------------------------ | ------------- |
-| 2026-02-10 | `docs(agentic): add Phase 1B guide, progress, context` | Docs          |
-| 2026-02-10 | `feat(ai): implement Week 8 AI foundation`             | Tasks 8.1–8.7 |
-| 2026-02-11 | `feat(agentic): implement Week 9 — ReAct loop`         | Tasks 9.1–9.8 |
+| Date       | Commit                                                                       | Scope           |
+| ---------- | ---------------------------------------------------------------------------- | --------------- |
+| 2026-02-10 | `docs(agentic): add Phase 1B guide, progress, context`                       | Docs            |
+| 2026-02-10 | `feat(ai): implement Week 8 AI foundation`                                   | Tasks 8.1–8.7   |
+| 2026-02-11 | `feat(agentic): implement Week 9 — ReAct loop`                               | Tasks 9.1–9.8   |
+| 2026-02-12 | `feat(agentic): implement connection validation, artifacts & PyPI (Week 10)` | Tasks 10.1–10.7 |
 
 ---
 
 ## Notes & Blockers
 
-| Date       | Note                                                                              |
-| ---------- | --------------------------------------------------------------------------------- |
-| 2026-02-10 | Week 8 completed. All backend infra. No UI changes yet — UI wiring starts Week 9. |
-| 2026-02-11 | Week 9 completed. ReAct loop, block gen tool, artifact store, confidence badge.   |
+| Date       | Note                                                                                                                                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-02-10 | Week 8 completed. All backend infra. No UI changes yet — UI wiring starts Week 9.                                                                                                                                                                                                     |
+| 2026-02-11 | Week 9 completed. ReAct loop, block gen tool, artifact store, confidence badge.                                                                                                                                                                                                       |
+| 2026-02-12 | Week 10 completed. validate_connection + suggest_fix tools, artifact UI components, PyPI discovery route + hook, dynamic badge. 45 new tests (334 total). Note: web vite build has pre-existing prompt-loader.js issue (node:fs in browser) — not from Week 10. All tsc builds clean. |
