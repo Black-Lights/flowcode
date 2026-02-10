@@ -218,9 +218,9 @@ export const CustomEdge = ({
               position: 'absolute',
               transform: `translate(-50%, -100%) translate(${String(labelX)}px, ${String(labelY - 16)}px)`,
               pointerEvents: 'none',
-              zIndex: 50,
+              zIndex: 100,
             }}
-            className="rounded border border-default bg-surface px-2 py-1.5 shadow-md"
+            className="rounded-md border border-gray-200 bg-white p-2 text-xs shadow-xl dark:border-gray-600 dark:bg-gray-800"
           >
             {sourcePortLabel && targetPortLabel && (
               <p className="m-0 text-xs font-semibold text-primary">

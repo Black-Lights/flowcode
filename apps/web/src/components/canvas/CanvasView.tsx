@@ -70,8 +70,13 @@ const toRfEdges = (edges: FlowEdge[], nodes: FlowNode[]): Edge[] =>
 
 /**
  * Checks whether the dragged node overlaps any other node and returns
- * a nudged position that resolves the collision via minimum-displacement
- * push.  Snaps the final position to the 16 px grid.
+ * a nudged position that resolves all collisions.
+ *
+ * Strategy: for each overlapping node, generate 4 candidate positions
+ * (push right / left / below / above that node).  Sort by distance from
+ * the original drop point and pick the nearest candidate that is free of
+ * ALL overlaps.  Falls back to below every node if no candidate works.
+ * Snaps result to the 16 px grid.
  *
  * @returns A new {x,y} if overlap was detected, or null if the node is clear.
  */
@@ -82,49 +87,78 @@ const resolveNodeOverlap = (
 ): { x: number; y: number } | null => {
   const dw = draggedNode.measured?.width ?? 200;
   const dh = draggedNode.measured?.height ?? 100;
-  let dx = draggedNode.position.x;
-  let dy = draggedNode.position.y;
-  let moved = false;
+  const startX = draggedNode.position.x;
+  const startY = draggedNode.position.y;
 
-  for (let iter = 0; iter < 5; iter++) {
-    let overlapping = false;
-
-    for (const other of allNodes) {
-      if (other.id === draggedNode.id) continue;
-
+  /** Returns true if a rectangle at (x, y) overlaps any other node. */
+  const hasOverlap = (x: number, y: number): boolean =>
+    allNodes.some((other) => {
+      if (other.id === draggedNode.id) return false;
       const ow = other.measured?.width ?? 200;
       const oh = other.measured?.height ?? 100;
-      const ox = other.position.x;
-      const oy = other.position.y;
+      return (
+        x < other.position.x + ow + padding &&
+        x + dw + padding > other.position.x &&
+        y < other.position.y + oh + padding &&
+        y + dh + padding > other.position.y
+      );
+    });
 
-      // AABB overlap test
-      if (dx < ox + ow && dx + dw > ox && dy < oy + oh && dy + dh > oy) {
-        overlapping = true;
-        moved = true;
+  // No collision — nothing to do
+  if (!hasOverlap(startX, startY)) return null;
 
-        const pushRight = ox + ow + padding - dx;
-        const pushLeft = dx + dw + padding - ox;
-        const pushDown = oy + oh + padding - dy;
-        const pushUp = dy + dh + padding - oy;
+  // Build candidate positions: for every overlapping node, try 4 directions
+  const candidates: Array<{ x: number; y: number; dist: number }> = [];
 
-        const min = Math.min(pushRight, pushLeft, pushDown, pushUp);
+  for (const other of allNodes) {
+    if (other.id === draggedNode.id) continue;
 
-        if (min === pushRight) dx += pushRight;
-        else if (min === pushLeft) dx -= pushLeft;
-        else if (min === pushDown) dy += pushDown;
-        else dy -= pushUp;
+    const ow = other.measured?.width ?? 200;
+    const oh = other.measured?.height ?? 100;
+    const ox = other.position.x;
+    const oy = other.position.y;
 
-        break; // restart overlap check after nudging
-      }
+    // Skip nodes that don't overlap
+    if (
+      startX >= ox + ow + padding ||
+      startX + dw + padding <= ox ||
+      startY >= oy + oh + padding ||
+      startY + dh + padding <= oy
+    ) {
+      continue;
     }
 
-    if (!overlapping) break;
+    const rightX = ox + ow + padding;
+    const leftX = ox - dw - padding;
+    const belowY = oy + oh + padding;
+    const aboveY = oy - dh - padding;
+
+    candidates.push(
+      { x: rightX, y: startY, dist: Math.abs(rightX - startX) },
+      { x: leftX, y: startY, dist: Math.abs(leftX - startX) },
+      { x: startX, y: belowY, dist: Math.abs(belowY - startY) },
+      { x: startX, y: aboveY, dist: Math.abs(aboveY - startY) },
+    );
   }
 
-  if (moved) {
-    return { x: Math.round(dx / 16) * 16, y: Math.round(dy / 16) * 16 };
+  // Nearest candidate first
+  candidates.sort((a, b) => a.dist - b.dist);
+
+  for (const c of candidates) {
+    if (!hasOverlap(c.x, c.y)) {
+      return { x: Math.round(c.x / 16) * 16, y: Math.round(c.y / 16) * 16 };
+    }
   }
-  return null;
+
+  // Fallback: place below all nodes
+  let maxBottom = startY;
+  for (const other of allNodes) {
+    if (other.id === draggedNode.id) continue;
+    const oh = other.measured?.height ?? 100;
+    const bottom = other.position.y + oh + padding;
+    if (bottom > maxBottom) maxBottom = bottom;
+  }
+  return { x: Math.round(startX / 16) * 16, y: Math.round(maxBottom / 16) * 16 };
 };
 
 // ============================================================
@@ -258,9 +292,18 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         cached: false,
       };
 
-      addNode({ id: nodeId, type: 'block', position, data });
+      // Resolve overlap with existing nodes before placing
+      const existingNodes = getNodes();
+      const candidateNode = {
+        id: nodeId,
+        position,
+        measured: { width: 200, height: 120 },
+      } as Node;
+      const nudgedPosition = resolveNodeOverlap(candidateNode, existingNodes);
+
+      addNode({ id: nodeId, type: 'block', position: nudgedPosition ?? position, data });
     },
-    [addNode, restoreNode, screenToFlowPosition],
+    [addNode, restoreNode, screenToFlowPosition, getNodes],
   );
 
   const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {

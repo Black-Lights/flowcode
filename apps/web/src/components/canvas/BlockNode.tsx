@@ -240,11 +240,33 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           </div>
         )}
 
-      {/* Collapsed hint */}
+      {/* Collapsed hint + hidden handles to keep edges connected */}
       {viewMode === 'collapsed' && (
-        <div className="px-3 py-1 text-center text-xs text-tertiary">
-          {String(inputPorts.length)} in / {String(outputPorts.length)} out
-        </div>
+        <>
+          <div className="px-3 py-1 text-center text-xs text-tertiary">
+            {String(inputPorts.length)} in / {String(outputPorts.length)} out
+          </div>
+          <div className="pointer-events-none absolute inset-0 overflow-visible opacity-0">
+            {inputPorts.map((port) => (
+              <Handle
+                key={port.id}
+                type="target"
+                position={Position.Left}
+                id={`${id}-input-${port.id}`}
+                className="!h-0 !w-0"
+              />
+            ))}
+            {outputPorts.map((port) => (
+              <Handle
+                key={port.id}
+                type="source"
+                position={Position.Right}
+                id={`${id}-output-${port.id}`}
+                className="!h-0 !w-0"
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
