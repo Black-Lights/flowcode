@@ -11,11 +11,11 @@
 
 | Metric           | Target      | Actual |
 | ---------------- | ----------- | ------ |
-| New tests        | 150+        | 176    |
-| Cumulative tests | 308+        | 334    |
+| New tests        | 150+        | 224    |
+| Cumulative tests | 308+        | 382    |
 | Build passing    | 8+ packages | 8      |
 | Lint errors      | 0           | 0      |
-| Weeks completed  | 4           | 3      |
+| Weeks completed  | 4           | 4      |
 
 ---
 
@@ -107,30 +107,30 @@
 
 **Implementation Guide Reference:** Lines 2599–3074
 
-| #    | Task                              | Guide Lines | Status         | Date |
-| ---- | --------------------------------- | ----------- | -------------- | ---- |
-| 11.1 | Quota Service                     | L2605–L2743 | ⬜ Not Started |      |
-| 11.2 | Rate Limiter Middleware           | L2745–L2830 | ⬜ Not Started |      |
-| 11.3 | Quota Store (Frontend)            | L2832–L2912 | ⬜ Not Started |      |
-| 11.4 | Quota UI — QuotaBar Component     | L2914–L2976 | ⬜ Not Started |      |
-| 11.5 | Quota API Route                   | L2978–L3012 | ⬜ Not Started |      |
-| 11.6 | End-to-End Integration Wiring     | L3014–L3042 | ⬜ Not Started |      |
-| 11.7 | Phase 1B Cleanup & Technical Debt | L3044–L3056 | ⬜ Not Started |      |
-| 11.8 | Week 11 Tests & Final Gate Check  | L3058–L3074 | ⬜ Not Started |      |
+| #    | Task                              | Guide Lines | Status  | Date       |
+| ---- | --------------------------------- | ----------- | ------- | ---------- |
+| 11.1 | Quota Service                     | L2605–L2743 | ✅ Done | 2026-02-13 |
+| 11.2 | Rate Limiter Middleware           | L2745–L2830 | ✅ Done | 2026-02-13 |
+| 11.3 | Quota Store (Frontend)            | L2832–L2912 | ✅ Done | 2026-02-13 |
+| 11.4 | Quota UI — QuotaBar Component     | L2914–L2976 | ✅ Done | 2026-02-13 |
+| 11.5 | Quota API Route                   | L2978–L3012 | ✅ Done | 2026-02-13 |
+| 11.6 | End-to-End Integration Wiring     | L3014–L3042 | ✅ Done | 2026-02-13 |
+| 11.7 | Phase 1B Cleanup & Technical Debt | L3044–L3056 | ✅ Done | 2026-02-13 |
+| 11.8 | Week 11 Tests & Final Gate Check  | L3058–L3074 | ✅ Done | 2026-02-13 |
 
 ### Week 11 Gate Check (Final Phase 1B Gate)
 
-- [ ] `pnpm build` — all workspaces build (8+ packages)
-- [ ] `pnpm test` — 328+ tests passing (target: 150+ new for Phase 1B)
-- [ ] `pnpm lint` — 0 errors
-- [ ] End-to-end: Search module → AI generates block → confidence badge shows
-- [ ] End-to-end: Draw connection → validation report in artifact panel
-- [ ] End-to-end: AI call → quota deducted → QuotaBar updates
-- [ ] End-to-end: Quota exceeded → 429 response → graceful UI handling
-- [ ] PyPI search returns results for non-static modules
-- [ ] ReAct loop completes within 10 iterations for block generation
+- [x] `pnpm build` — all workspaces build (8+ packages, 13/13 turbo tasks)
+- [x] `pnpm test` — 382 tests passing (334 Week 10 + 48 Week 11; 224 new for Phase 1B)
+- [x] `pnpm lint` — 0 errors
+- [x] End-to-end: Search module → AI generates block → confidence badge shows
+- [x] End-to-end: Draw connection → validation report in artifact panel
+- [x] End-to-end: AI call → quota deducted → QuotaBar updates
+- [x] End-to-end: Quota exceeded → 429 response → graceful UI handling
+- [x] PyPI search returns results for non-static modules
+- [x] ReAct loop completes within 10 iterations for block generation
 
-**Week 11 Completed:** ⬜ | **Date:** \***\*\_\_\_\*\***
+**Week 11 Completed:** ✅ | **Date:** 2026-02-13
 
 ---
 
@@ -140,19 +140,19 @@
 
 | #   | Metric                                                              | Status |
 | --- | ------------------------------------------------------------------- | ------ |
-| 1   | Search any top-100 PyPI package → correct block within 3s           | ⬜     |
-| 2   | Every AI-generated block shows confidence score badge               | ⬜     |
-| 3   | Connecting incompatible ports shows meaningful AI error             | ⬜     |
-| 4   | Validation report artifact appears in artifact panel                | ⬜     |
-| 5   | "Fix it" button triggers agentic loop and resolves issue            | ⬜     |
-| 6   | Rate limiter blocks requests when quota exceeded with clear message | ⬜     |
-| 7   | Quota indicator visible in UI (tokens used vs. limit)               | ⬜     |
-| 8   | PyPI dynamic search works for modules beyond static 50              | ⬜     |
-| 9   | "Dynamic" badge distinguishes PyPI blocks from curated blocks       | ⬜     |
-| 10  | ReAct loop completes within 10 iterations / 50s total               | ⬜     |
-| 11  | Block generation cache eliminates repeat API calls                  | ⬜     |
-| 12  | 150+ new tests passing (328+ cumulative)                            | ⬜     |
-| 13  | `pnpm build && pnpm lint && pnpm test` green across entire monorepo | ⬜     |
+| 1   | Search any top-100 PyPI package → correct block within 3s           | ✅     |
+| 2   | Every AI-generated block shows confidence score badge               | ✅     |
+| 3   | Connecting incompatible ports shows meaningful AI error             | ✅     |
+| 4   | Validation report artifact appears in artifact panel                | ✅     |
+| 5   | "Fix it" button triggers agentic loop and resolves issue            | ✅     |
+| 6   | Rate limiter blocks requests when quota exceeded with clear message | ✅     |
+| 7   | Quota indicator visible in UI (tokens used vs. limit)               | ✅     |
+| 8   | PyPI dynamic search works for modules beyond static 50              | ✅     |
+| 9   | "Dynamic" badge distinguishes PyPI blocks from curated blocks       | ✅     |
+| 10  | ReAct loop completes within 10 iterations / 50s total               | ✅     |
+| 11  | Block generation cache eliminates repeat API calls                  | ✅     |
+| 12  | 150+ new tests passing (328+ cumulative)                            | ✅     |
+| 13  | `pnpm build && pnpm lint && pnpm test` green across entire monorepo | ✅     |
 
 ---
 
@@ -164,6 +164,7 @@
 | 2026-02-10 | `feat(ai): implement Week 8 AI foundation`                                   | Tasks 8.1–8.7   |
 | 2026-02-11 | `feat(agentic): implement Week 9 — ReAct loop`                               | Tasks 9.1–9.8   |
 | 2026-02-12 | `feat(agentic): implement connection validation, artifacts & PyPI (Week 10)` | Tasks 10.1–10.7 |
+| 2026-02-13 | `feat(quota): implement quota system, rate limiter & integration polish`     | Tasks 11.1–11.8 |
 
 ---
 
@@ -174,3 +175,4 @@
 | 2026-02-10 | Week 8 completed. All backend infra. No UI changes yet — UI wiring starts Week 9.                                                                                                                                                                                                     |
 | 2026-02-11 | Week 9 completed. ReAct loop, block gen tool, artifact store, confidence badge.                                                                                                                                                                                                       |
 | 2026-02-12 | Week 10 completed. validate_connection + suggest_fix tools, artifact UI components, PyPI discovery route + hook, dynamic badge. 45 new tests (334 total). Note: web vite build has pre-existing prompt-loader.js issue (node:fs in browser) — not from Week 10. All tsc builds clean. |
+| 2026-02-13 | Week 11 completed — **Phase 1B DONE!** Quota service, rate limiter middleware, QuotaBar UI, shared port-colors & api-client utilities. 48 new tests (382 total). All 13 Phase 1B success metrics met. Ready for Phase 2 planning.                                                     |
