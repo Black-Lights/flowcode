@@ -212,37 +212,49 @@ export const CustomEdge = ({
         )}
 
         {/* Tooltip on hover */}
-        {hovered && (sourcePortLabel || targetPortLabel || validationMessage) && (
+        {hovered && (
           <div
             style={{
               position: 'absolute',
               transform: `translate(-50%, -100%) translate(${String(labelX)}px, ${String(labelY - 16)}px)`,
               pointerEvents: 'none',
               zIndex: 50,
-              borderRadius: 6,
-              border: '1px solid #e5e7eb',
-              backgroundColor: '#fff',
-              padding: '4px 8px',
-              fontSize: 12,
-              boxShadow: '0 4px 6px rgba(0,0,0,0.07)',
             }}
+            className="rounded border border-default bg-surface px-2 py-1.5 shadow-md"
           >
             {sourcePortLabel && targetPortLabel && (
-              <p style={{ fontWeight: 600, color: '#111827', margin: 0 }}>
+              <p className="m-0 text-xs font-semibold text-primary">
                 {sourcePortLabel} → {targetPortLabel}
               </p>
             )}
-            <p style={{ color: '#6b7280', margin: 0 }}>Type: {sourcePortType}</p>
-            {validationMessage && (
+            <div className="mt-1 flex items-center gap-1.5">
+              {/* Data type badge */}
+              <span
+                className="inline-block rounded-full px-1.5 py-0.5 text-white"
+                style={{ fontSize: 10, backgroundColor: PORT_COLOR[sourcePortType] ?? '#9ca3af' }}
+              >
+                {sourcePortType}
+              </span>
+              {/* Validation level badge */}
+              <span
+                className={`inline-block rounded-full px-1.5 py-0.5 ${
+                  validationLevel === 'ok'
+                    ? 'bg-green-100 text-green-700'
+                    : validationLevel === 'warning'
+                      ? 'bg-amber-100 text-amber-700'
+                      : 'bg-red-100 text-red-700'
+                }`}
+                style={{ fontSize: 10 }}
+              >
+                {validationLevel}
+              </span>
+            </div>
+            {validationMessage && validationLevel !== 'ok' && (
               <p
+                className="m-0 mt-1"
                 style={{
-                  color:
-                    validationLevel === 'error'
-                      ? '#ef4444'
-                      : validationLevel === 'warning'
-                        ? '#f59e0b'
-                        : '#22c55e',
-                  margin: 0,
+                  fontSize: 10,
+                  color: validationLevel === 'error' ? '#ef4444' : '#f59e0b',
                 }}
               >
                 {validationMessage}

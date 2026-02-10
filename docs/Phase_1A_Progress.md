@@ -3,7 +3,7 @@
 > **Reference Document:** [Phase_1A_Implementation_Guide.md](Phase_1A_Implementation_Guide.md)
 > **Started:** 2026-02-09
 > **Target Completion:** 2026-03-09
-> **Last Updated:** 2026-02-09
+> **Last Updated:** 2026-02-10
 
 ---
 
@@ -55,21 +55,21 @@
 
 **Guide Section:** §3 | **4 Tasks**
 
-| #   | Task                               | Description                                                              | Guide Section | Status | Date |
-| --- | ---------------------------------- | ------------------------------------------------------------------------ | ------------- | ------ | ---- |
-| 5.1 | Property Editor — Panel Component  | Right sidebar detail panel showing module info, port summary, parameters | Task 5.1      | [ ]    |      |
-| 5.2 | Store Enhancement                  | `updateNodeData`, `clearCache`, `updateEdge` actions + CacheTray fix     | Task 5.2      | [ ]    |      |
-| 5.3 | Wire Property Editor into AppShell | Replace placeholder, auto-open on selection                              | Task 5.3      | [ ]    |      |
-| 5.4 | Parameter Form Components          | String/Number/Boolean/Select/Code field components                       | Task 5.4      | [ ]    |      |
+| #   | Task                               | Description                                                              | Guide Section | Status | Date       |
+| --- | ---------------------------------- | ------------------------------------------------------------------------ | ------------- | ------ | ---------- |
+| 5.1 | Property Editor — Panel Component  | Right sidebar detail panel showing module info, port summary, parameters | Task 5.1      | [x]    | 2026-02-10 |
+| 5.2 | Store Enhancement                  | `updateNodeData`, `clearCache`, `updateEdge` actions + CacheTray fix     | Task 5.2      | [x]    | 2026-02-10 |
+| 5.3 | Wire Property Editor into AppShell | Replace placeholder, auto-open on selection                              | Task 5.3      | [x]    | 2026-02-10 |
+| 5.4 | Parameter Form Components          | String/Number/Boolean/Select/Code field components                       | Task 5.4      | [x]    | 2026-02-10 |
 
 ### Week 5 Gate Check
 
-- [ ] Property editor shows when a single node is selected
-- [ ] All 5 parameter types render correct controls (string, number, boolean, select, code)
-- [ ] Parameter changes update the store and persist
-- [ ] `clearCache` action works in CacheTray "Clear All"
-- [ ] Right panel auto-opens on node selection
-- [ ] `pnpm build && pnpm lint && pnpm test` passes
+- [x] Property editor shows when a single node is selected
+- [x] All 5 parameter types render correct controls (string, number, boolean, select, code)
+- [x] Parameter changes update the store and persist
+- [x] `clearCache` action works in CacheTray "Clear All"
+- [x] Right panel auto-opens on node selection
+- [x] `pnpm build && pnpm lint && pnpm test` passes
 
 ---
 
@@ -77,22 +77,22 @@
 
 **Guide Section:** §4 | **4 Tasks**
 
-| #   | Task                                 | Description                                                     | Guide Section | Status | Date |
-| --- | ------------------------------------ | --------------------------------------------------------------- | ------------- | ------ | ---- |
-| 6.1 | Toast Notification System            | `ui-store` + Toast/ToastContainer components with auto-dismiss  | Task 6.1      | [ ]    |      |
-| 6.2 | Full Connection Flow with Validation | End-to-end connect → validate → toast → edge creation/rejection | Task 6.2      | [ ]    |      |
-| 6.3 | Edge Hover — Delete and Info Tooltip | Hover overlay with connection info and delete button            | Task 6.3      | [ ]    |      |
-| 6.4 | Re-validate Edges on Node Change     | `useEdgeValidation` hook with debounced edge re-validation      | Task 6.4      | [ ]    |      |
+| #   | Task                                 | Description                                                     | Guide Section | Status | Date       |
+| --- | ------------------------------------ | --------------------------------------------------------------- | ------------- | ------ | ---------- |
+| 6.1 | Toast Notification System            | `ui-store` + Toast/ToastContainer components with auto-dismiss  | Task 6.1      | [x]    | 2026-02-10 |
+| 6.2 | Full Connection Flow with Validation | End-to-end connect → validate → toast → edge creation/rejection | Task 6.2      | [x]    | 2026-02-10 |
+| 6.3 | Edge Hover — Delete and Info Tooltip | Hover overlay with connection info and delete button            | Task 6.3      | [x]    | 2026-02-10 |
+| 6.4 | Re-validate Edges on Node Change     | `useEdgeValidation` hook with debounced edge re-validation      | Task 6.4      | [x]    | 2026-02-10 |
 
 ### Week 6 Gate Check
 
-- [ ] Toast notifications display for connection warnings and errors
-- [ ] Invalid connections are rejected with error toast
-- [ ] Warning connections are created with warning edge styling
-- [ ] Edge hover shows info tooltip and delete button
-- [ ] Edge deletion works from hover overlay
-- [ ] Edges re-validate when node data changes
-- [ ] `pnpm build && pnpm lint && pnpm test` passes
+- [x] Toast notifications display for connection warnings and errors
+- [x] Invalid connections are rejected with error toast
+- [x] Warning connections are created with warning edge styling
+- [x] Edge hover shows info tooltip and delete button
+- [x] Edge deletion works from hover overlay
+- [x] Edges re-validate when node data changes
+- [x] `pnpm build && pnpm lint && pnpm test` passes
 
 ---
 
@@ -136,15 +136,15 @@
 
 | #   | Deliverable                   | Status |
 | --- | ----------------------------- | ------ |
-| D1  | Graph validation engine       | [ ]    |
-| D2  | Graph traversal engine        | [ ]    |
-| D3  | Dependency resolution         | [ ]    |
-| D4  | Enhanced block nodes          | [ ]    |
-| D5  | Custom edge component         | [ ]    |
-| D6  | Snap-to-valid-ports           | [ ]    |
-| D7  | Connection validation flow    | [ ]    |
-| D8  | Property editor panel         | [ ]    |
-| D9  | Toast system                  | [ ]    |
+| D1  | Graph validation engine       | [x]    |
+| D2  | Graph traversal engine        | [x]    |
+| D3  | Dependency resolution         | [x]    |
+| D4  | Enhanced block nodes          | [x]    |
+| D5  | Custom edge component         | [x]    |
+| D6  | Snap-to-valid-ports           | [x]    |
+| D7  | Connection validation flow    | [x]    |
+| D8  | Property editor panel         | [x]    |
+| D9  | Toast system                  | [x]    |
 | D10 | Undo/Redo                     | [ ]    |
 | D11 | Keyboard shortcuts            | [ ]    |
 | D12 | Auto-save                     | [ ]    |
@@ -152,7 +152,7 @@
 | D14 | Bottom panel tabs             | [ ]    |
 | D15 | Node duplication              | [ ]    |
 | D16 | Multi-select                  | [ ]    |
-| D17 | Edge re-validation            | [ ]    |
+| D17 | Edge re-validation            | [x]    |
 | D18 | Comprehensive tests (80+ new) | [ ]    |
 
 ---
@@ -161,12 +161,12 @@
 
 | Metric                  | Target | Actual |
 | ----------------------- | ------ | ------ |
-| Total tests             | 120+   |        |
-| Build passing           | Yes    |        |
-| Lint passing            | Yes    |        |
-| Type-check passing      | Yes    |        |
+| Total tests             | 120+   | 124    |
+| Build passing           | Yes    | Yes    |
+| Lint passing            | Yes    | Yes    |
+| Type-check passing      | Yes    | Yes    |
 | Graph engine coverage   | >95%   |        |
-| Store test count        | 20+    |        |
+| Store test count        | 20+    | 17     |
 | Demo: 5-block pipeline  | <60s   |        |
 | Undo depth              | 50     |        |
 | Auto-save latency       | <100ms |        |

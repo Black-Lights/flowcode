@@ -27,6 +27,7 @@ import type {
 import { createEdgeId, createNodeId } from '@flowcode/types';
 
 import { useCanvasStore } from '../../stores/canvas-store';
+import { useUiStore } from '../../stores/ui-store';
 
 import { edgeTypes } from './edge-types';
 import { nodeTypes } from './node-types';
@@ -148,6 +149,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   const selectNodes = useCanvasStore((s) => s.selectNodes);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
   const restoreNode = useCanvasStore((s) => s.restoreNode);
+  const addToast = useUiStore((s) => s.addToast);
   const { screenToFlowPosition, getNodes } = useReactFlow();
 
   // ---- Local RF state — React Flow needs mutable control ----
@@ -282,8 +284,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         );
 
         if (!result.valid) {
-          // Connection rejected — error level
-          // TODO: show toast notification (Phase 1B)
+          addToast({ type: 'error', message: result.message, durationMs: 4000 });
           return;
         }
 
@@ -303,12 +304,16 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
           validated: true,
           validationLevel: result.level,
         });
+
+        // Show warning toast for non-ok connections
+        if (result.level === 'warning') {
+          addToast({ type: 'warning', message: result.message, durationMs: 3000 });
+        }
       } catch {
-        // Handle parsing errors gracefully — reject the connection
-        // TODO: show toast notification (Phase 1B)
+        addToast({ type: 'error', message: 'Failed to validate connection', durationMs: 4000 });
       }
     },
-    [addEdge, storeNodes, storeEdges],
+    [addEdge, addToast, storeNodes, storeEdges],
   );
 
   // ---- Connection start/end for snap-to-valid-ports ----

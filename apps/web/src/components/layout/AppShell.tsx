@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useEdgeValidation } from '../../hooks/use-edge-validation';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { CanvasView } from '../canvas/CanvasView';
+import { ToastContainer } from '../common/ToastContainer';
 import { CacheTray } from '../panels/CacheTray';
 import { ModuleSearch } from '../panels/ModuleSearch';
 import { PropertyEditor } from '../panels/PropertyEditor';
@@ -36,6 +38,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [bottomOpen, setBottomOpen] = useState(true);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
 
+  // Re-validate edges when nodes change
+  useEdgeValidation();
+
   // Auto-open right panel when a node is selected
   useEffect(() => {
     if (selectedNodeIds.length > 0) {
@@ -55,6 +60,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
   return (
     <div className={`flex h-screen w-screen flex-col bg-surface ${className}`}>
+      {/* ---- Toast notifications ---- */}
+      <ToastContainer />
+
       {/* ---- Top toolbar ---- */}
       <CanvasToolbar />
 
