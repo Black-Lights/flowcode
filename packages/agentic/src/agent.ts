@@ -3,8 +3,8 @@ import { AIServiceError } from '@flowcode/types';
 
 import { executeStep } from './executor';
 import { observe } from './observer';
-import { createPlan } from './planner';
 import type { AgentPlan } from './planner';
+import { createPlan } from './planner';
 
 // ============================================================
 //  Constants

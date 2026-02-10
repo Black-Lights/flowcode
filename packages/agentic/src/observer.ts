@@ -1,5 +1,4 @@
-import type { ToolResult } from '@flowcode/types';
-import type { AgentContext } from '@flowcode/types';
+import type { AgentContext, ToolResult } from '@flowcode/types';
 
 import type { PlanStep } from './planner';
 
