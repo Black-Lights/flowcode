@@ -1,10 +1,22 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { useAutoSave } from '../../hooks/use-auto-save';
+import { useEdgeValidation } from '../../hooks/use-edge-validation';
+import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
+import { useCanvasStore } from '../../stores/canvas-store';
 import { CanvasView } from '../canvas/CanvasView';
+import { ToastContainer } from '../common/ToastContainer';
 import { CacheTray } from '../panels/CacheTray';
 import { ModuleSearch } from '../panels/ModuleSearch';
+import { PropertyEditor } from '../panels/PropertyEditor';
 
 import { CanvasToolbar } from './CanvasToolbar';
+
+// ============================================================
+//  Bottom tab type
+// ============================================================
+
+type BottomTab = 'cache' | 'artifacts' | 'console';
 
 // ============================================================
 //  Props
@@ -32,6 +44,24 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(false);
   const [bottomOpen, setBottomOpen] = useState(true);
+  const [activeBottomTab, setActiveBottomTab] = useState<BottomTab>('cache');
+  const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+
+  // Re-validate edges when nodes change
+  useEdgeValidation();
+
+  // Keyboard shortcuts (must be inside ReactFlowProvider — CanvasView wraps it)
+  useKeyboardShortcuts();
+
+  // Auto-save to localStorage
+  useAutoSave();
+
+  // Auto-open right panel when a node is selected
+  useEffect(() => {
+    if (selectedNodeIds.length > 0) {
+      setRightOpen(true);
+    }
+  }, [selectedNodeIds]);
 
   const handleToggleLeft = useCallback(() => {
     setLeftOpen((v) => !v);
@@ -45,6 +75,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
   return (
     <div className={`flex h-screen w-screen flex-col bg-surface ${className}`}>
+      {/* ---- Toast notifications ---- */}
+      <ToastContainer />
+
       {/* ---- Top toolbar ---- */}
       <CanvasToolbar />
 
@@ -83,7 +116,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
           <CanvasView />
         </main>
 
-        {/* ---- Right sidebar: Property Editor (Phase 1 placeholder) ---- */}
+        {/* ---- Right sidebar: Property Editor ---- */}
         {rightOpen && (
           <aside className="flex w-72 shrink-0 flex-col border-l border-default bg-surface">
             <div className="flex items-center justify-between border-b border-default px-3 py-2">
@@ -96,9 +129,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
                 ✕
               </button>
             </div>
-            <div className="flex flex-1 items-center justify-center p-4 text-xs text-tertiary">
-              Select a block to edit its properties.
-            </div>
+            <PropertyEditor className="flex-1" />
           </aside>
         )}
 
@@ -113,11 +144,28 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
         )}
       </div>
 
-      {/* ---- Bottom: Cache Tray / Artifact Panel ---- */}
+      {/* ---- Bottom: Tabbed Panel ---- */}
       {bottomOpen && (
         <div className="border-t border-default bg-surface">
           <div className="flex items-center justify-between border-b border-default px-3 py-1">
-            <span className="text-xs font-semibold text-secondary">Cache Tray</span>
+            <div className="flex items-center gap-1">
+              {(['cache', 'artifacts', 'console'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setActiveBottomTab(tab);
+                  }}
+                  className={`rounded-t px-3 py-1 text-xs font-medium ${
+                    activeBottomTab === tab
+                      ? 'bg-surface-secondary text-primary'
+                      : 'text-tertiary hover:text-secondary'
+                  }`}
+                >
+                  {tab === 'cache' ? 'Cache' : tab === 'artifacts' ? 'Artifacts' : 'Console'}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={handleToggleBottom}
@@ -126,7 +174,17 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
               ✕
             </button>
           </div>
-          <CacheTray />
+          {activeBottomTab === 'cache' && <CacheTray />}
+          {activeBottomTab === 'artifacts' && (
+            <div className="px-4 py-6 text-center text-xs text-tertiary">
+              Artifacts will appear here after AI operations (Phase 1B)
+            </div>
+          )}
+          {activeBottomTab === 'console' && (
+            <div className="px-4 py-6 text-center text-xs text-tertiary">
+              Execution output will appear here (Phase 1C)
+            </div>
+          )}
         </div>
       )}
 
@@ -136,7 +194,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
           onClick={handleToggleBottom}
           className="border-t border-default bg-surface-secondary px-3 py-1 text-xs text-tertiary hover:text-primary"
         >
-          ▲ Cache Tray
+          ▲ Panels
         </button>
       )}
     </div>

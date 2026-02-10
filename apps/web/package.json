@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@flowcode/graph-engine": "workspace:*",
     "@flowcode/types": "workspace:*",
     "@flowcode/ui": "workspace:*",
     "@xyflow/react": "^12.x",

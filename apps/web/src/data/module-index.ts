@@ -1,4 +1,4 @@
-import type { ModuleDefinition, PortDataType } from '@flowcode/types';
+import type { ModuleDefinition, Parameter, PortDataType } from '@flowcode/types';
 
 /**
  * Top 50 data-science module definitions, organised by category.
@@ -36,6 +36,25 @@ const out = (id: string, label: string, dataType: PortDataType, description: str
     description,
   }) as const;
 
+// Parameter helper
+const param = (
+  id: string,
+  name: string,
+  type: Parameter['type'],
+  required: boolean,
+  description: string,
+  defaultValue: unknown = '',
+  options?: string[],
+): Parameter => ({
+  id,
+  name,
+  type,
+  value: defaultValue,
+  required,
+  description,
+  ...(options ? { options } : {}),
+});
+
 // ============================================================
 //  Data I/O (10)
 // ============================================================
@@ -53,6 +72,16 @@ const dataIoModules: ModuleDefinition[] = [
       inp('sep', 'Separator', 'string', false, 'Column delimiter (default ",")'),
       inp('header', 'Header Row', 'number', false, 'Row number to use as header'),
       out('df', 'DataFrame', 'dataframe', 'Resulting pandas DataFrame'),
+    ],
+    defaultParameters: [
+      param('encoding', 'Encoding', 'select', false, 'File encoding', 'utf-8', [
+        'utf-8',
+        'latin-1',
+        'ascii',
+        'utf-16',
+      ]),
+      param('skip-rows', 'Skip Rows', 'number', false, 'Number of rows to skip at start', 0),
+      param('na-values', 'NA Values', 'string', false, 'Additional strings to recognize as NA', ''),
     ],
     tags: ['csv', 'read', 'import', 'file', 'pandas'],
     popularity: 1,
@@ -114,6 +143,14 @@ const dataIoModules: ModuleDefinition[] = [
       inp('filepath', 'File Path', 'string', true, 'Output file path'),
       inp('index', 'Write Index', 'boolean', false, 'Whether to include row index'),
       out('filepath-out', 'File Path', 'file', 'Path to the written file'),
+    ],
+    defaultParameters: [
+      param('encoding', 'Encoding', 'select', false, 'File encoding', 'utf-8', [
+        'utf-8',
+        'latin-1',
+        'ascii',
+      ]),
+      param('sep', 'Separator', 'string', false, 'Column delimiter', ','),
     ],
     tags: ['csv', 'write', 'export', 'save', 'pandas'],
     popularity: 3,
@@ -211,6 +248,22 @@ const dataTransformModules: ModuleDefinition[] = [
       inp('how', 'Join Type', 'string', false, 'Type of merge (inner, left, right, outer)'),
       out('df', 'Merged', 'dataframe', 'Merged DataFrame'),
     ],
+    defaultParameters: [
+      param('how', 'Join Type', 'select', false, 'Type of merge', 'inner', [
+        'inner',
+        'left',
+        'right',
+        'outer',
+        'cross',
+      ]),
+      param('suffixes', 'Suffixes', 'string', false, 'Suffixes for overlapping columns', '_x,_y'),
+      param('validate', 'Validate', 'select', false, 'Check merge keys uniqueness', '', [
+        'one_to_one',
+        'one_to_many',
+        'many_to_one',
+        'many_to_many',
+      ]),
+    ],
     tags: ['merge', 'join', 'combine', 'pandas'],
     popularity: 2,
   },
@@ -226,6 +279,20 @@ const dataTransformModules: ModuleDefinition[] = [
       inp('by', 'Group Columns', 'string', true, 'Column(s) to group by'),
       inp('agg-func', 'Aggregation', 'string', false, 'Aggregation function (sum, mean, …)'),
       out('grouped', 'Grouped', 'dataframe', 'Grouped result DataFrame'),
+    ],
+    defaultParameters: [
+      param('agg-func', 'Aggregation', 'select', false, 'Aggregation function', 'sum', [
+        'sum',
+        'mean',
+        'count',
+        'min',
+        'max',
+        'median',
+        'std',
+        'first',
+        'last',
+      ]),
+      param('as-index', 'Group as Index', 'boolean', false, 'Use group keys as index', true),
     ],
     tags: ['groupby', 'aggregate', 'group', 'pandas'],
     popularity: 4,
@@ -260,6 +327,21 @@ const dataTransformModules: ModuleDefinition[] = [
       inp('axis', 'Axis', 'number', false, '0 = columns, 1 = rows'),
       out('result', 'Result', 'dataframe', 'Transformed DataFrame'),
     ],
+    defaultParameters: [
+      param(
+        'lambda',
+        'Lambda Expression',
+        'code',
+        false,
+        'Python lambda or function body',
+        'lambda x: x',
+      ),
+      param('result-type', 'Result Type', 'select', false, 'Type of result', '', [
+        'expand',
+        'reduce',
+        'broadcast',
+      ]),
+    ],
     tags: ['apply', 'transform', 'map', 'function', 'pandas'],
     popularity: 6,
   },
@@ -275,6 +357,13 @@ const dataTransformModules: ModuleDefinition[] = [
       inp('by', 'Sort Column', 'string', true, 'Column name(s) to sort by'),
       inp('ascending', 'Ascending', 'boolean', false, 'Sort ascending (default True)'),
       out('sorted', 'Sorted', 'dataframe', 'Sorted DataFrame'),
+    ],
+    defaultParameters: [
+      param('ascending', 'Ascending', 'boolean', false, 'Sort ascending', true),
+      param('na-position', 'NA Position', 'select', false, 'Where to put NaN values', 'last', [
+        'first',
+        'last',
+      ]),
     ],
     tags: ['sort', 'order', 'arrange', 'pandas'],
     popularity: 7,
@@ -686,6 +775,11 @@ const mlEvaluateModules: ModuleDefinition[] = [
       out('y-train', 'Train Labels', 'series', 'Training labels'),
       out('y-test', 'Test Labels', 'series', 'Test labels'),
     ],
+    defaultParameters: [
+      param('test-size', 'Test Size', 'number', false, 'Proportion for test set', 0.25),
+      param('random-state', 'Random State', 'number', false, 'Seed for reproducibility', 42),
+      param('shuffle', 'Shuffle', 'boolean', false, 'Whether to shuffle before splitting', true),
+    ],
     tags: ['split', 'train', 'test', 'validation', 'sklearn'],
     popularity: 38,
   },
@@ -722,6 +816,20 @@ const mlEvaluateModules: ModuleDefinition[] = [
         'Averaging method (binary, micro, macro, weighted)',
       ),
       out('f1', 'F1 Score', 'number', 'F1 score value'),
+    ],
+    defaultParameters: [
+      param('average', 'Average', 'select', false, 'Averaging method', 'binary', [
+        'binary',
+        'micro',
+        'macro',
+        'weighted',
+        'samples',
+      ]),
+      param('zero-division', 'Zero Division', 'select', false, 'Value on zero division', '0', [
+        '0',
+        '1',
+        'warn',
+      ]),
     ],
     tags: ['f1', 'metric', 'precision', 'recall', 'sklearn'],
     popularity: 40,

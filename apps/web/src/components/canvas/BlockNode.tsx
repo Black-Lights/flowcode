@@ -109,15 +109,48 @@ type BlockNodeProps = NodeProps & {
 
 export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
   const [collapsed, setCollapsed] = useState(false);
+  const [portsExpanded, setPortsExpanded] = useState(false);
   const cacheNode = useCanvasStore((s) => s.cacheNode);
 
   const inputPorts = data.ports.filter((p) => p.direction === 'input');
   const outputPorts = data.ports.filter((p) => p.direction === 'output');
 
+  // Port visibility: expanded shows all, normal shows required + first 3
+  const filterPorts = useCallback(
+    (ports: Port[]): Port[] => {
+      if (portsExpanded) return ports;
+      // normal: required first, then remaining, up to 3
+      const required = ports.filter((p) => p.required);
+      const optional = ports.filter((p) => !p.required);
+      const maxVisible = 3;
+      if (required.length >= maxVisible) return required.slice(0, maxVisible);
+      return [...required, ...optional.slice(0, maxVisible - required.length)];
+    },
+    [portsExpanded],
+  );
+
+  const visibleInputs = filterPorts(inputPorts);
+  const visibleOutputs = filterPorts(outputPorts);
+
+  const hiddenCount =
+    inputPorts.length - visibleInputs.length + outputPorts.length - visibleOutputs.length;
+
+  // Would any ports be hidden in normal (non-expanded) mode?
+  // Truncation is 3 per side, so check each side independently.
+  const hasHiddenPorts = inputPorts.length > 3 || outputPorts.length > 3;
+
+  // Top-right button: toggle collapsed ↔ open (preserves port expansion state)
   const handleToggleCollapse = useCallback((e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
     setCollapsed((prev) => !prev);
+  }, []);
+
+  // "X more ports hidden" / "Show less" button: toggle port expansion
+  const handleTogglePorts = useCallback((e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setPortsExpanded((prev) => !prev);
   }, []);
 
   const handleCache = useCallback(
@@ -133,8 +166,10 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
 
   return (
     <div
-      className={`min-w-40 rounded-lg border-2 bg-surface shadow-md transition-colors ${
-        selected ? 'border-accent-primary' : 'border-default'
+      className={`min-w-40 rounded-lg border-2 bg-surface shadow-md transition-all duration-150 ${
+        selected
+          ? 'border-accent-primary ring-2 ring-accent-primary/40 shadow-lg shadow-accent-primary/20 scale-[1.02]'
+          : 'border-default'
       }`}
     >
       {/* Header */}
@@ -166,7 +201,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
             type="button"
             onPointerDown={handleToggleCollapse}
             className="nodrag nopan rounded p-0.5 text-white/60 hover:text-white"
-            title={collapsed ? 'Expand' : 'Collapse'}
+            title={collapsed ? 'Expand block' : 'Collapse block'}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -191,24 +226,66 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
         <div className="flex justify-between gap-4 px-1 py-2">
           {/* Input ports — left side */}
           <div className="flex flex-col">
-            {inputPorts.map((port) => (
+            {visibleInputs.map((port) => (
               <PortHandle key={port.id} port={port} nodeId={id} />
             ))}
           </div>
           {/* Output ports — right side */}
           <div className="flex flex-col items-end">
-            {outputPorts.map((port) => (
+            {visibleOutputs.map((port) => (
               <PortHandle key={port.id} port={port} nodeId={id} />
             ))}
           </div>
         </div>
       )}
 
-      {/* Collapsed hint */}
+      {/* Show more / show less toggle for ports */}
+      {!collapsed && hiddenCount > 0 && !portsExpanded && (
+        <button
+          type="button"
+          onPointerDown={handleTogglePorts}
+          className="nodrag nopan w-full px-3 pb-1.5 text-center text-xs text-accent-primary hover:underline"
+        >
+          {String(hiddenCount)} more ports hidden
+        </button>
+      )}
+      {!collapsed && portsExpanded && hasHiddenPorts && (
+        <button
+          type="button"
+          onPointerDown={handleTogglePorts}
+          className="nodrag nopan w-full px-3 pb-1.5 text-center text-xs text-accent-primary hover:underline"
+        >
+          Show less
+        </button>
+      )}
+
+      {/* Collapsed hint + hidden handles to keep edges connected */}
       {collapsed && (
-        <div className="px-3 py-1 text-center text-xs text-tertiary">
-          {String(inputPorts.length)} in / {String(outputPorts.length)} out
-        </div>
+        <>
+          <div className="px-3 py-1 text-center text-xs text-tertiary">
+            {String(inputPorts.length)} in / {String(outputPorts.length)} out
+          </div>
+          <div className="pointer-events-none absolute inset-0 overflow-visible opacity-0">
+            {inputPorts.map((port) => (
+              <Handle
+                key={port.id}
+                type="target"
+                position={Position.Left}
+                id={`${id}-input-${port.id}`}
+                className="!h-0 !w-0"
+              />
+            ))}
+            {outputPorts.map((port) => (
+              <Handle
+                key={port.id}
+                type="source"
+                position={Position.Right}
+                id={`${id}-output-${port.id}`}
+                className="!h-0 !w-0"
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

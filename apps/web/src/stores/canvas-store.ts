@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 
-import type { FlowEdge, FlowNode } from '@flowcode/types';
+import type { FlowEdge, FlowNode, FlowNodeData } from '@flowcode/types';
+import { createNodeId } from '@flowcode/types';
 
 // ============================================================
 //  State Interface
@@ -22,12 +23,16 @@ interface CanvasActions {
   addNode: (node: FlowNode) => void;
   removeNode: (nodeId: string) => void;
   updateNode: (nodeId: string, patch: Partial<FlowNode>) => void;
+  updateNodeData: (nodeId: string, dataPatch: Partial<FlowNodeData>) => void;
   addEdge: (edge: FlowEdge) => void;
   removeEdge: (edgeId: string) => void;
+  updateEdge: (edgeId: string, patch: Partial<FlowEdge>) => void;
   selectNodes: (nodeIds: string[]) => void;
   clearSelection: () => void;
   cacheNode: (nodeId: string) => void;
   restoreNode: (nodeId: string) => void;
+  clearCache: () => void;
+  duplicateNode: (nodeId: string) => void;
   resetGraph: () => void;
 }
 
@@ -66,6 +71,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       });
     },
 
+    updateNodeData: (nodeId, dataPatch) => {
+      set((draft) => {
+        const node = draft.nodes.find((n) => n.id === nodeId);
+        if (node) Object.assign(node.data, dataPatch);
+      });
+    },
+
     addEdge: (edge) => {
       set((draft) => {
         draft.edges.push(edge);
@@ -75,6 +87,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
     removeEdge: (edgeId) => {
       set((draft) => {
         draft.edges = draft.edges.filter((e) => e.id !== edgeId);
+      });
+    },
+
+    updateEdge: (edgeId, patch) => {
+      set((draft) => {
+        const edge = draft.edges.find((e) => e.id === edgeId);
+        if (edge) Object.assign(edge, patch);
       });
     },
 
@@ -115,6 +134,38 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         node.data.cached = false;
         draft.nodes.push(node);
         draft.cachedNodes.splice(idx, 1);
+      });
+    },
+
+    clearCache: () => {
+      set((draft) => {
+        draft.cachedNodes = [];
+      });
+    },
+
+    duplicateNode: (nodeId) => {
+      set((draft) => {
+        const source = draft.nodes.find((n) => n.id === nodeId);
+        if (!source) return;
+
+        const newNode: FlowNode = {
+          id: createNodeId(),
+          type: source.type,
+          position: { x: source.position.x + 50, y: source.position.y + 50 },
+          data: {
+            moduleName: source.data.moduleName,
+            label: source.data.label,
+            description: source.data.description,
+            category: source.data.category,
+            ports: source.data.ports.map((p) => ({ ...p })),
+            parameters: source.data.parameters.map((p) => ({ ...p })),
+            aiGenerated: source.data.aiGenerated,
+            cached: false,
+          },
+        };
+
+        draft.nodes.push(newNode);
+        draft.selectedNodeIds = [newNode.id];
       });
     },
 
