@@ -11,11 +11,11 @@
 
 | Metric           | Target      | Actual |
 | ---------------- | ----------- | ------ |
-| New tests        | 150+        | 63     |
-| Cumulative tests | 308+        | 221    |
+| New tests        | 150+        | 131    |
+| Cumulative tests | 308+        | 289    |
 | Build passing    | 8+ packages | 8      |
 | Lint errors      | 0           | 0      |
-| Weeks completed  | 4           | 1      |
+| Weeks completed  | 4           | 2      |
 
 ---
 
@@ -50,28 +50,28 @@
 
 **Implementation Guide Reference:** Lines 1250–2160
 
-| #   | Task                                                 | Guide Lines | Status         | Date |
-| --- | ---------------------------------------------------- | ----------- | -------------- | ---- |
-| 9.1 | Tool Registry Enhancement                            | L1256–L1343 | ⬜ Not Started |      |
-| 9.2 | Implement `create_block` Tool                        | L1345–L1502 | ⬜ Not Started |      |
-| 9.3 | ReAct Loop Core (agent, planner, executor, observer) | L1504–L1857 | ⬜ Not Started |      |
-| 9.4 | Confidence Score Artifact Creator                    | L1859–L1927 | ⬜ Not Started |      |
-| 9.5 | Validation Report Artifact Creator                   | L1929–L1982 | ⬜ Not Started |      |
-| 9.6 | Artifact Store (Zustand)                             | L1984–L2074 | ⬜ Not Started |      |
-| 9.7 | Confidence Badge on BlockNode                        | L2076–L2144 | ⬜ Not Started |      |
-| 9.8 | Week 9 Tests & Gate Check                            | L2146–L2160 | ⬜ Not Started |      |
+| #   | Task                                                 | Guide Lines | Status  | Date       |
+| --- | ---------------------------------------------------- | ----------- | ------- | ---------- |
+| 9.1 | Tool Registry Enhancement                            | L1256–L1343 | ✅ Done | 2026-02-11 |
+| 9.2 | Implement `create_block` Tool                        | L1345–L1502 | ✅ Done | 2026-02-11 |
+| 9.3 | ReAct Loop Core (agent, planner, executor, observer) | L1504–L1857 | ✅ Done | 2026-02-11 |
+| 9.4 | Confidence Score Artifact Creator                    | L1859–L1927 | ✅ Done | 2026-02-11 |
+| 9.5 | Validation Report Artifact Creator                   | L1929–L1982 | ✅ Done | 2026-02-11 |
+| 9.6 | Artifact Store (Zustand)                             | L1984–L2074 | ✅ Done | 2026-02-11 |
+| 9.7 | Confidence Badge on BlockNode                        | L2076–L2144 | ✅ Done | 2026-02-11 |
+| 9.8 | Week 9 Tests & Gate Check                            | L2146–L2160 | ✅ Done | 2026-02-11 |
 
 ### Week 9 Gate Check
 
-- [ ] `pnpm build` — all workspaces build
-- [ ] `pnpm test` — 260+ tests passing (212 Week 8 + 48+ Week 9)
-- [ ] `pnpm lint` — 0 errors
-- [ ] ReAct loop completes a `create_block` goal with mocked AI
-- [ ] Confidence badges show on blocks with AI-generated definitions
-- [ ] Artifact store works with React components
-- [ ] `create_block` tool handles all 3 tiers (static, cache, AI)
+- [x] `pnpm build` — all workspaces build
+- [x] `pnpm test` — 289 tests passing (221 Week 8 + 68 Week 9)
+- [x] `pnpm lint` — 0 errors
+- [x] ReAct loop completes a `create_block` goal with mocked AI
+- [x] Confidence badges show on blocks with AI-generated definitions
+- [x] Artifact store works with React components
+- [x] `create_block` tool handles all 3 tiers (static, cache, AI)
 
-**Week 9 Completed:** ⬜ | **Date:** \***\*\_\_\_\*\***
+**Week 9 Completed:** ✅ | **Date:** 2026-02-11
 
 ---
 
@@ -162,6 +162,7 @@
 | ---------- | ------------------------------------------------------ | ------------- |
 | 2026-02-10 | `docs(agentic): add Phase 1B guide, progress, context` | Docs          |
 | 2026-02-10 | `feat(ai): implement Week 8 AI foundation`             | Tasks 8.1–8.7 |
+| 2026-02-11 | `feat(agentic): implement Week 9 — ReAct loop`         | Tasks 9.1–9.8 |
 
 ---
 
@@ -170,3 +171,4 @@
 | Date       | Note                                                                              |
 | ---------- | --------------------------------------------------------------------------------- |
 | 2026-02-10 | Week 8 completed. All backend infra. No UI changes yet — UI wiring starts Week 9. |
+| 2026-02-11 | Week 9 completed. ReAct loop, block gen tool, artifact store, confidence badge.   |
