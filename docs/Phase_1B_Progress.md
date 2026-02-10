@@ -2,8 +2,8 @@
 
 **Phase:** 1B — AI Integration with Agentic Loop
 **Timeline:** Weeks 8–11
-**Start Date:** ******\_******
-**Target Completion:** ******\_******
+**Start Date:** 2026-02-10
+**Target Completion:** **\_\_**\_**\_\_**
 
 ---
 
@@ -11,11 +11,11 @@
 
 | Metric           | Target      | Actual |
 | ---------------- | ----------- | ------ |
-| New tests        | 150+        |        |
-| Cumulative tests | 308+        |        |
-| Build passing    | 8+ packages |        |
-| Lint errors      | 0           |        |
-| Weeks completed  | 4           |        |
+| New tests        | 150+        | 63     |
+| Cumulative tests | 308+        | 221    |
+| Build passing    | 8+ packages | 8      |
+| Lint errors      | 0           | 0      |
+| Weeks completed  | 4           | 1      |
 
 ---
 
@@ -23,26 +23,26 @@
 
 **Implementation Guide Reference:** Lines 151–1248
 
-| #   | Task                                        | Guide Lines | Status         | Date |
-| --- | ------------------------------------------- | ----------- | -------------- | ---- |
-| 8.1 | Versioned Prompt Templates                  | L157–L354   | ⬜ Not Started |      |
-| 8.2 | Claude Provider — AIProvider Implementation | L356–L669   | ⬜ Not Started |      |
-| 8.3 | Model Router — 3-Tier Task Routing          | L671–L831   | ⬜ Not Started |      |
-| 8.4 | Response Cache — LRU with TTL               | L833–L981   | ⬜ Not Started |      |
-| 8.5 | AI Client Barrel Export & Integration       | L983–L1013  | ⬜ Not Started |      |
-| 8.6 | API Route — Block Generation Endpoint       | L1015–L1216 | ⬜ Not Started |      |
-| 8.7 | Week 8 Tests & Gate Check                   | L1218–L1248 | ⬜ Not Started |      |
+| #   | Task                                        | Guide Lines | Status  | Date       |
+| --- | ------------------------------------------- | ----------- | ------- | ---------- |
+| 8.1 | Versioned Prompt Templates                  | L157–L354   | ✅ Done | 2026-02-10 |
+| 8.2 | Claude Provider — AIProvider Implementation | L356–L669   | ✅ Done | 2026-02-10 |
+| 8.3 | Model Router — 3-Tier Task Routing          | L671–L831   | ✅ Done | 2026-02-10 |
+| 8.4 | Response Cache — LRU with TTL               | L833–L981   | ✅ Done | 2026-02-10 |
+| 8.5 | AI Client Barrel Export & Integration       | L983–L1013  | ✅ Done | 2026-02-10 |
+| 8.6 | API Route — Block Generation Endpoint       | L1015–L1216 | ✅ Done | 2026-02-10 |
+| 8.7 | Week 8 Tests & Gate Check                   | L1218–L1248 | ✅ Done | 2026-02-10 |
 
 ### Week 8 Gate Check
 
-- [ ] `pnpm build` — all 8+ workspaces build
-- [ ] `pnpm test` — 212+ tests passing (158 Phase 1A + 54+ Week 8)
-- [ ] `pnpm lint` — 0 errors
-- [ ] Claude provider generates valid block definitions (mocked)
-- [ ] Router classifies all task types to correct tiers
-- [ ] Cache prevents duplicate lookups
+- [x] `pnpm build` — all 8+ workspaces build
+- [x] `pnpm test` — 221 tests passing (158 Phase 1A + 63 Week 8)
+- [x] `pnpm lint` — 0 errors
+- [x] Claude provider generates valid block definitions (mocked)
+- [x] Router classifies all task types to correct tiers
+- [x] Cache prevents duplicate lookups
 
-**Week 8 Completed:** ⬜ | **Date:** ****\_\_\_****
+**Week 8 Completed:** ✅ | **Date:** 2026-02-10
 
 ---
 
@@ -71,7 +71,7 @@
 - [ ] Artifact store works with React components
 - [ ] `create_block` tool handles all 3 tiers (static, cache, AI)
 
-**Week 9 Completed:** ⬜ | **Date:** ****\_\_\_****
+**Week 9 Completed:** ⬜ | **Date:** \***\*\_\_\_\*\***
 
 ---
 
@@ -99,7 +99,7 @@
 - [ ] PyPI search returns results for packages not in static index
 - [ ] "Dynamic" badge shows on AI-generated blocks
 
-**Week 10 Completed:** ⬜ | **Date:** ****\_\_\_****
+**Week 10 Completed:** ⬜ | **Date:** \***\*\_\_\_\*\***
 
 ---
 
@@ -130,7 +130,7 @@
 - [ ] PyPI search returns results for non-static modules
 - [ ] ReAct loop completes within 10 iterations for block generation
 
-**Week 11 Completed:** ⬜ | **Date:** ****\_\_\_****
+**Week 11 Completed:** ⬜ | **Date:** \***\*\_\_\_\*\***
 
 ---
 
@@ -158,43 +158,15 @@
 
 ## Commit Log
 
-| Date | Commit                                                      | Scope     |
-| ---- | ----------------------------------------------------------- | --------- |
-|      | `feat(ai): add versioned prompt template system`            | Task 8.1  |
-|      | `feat(ai): implement Claude AIProvider with prompt caching` | Task 8.2  |
-|      | `feat(ai): implement 3-tier model router`                   | Task 8.3  |
-|      | `feat(ai): implement LRU response cache with TTL`           | Task 8.4  |
-|      | `feat(ai): update ai-client barrel exports`                 | Task 8.5  |
-|      | `feat(api): add AI routes and service`                      | Task 8.6  |
-|      | `test(ai): comprehensive tests for provider, router, cache` | Task 8.7  |
-|      | `feat(agentic): add safe tool execution with validation`    | Task 9.1  |
-|      | `feat(agentic): implement create_block tool`                | Task 9.2  |
-|      | `feat(agentic): implement ReAct loop`                       | Task 9.3  |
-|      | `feat(agentic): implement confidence score artifact`        | Task 9.4  |
-|      | `feat(agentic): implement validation report artifact`       | Task 9.5  |
-|      | `feat(canvas): create artifact-store`                       | Task 9.6  |
-|      | `feat(canvas): wire confidence badge to BlockNode`          | Task 9.7  |
-|      | `test(agentic): tests for ReAct loop, tools, artifacts`     | Task 9.8  |
-|      | `feat(agentic): implement validate_connection tool`         | Task 10.1 |
-|      | `feat(agentic): implement suggest_fix tool`                 | Task 10.2 |
-|      | `feat(canvas): build artifact display components`           | Task 10.3 |
-|      | `feat(canvas): add PyPI dynamic module discovery`           | Task 10.4 |
-|      | `feat(canvas): add Dynamic badge for PyPI blocks`           | Task 10.5 |
-|      | `feat(canvas): wire artifact panel into AppShell`           | Task 10.6 |
-|      | `test(canvas): tests for validation, artifacts, PyPI`       | Task 10.7 |
-|      | `feat(api): implement quota service`                        | Task 11.1 |
-|      | `feat(api): implement rate-limiter middleware`              | Task 11.2 |
-|      | `feat(canvas): create quota-store`                          | Task 11.3 |
-|      | `feat(canvas): implement QuotaBar component`                | Task 11.4 |
-|      | `feat(api): add quota API route`                            | Task 11.5 |
-|      | `feat(api): wire end-to-end AI integration`                 | Task 11.6 |
-|      | `refactor(canvas): extract shared constants, smoke tests`   | Task 11.7 |
-|      | `test: final Phase 1B integration tests`                    | Task 11.8 |
+| Date       | Commit                                                 | Scope         |
+| ---------- | ------------------------------------------------------ | ------------- |
+| 2026-02-10 | `docs(agentic): add Phase 1B guide, progress, context` | Docs          |
+| 2026-02-10 | `feat(ai): implement Week 8 AI foundation`             | Tasks 8.1–8.7 |
 
 ---
 
 ## Notes & Blockers
 
-| Date | Note                                              |
-| ---- | ------------------------------------------------- |
-|      | _Record blockers, decisions, and deviations here_ |
+| Date       | Note                                                                              |
+| ---------- | --------------------------------------------------------------------------------- |
+| 2026-02-10 | Week 8 completed. All backend infra. No UI changes yet — UI wiring starts Week 9. |
