@@ -11,11 +11,11 @@
 
 | Metric           | Target       | Actual       |
 | ---------------- | ------------ | ------------ |
-| New tests        | 80+          | 90           |
-| Cumulative tests | 462+         | 472          |
+| New tests        | 80+          | 130          |
+| Cumulative tests | 462+         | 512          |
 | Build passing    | 13+ packages | 13 (8 build) |
 | Lint errors      | 0            | 0            |
-| Weeks completed  | 4            | 1            |
+| Weeks completed  | 4            | 2            |
 
 ---
 
@@ -49,28 +49,28 @@
 
 **Implementation Guide Reference:** §3 (Tasks 13.1–13.5)
 
-| #     | Task                               | Guide Section | Status      | Date |
-| ----- | ---------------------------------- | ------------- | ----------- | ---- |
-| 13.1  | Code Generation API Route          | Task 13.1     | Not Started |      |
-| 13.2  | Code Viewer Panel (Monaco Editor)  | Task 13.2     | Not Started |      |
-| 13.3a | Agentic Tool: `validate_pipeline`  | Task 13.3a    | Not Started |      |
-| 13.3b | Agentic Tool: `generate_code`      | Task 13.3b    | Not Started |      |
-| 13.3c | Agentic Tool: `predict_data_shape` | Task 13.3c    | Not Started |      |
-| 13.4  | Code Preview Artifact Wiring       | Task 13.4     | Not Started |      |
-| 13.5  | Week 13 Gate Check                 | Task 13.5     | Not Started |      |
+| #     | Task                               | Guide Section | Status  | Date       |
+| ----- | ---------------------------------- | ------------- | ------- | ---------- |
+| 13.1  | Code Generation API Route          | Task 13.1     | ✅ Done | 2026-02-12 |
+| 13.2  | Code Viewer Panel (Monaco Editor)  | Task 13.2     | ✅ Done | 2026-02-12 |
+| 13.3a | Agentic Tool: `validate_pipeline`  | Task 13.3a    | ✅ Done | 2026-02-12 |
+| 13.3b | Agentic Tool: `generate_code`      | Task 13.3b    | ✅ Done | 2026-02-12 |
+| 13.3c | Agentic Tool: `predict_data_shape` | Task 13.3c    | ✅ Done | 2026-02-12 |
+| 13.4  | Code Preview Artifact Wiring       | Task 13.4     | ✅ Done | 2026-02-12 |
+| 13.5  | Week 13 Gate Check                 | Task 13.5     | ✅ Done | 2026-02-12 |
 
 ### Week 13 Gate Check
 
-- [ ] `pnpm build` — all workspaces build
-- [ ] `pnpm test` — 435+ tests passing (412 Week 12 + 23 Week 13)
-- [ ] `pnpm lint` — 0 errors
-- [ ] Code viewer displays generated Python with syntax highlighting
-- [ ] Click block → code highlights; click code → block selects
-- [ ] All 3 agentic tools work with mocked/real context
-- [ ] Code generation API route returns valid responses
-- [ ] Code preview artifact appears in artifact panel
+- [x] `pnpm build` — all workspaces build (8/8 packages)
+- [x] `pnpm test` — 512 tests passing (472 Week 12 + 40 Week 13)
+- [x] `pnpm lint` — 0 errors (14/14 tasks)
+- [x] Code viewer displays generated Python with syntax highlighting
+- [x] Click block → code highlights; click code → block selects
+- [x] All 3 agentic tools work with mocked/real context
+- [x] Code generation API route returns valid responses
+- [x] Code preview artifact appears in artifact panel
 
-**Week 13 Completed:** ☐ | **Date:** \_\_\_\_\_\_\_\_\_\_
+**Week 13 Completed:** ☑ | **Date:** February 12, 2026
 
 ---
 
@@ -157,12 +157,12 @@
 | D1  | `@flowcode/code-gen` — graph-to-Python transpiler        | ✅     |
 | D2  | `@flowcode/code-gen` — import resolution + deduplication | ✅     |
 | D3  | `@flowcode/code-gen` — readable variable naming          | ✅     |
-| D4  | `generate_code` agentic tool                             | [ ]    |
-| D5  | `predict_data_shape` agentic tool                        | [ ]    |
-| D6  | `validate_pipeline` agentic tool                         | [ ]    |
-| D7  | Code viewer panel (Monaco Editor)                        | [ ]    |
-| D8  | Canvas↔code sync                                         | [ ]    |
-| D9  | Code preview artifact                                    | [ ]    |
+| D4  | `generate_code` agentic tool                             | ✅     |
+| D5  | `predict_data_shape` agentic tool                        | ✅     |
+| D6  | `validate_pipeline` agentic tool                         | ✅     |
+| D7  | Code viewer panel (Monaco Editor)                        | ✅     |
+| D8  | Canvas↔code sync                                         | ✅     |
+| D9  | Code preview artifact                                    | ✅     |
 | D10 | Docker sandbox + execution service                       | [ ]    |
 | D11 | Execution API routes (start, stop, WS streaming)         | [ ]    |
 | D12 | Console panel with ANSI color support                    | [ ]    |
