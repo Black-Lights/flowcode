@@ -129,7 +129,7 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
       <div className="flex items-center gap-2">
         {/* Run button with dropdown */}
         <div className="relative">
-          <div className="flex items-center">
+          <div className="flex items-stretch">
             <button
               type="button"
               onClick={handleRunClick}
@@ -160,7 +160,7 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
                 type="button"
                 onClick={handleToggleRunMenu}
                 disabled={nodes.length === 0}
-                className="rounded-r-md border-l border-green-700 bg-green-600 px-2 py-1.5 text-xs text-white hover:bg-green-700 disabled:opacity-50"
+                className="flex items-center rounded-r-md border-l border-green-700 bg-green-600 px-2 text-xs text-white hover:bg-green-700 disabled:opacity-50"
                 aria-label="Run mode options"
               >
                 <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
