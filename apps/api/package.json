@@ -15,6 +15,7 @@
     "@fastify/cors": "^10.x",
     "@fastify/websocket": "^11.x",
     "@flowcode/ai-client": "workspace:^",
+    "@flowcode/code-gen": "workspace:*",
     "@flowcode/types": "workspace:*",
     "@prisma/client": "^7.3.0",
     "fastify": "^5.x",

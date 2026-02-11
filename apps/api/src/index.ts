@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 
 import { createRateLimiter, createUsageRecorder } from './middleware/rate-limiter';
 import { registerAiRoutes } from './routes/ai';
+import { registerCodeGenRoutes } from './routes/code-gen';
 import { registerPypiRoutes } from './routes/pypi-routes';
 import { registerQuotaRoutes } from './routes/quota-routes';
 import { createQuotaService } from './services/quota-service';
@@ -64,6 +65,7 @@ async function start(): Promise<void> {
 
   // Register route modules
   registerPypiRoutes(app);
+  registerCodeGenRoutes(app);
   registerQuotaRoutes(app, quotaService);
 
   // Register AI routes with rate limiter hooks

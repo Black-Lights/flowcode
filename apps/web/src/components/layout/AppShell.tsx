@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useAutoSave } from '../../hooks/use-auto-save';
+import { useCodeGeneration } from '../../hooks/use-code-generation';
 import { useEdgeValidation } from '../../hooks/use-edge-validation';
 import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
 import { useCanvasStore } from '../../stores/canvas-store';
@@ -9,6 +10,7 @@ import { CanvasView } from '../canvas/CanvasView';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { ToastContainer } from '../common/ToastContainer';
 import { CacheTray } from '../panels/CacheTray';
+import { CodeViewer } from '../panels/CodeViewer';
 import { ModuleSearch } from '../panels/ModuleSearch';
 import { PropertyEditor } from '../panels/PropertyEditor';
 
@@ -18,7 +20,7 @@ import { CanvasToolbar } from './CanvasToolbar';
 //  Bottom tab type
 // ============================================================
 
-type BottomTab = 'cache' | 'artifacts' | 'console';
+type BottomTab = 'cache' | 'artifacts' | 'code' | 'console';
 
 // ============================================================
 //  Props
@@ -48,6 +50,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [bottomOpen, setBottomOpen] = useState(true);
   const [activeBottomTab, setActiveBottomTab] = useState<BottomTab>('cache');
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+
+  // Code generation hook
+  const { code, blockMappings, isLoading: codeLoading } = useCodeGeneration();
 
   // Re-validate edges when nodes change
   useEdgeValidation();
@@ -151,7 +156,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
         <div className="border-t border-default bg-surface">
           <div className="flex items-center justify-between border-b border-default px-3 py-1">
             <div className="flex items-center gap-1">
-              {(['cache', 'artifacts', 'console'] as const).map((tab) => (
+              {(['cache', 'artifacts', 'code', 'console'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
@@ -164,7 +169,13 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
                       : 'text-tertiary hover:text-secondary'
                   }`}
                 >
-                  {tab === 'cache' ? 'Cache' : tab === 'artifacts' ? 'Artifacts' : 'Console'}
+                  {tab === 'cache'
+                    ? 'Cache'
+                    : tab === 'artifacts'
+                      ? 'Artifacts'
+                      : tab === 'code'
+                        ? 'Code'
+                        : 'Console'}
                 </button>
               ))}
             </div>
@@ -179,6 +190,11 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
           <ErrorBoundary label="bottom panel">
             {activeBottomTab === 'cache' && <CacheTray />}
             {activeBottomTab === 'artifacts' && <ArtifactPanel />}
+            {activeBottomTab === 'code' && (
+              <div className="h-64">
+                <CodeViewer code={code} blockMappings={blockMappings} isLoading={codeLoading} />
+              </div>
+            )}
             {activeBottomTab === 'console' && (
               <div className="px-4 py-6 text-center text-xs text-tertiary">
                 Execution output will appear here (Phase 1C)
