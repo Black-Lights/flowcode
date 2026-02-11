@@ -1,11 +1,14 @@
 import { ReactFlowProvider } from '@xyflow/react';
 
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { AppShell } from './components/layout/AppShell';
 
 export const App = () => {
   return (
-    <ReactFlowProvider>
-      <AppShell />
-    </ReactFlowProvider>
+    <ErrorBoundary label="FlowCode">
+      <ReactFlowProvider>
+        <AppShell />
+      </ReactFlowProvider>
+    </ErrorBoundary>
   );
 };

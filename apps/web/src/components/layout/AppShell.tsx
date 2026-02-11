@@ -6,6 +6,7 @@ import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { ArtifactPanel } from '../artifacts/ArtifactPanel';
 import { CanvasView } from '../canvas/CanvasView';
+import { ErrorBoundary } from '../common/ErrorBoundary';
 import { ToastContainer } from '../common/ToastContainer';
 import { CacheTray } from '../panels/CacheTray';
 import { ModuleSearch } from '../panels/ModuleSearch';
@@ -175,13 +176,15 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
               ✕
             </button>
           </div>
-          {activeBottomTab === 'cache' && <CacheTray />}
-          {activeBottomTab === 'artifacts' && <ArtifactPanel />}
-          {activeBottomTab === 'console' && (
-            <div className="px-4 py-6 text-center text-xs text-tertiary">
-              Execution output will appear here (Phase 1C)
-            </div>
-          )}
+          <ErrorBoundary label="bottom panel">
+            {activeBottomTab === 'cache' && <CacheTray />}
+            {activeBottomTab === 'artifacts' && <ArtifactPanel />}
+            {activeBottomTab === 'console' && (
+              <div className="px-4 py-6 text-center text-xs text-tertiary">
+                Execution output will appear here (Phase 1C)
+              </div>
+            )}
+          </ErrorBoundary>
         </div>
       )}
 

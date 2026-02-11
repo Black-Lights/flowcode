@@ -1,4 +1,4 @@
-import { getConfidenceBadgeColor } from '@flowcode/agentic';
+import { getConfidenceBadgeColor } from '../../lib/confidence-colors';
 
 // ============================================================
 //  Props

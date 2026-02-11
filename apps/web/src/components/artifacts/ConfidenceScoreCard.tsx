@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
 
-import { getConfidenceBadgeColor } from '@flowcode/agentic';
 import type { ConfidenceScoreArtifact } from '@flowcode/types';
+
+import { getConfidenceBadgeColor } from '../../lib/confidence-colors';
 
 // ============================================================
 //  Badge Colour Map

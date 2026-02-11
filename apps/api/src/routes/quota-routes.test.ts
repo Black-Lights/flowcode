@@ -11,10 +11,10 @@ import { registerQuotaRoutes } from './quota-routes';
 // ============================================================
 
 const createMockApp = () => {
-  const routes: Record<string, (req: unknown, rep: unknown) => Promise<unknown>> = {};
+  const routes = new Map<string, (req: unknown, rep: unknown) => Promise<unknown>>();
   return {
     get: vi.fn((path: string, handler: (req: unknown, rep: unknown) => Promise<unknown>) => {
-      routes[path] = handler;
+      routes.set(path, handler);
     }),
     routes,
   };
@@ -57,7 +57,8 @@ describe('registerQuotaRoutes', () => {
 
     registerQuotaRoutes(app as never, quotaService);
 
-    const handler = app.routes['/api/v1/quota'];
+    const handler = app.routes.get('/api/v1/quota');
+    if (!handler) throw new Error('Route not registered');
     const request = { headers: { 'x-user-id': 'user_test01' } };
     const reply = createMockReply();
 
@@ -77,7 +78,8 @@ describe('registerQuotaRoutes', () => {
 
     registerQuotaRoutes(app as never, quotaService);
 
-    const handler = app.routes['/api/v1/quota'];
+    const handler = app.routes.get('/api/v1/quota');
+    if (!handler) throw new Error('Route not registered');
     const request = { headers: {} };
     const reply = createMockReply();
 
@@ -96,7 +98,8 @@ describe('registerQuotaRoutes', () => {
 
     registerQuotaRoutes(app as never, quotaService);
 
-    const handler = app.routes['/api/v1/quota'];
+    const handler = app.routes.get('/api/v1/quota');
+    if (!handler) throw new Error('Route not registered');
     const request = { headers: { 'x-user-id': 'user_x' } };
     const reply = createMockReply();
 

@@ -149,6 +149,8 @@ export const ModuleSearch = ({ className = '' }: ModuleSearchProps) => {
           />
         </svg>
         <input
+          id="module-search"
+          name="module-search"
           type="text"
           value={query}
           onChange={handleInputChange}

@@ -1,13 +1,5 @@
-// AI client — provider implementations + model router
-
-export {
-  BlockGenClaudeResponseSchema,
-  ValidationClaudeResponseSchema,
-  createClaudeProvider,
-} from './providers/claude-provider';
-export type { ClaudeProvider, TokenUsage } from './providers/claude-provider';
-
-export { listPrompts, loadPrompt } from './prompts/prompt-loader';
+// AI client — browser-safe exports (router, cache)
+// Server-only exports (claude-provider, prompt-loader) are in ./server.ts
 
 export {
   AI_TASK,
