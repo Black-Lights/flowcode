@@ -1,4 +1,4 @@
-import type { Tool } from '@flowcode/types';
+import type { AgentContext, Tool, ToolResult } from '@flowcode/types';
 
 const registry = new Map<string, Tool>();
 
@@ -46,3 +46,63 @@ export function removeTool(name: string): boolean {
 export function clearRegistry(): void {
   registry.clear();
 }
+
+/**
+ * Safely executes a tool with Zod-based input/output validation and timing.
+ *
+ * - Validates input against `tool.inputSchema` before execution.
+ * - Validates output against `tool.outputSchema` after execution.
+ * - Catches all errors and returns them in the `ToolResult` (never throws).
+ * - Tracks execution duration in `durationMs`.
+ */
+export const executeToolSafe = async (
+  tool: Tool,
+  input: unknown,
+  context: AgentContext,
+): Promise<ToolResult> => {
+  const startTime = performance.now();
+
+  // Validate input
+  const inputParsed = tool.inputSchema.safeParse(input);
+  if (!inputParsed.success) {
+    return {
+      toolName: tool.name,
+      success: false,
+      output: null,
+      error: `Invalid input: ${inputParsed.error.message}`,
+      durationMs: performance.now() - startTime,
+    };
+  }
+
+  try {
+    const output = await tool.execute(inputParsed.data, context);
+
+    // Validate output
+    const outputParsed = tool.outputSchema.safeParse(output);
+    if (!outputParsed.success) {
+      return {
+        toolName: tool.name,
+        success: false,
+        output,
+        error: `Output schema mismatch: ${outputParsed.error.message}`,
+        durationMs: performance.now() - startTime,
+      };
+    }
+
+    return {
+      toolName: tool.name,
+      success: true,
+      output: outputParsed.data,
+      error: undefined,
+      durationMs: performance.now() - startTime,
+    };
+  } catch (err) {
+    return {
+      toolName: tool.name,
+      success: false,
+      output: null,
+      error: err instanceof Error ? err.message : String(err),
+      durationMs: performance.now() - startTime,
+    };
+  }
+};

@@ -101,12 +101,62 @@ See [docs/adr/](docs/adr/) for all Architecture Decision Records:
 - [ADR-009](docs/adr/009-turborepo-monorepo.md) — Turborepo monorepo
 - [ADR-010](docs/adr/010-quota-management-system.md) — Quota management
 
-## Phase Status
+## Project Status
 
-- **Phase 0** — Foundation (complete, tagged `v0.1.0`)
-- **Phase 1A** — Core Canvas & Connections
-- **Phase 1B** — AI Service Integration
-- **Phase 1C** — Code Generation & Execution
+### Current Stats (after Phase 1B)
+
+| Metric                 | Value                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| React Components       | 20 across 4 directories                                                                |
+| Custom Hooks           | 5 (useAutoSave, useEdgeValidation, useKeyboardShortcuts, useModuleSearch, useUndoRedo) |
+| Zustand Stores         | 6 (canvas, history, project, ui, artifact, quota)                                      |
+| Graph Engine Functions | 11 exported (validate, traverse, compile)                                              |
+| AI Client              | Claude provider, model router, response cache                                          |
+| Agentic Layer          | ReAct loop + tool registry + 4 real tools                                              |
+| API Routes             | 5 (health, AI generate, AI validate, quota, PyPI)                                      |
+| Module Index           | 50 curated + dynamic PyPI discovery                                                    |
+| Test Cases             | 382 (all passing)                                                                      |
+| Turbo Build Tasks      | 13/13 passing                                                                          |
+| Lint Errors            | 0                                                                                      |
+| Production Bundle      | 474 KB JS (143 KB gzipped), 43 KB CSS                                                  |
+
+### Phase Roadmap
+
+| Phase | Name                             | Status      | Tag      |
+| ----- | -------------------------------- | ----------- | -------- |
+| 0     | Foundation                       | ✅ Complete | `v0.1.0` |
+| 1A    | Core Canvas & Block System       | ✅ Complete | `v0.2.0` |
+| 1B    | AI Integration with Agentic Loop | ✅ Complete | `v0.3.0` |
+| 1C    | Code Generation & Execution      | 🔜 Next     |          |
+| 2A    | Agentic NL Pipeline Builder      | Planned     |          |
+| 2B    | Advanced Export System           | Planned     |          |
+| 2C    | Pipeline Health & Verification   | Planned     |          |
+| 3A    | Desktop Companion (Tauri)        | Planned     |          |
+| 3B    | Collaboration & MCP              | Planned     |          |
+| 3C    | VS Code Extension                | Planned     |          |
+
+### What Works Today (after Phase 1B)
+
+- **Visual Pipeline Building:** Drag modules from a searchable library onto the canvas, connect them with type-validated edges, configure parameters in the property editor
+- **AI Block Generation:** Search any Python module → static index (instant) or PyPI discovery (AI-generated) → block with typed ports and confidence badges
+- **ReAct Agentic Loop:** Generic agentic loop with planner, executor, observer — max 10 iterations, 5s per step
+- **Connection Validation:** 3-tier routing — rules engine (instant) → cloud AI (semantic) → validation report artifact
+- **Artifact System:** Full CRUD artifact store, validation reports + confidence scores displayed in artifact panel
+- **Quota Management:** Per-user token tracking, rate limiter middleware, QuotaBar in toolbar, tier system (Free/Pro/Team/BYOK)
+- **Canvas Features:** Undo/redo (50-entry), auto-save to localStorage, keyboard shortcuts, selection, custom bezier edges, minimap, zoom controls
+- **Dark Theme:** Full Catppuccin Mocha–inspired design token system via Tailwind CSS v4
+
+## Documentation
+
+| Document                                                      | Description                              |
+| ------------------------------------------------------------- | ---------------------------------------- |
+| [Dev Pipeline](docs/FlowCode_Dev_Pipeline_V2.1_Agentic_v2.md) | Master development pipeline & phase plan |
+| [Coding Standards](docs/FlowCode_Coding_Standards.md)         | Mandatory coding conventions             |
+| [Phase 0 Guide](docs/Phase_0_Implementation_Guide.md)         | Phase 0 implementation details           |
+| [Phase 1A Guide](docs/Phase_1A_Implementation_Guide.md)       | Phase 1A implementation details          |
+| [Phase 1B Guide](docs/Phase_1B_Implementation_Guide.md)       | Phase 1B implementation details          |
+| [Phase 1C Guide](docs/Phase_1C_Implementation_Guide.md)       | Phase 1C implementation details          |
+| [Phase 1C Context](docs/Phase_1C_Context.md)                  | Phase 1C scope & starting state          |
 
 ## License
 

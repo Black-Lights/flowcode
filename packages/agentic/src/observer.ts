@@ -1,24 +1,56 @@
-import type { ToolResult } from '@flowcode/types';
-import { AIServiceError } from '@flowcode/types';
+import type { AgentContext, ToolResult } from '@flowcode/types';
 
-/** Observation about a tool execution result. */
+import type { PlanStep } from './planner';
+
+// ============================================================
+//  Observation
+// ============================================================
+
+/** Observation from evaluating a tool result. */
 export interface Observation {
-  success: boolean;
-  shouldRetry: boolean;
-  reason: string;
+  readonly success: boolean;
+  readonly shouldRetry: boolean;
+  readonly reason: string;
 }
+
+// ============================================================
+//  Observer (Phase 1B — Rule-Based)
+// ============================================================
 
 /**
- * Evaluates the result of a tool execution and decides whether
- * to continue, retry, or abort the ReAct loop.
+ * Evaluates a tool result and decides whether to continue, retry, or fail.
  *
- * @throws AIServiceError — always in Phase 0 (not yet implemented).
+ * Phase 1B observation is simple (rule-based):
+ * - Tool succeeded → success, no retry
+ * - Tool failed with transient error (timeout, rate-limit) → retry
+ * - Tool failed with permanent error → no retry
+ *
+ * Phase 2A upgrades this to use AI for semantic observation.
  */
-export function observe(_result: ToolResult): Promise<Observation> {
-  return Promise.reject(
-    new AIServiceError('Not implemented — Phase 1B', {
-      component: 'observer',
-      method: 'observe',
-    }),
-  );
-}
+export const observe = (
+  result: ToolResult,
+  _step: PlanStep,
+  _context: AgentContext,
+): Promise<Observation> => {
+  if (result.success) {
+    return Promise.resolve({
+      success: true,
+      shouldRetry: false,
+      reason: `Tool ${result.toolName} completed successfully in ${String(result.durationMs)}ms`,
+    });
+  }
+
+  // Classify error as transient (retryable) or permanent
+  const errorMsg = result.error ?? '';
+  const isTransient =
+    errorMsg.includes('timeout') ||
+    errorMsg.includes('rate limit') ||
+    errorMsg.includes('STEP_TIMEOUT') ||
+    errorMsg.includes('AI_RATE_LIMITED');
+
+  return Promise.resolve({
+    success: false,
+    shouldRetry: isTransient,
+    reason: result.error ?? `Tool ${result.toolName} failed with unknown error`,
+  });
+};

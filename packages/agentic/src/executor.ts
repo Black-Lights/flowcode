@@ -1,20 +1,34 @@
-import type { AgentContext, ToolResult } from '@flowcode/types';
-import { AIServiceError } from '@flowcode/types';
+import type { AgentContext, Tool, ToolResult } from '@flowcode/types';
+
+import type { PlanStep } from './planner';
+import { executeToolSafe } from './tools/tool-registry';
+
+// ============================================================
+//  Step Executor
+// ============================================================
 
 /**
- * Executes a single plan step by calling the appropriate tool.
+ * Executes a single plan step by finding and invoking the correct tool.
  *
- * @throws AIServiceError — always in Phase 0 (not yet implemented).
+ * Returns a `ToolResult` — never throws. If the tool is not found,
+ * the result will have `success: false` with an error message.
  */
-export function executeStep(
-  _toolName: string,
-  _input: unknown,
-  _context: AgentContext,
-): Promise<ToolResult> {
-  return Promise.reject(
-    new AIServiceError('Not implemented — Phase 1B', {
-      component: 'executor',
-      method: 'executeStep',
-    }),
-  );
-}
+export const executeStep = async (
+  step: PlanStep,
+  tools: Tool[],
+  context: AgentContext,
+): Promise<ToolResult> => {
+  const tool = tools.find((t) => t.name === step.toolName);
+
+  if (!tool) {
+    return {
+      toolName: step.toolName,
+      success: false,
+      output: null,
+      error: `Tool not found: ${step.toolName}`,
+      durationMs: 0,
+    };
+  }
+
+  return executeToolSafe(tool, step.input, context);
+};

@@ -5,6 +5,8 @@ import { useCanvasStore } from '../../stores/canvas-store';
 import { useHistoryStore } from '../../stores/history-store';
 import { useProjectStore } from '../../stores/project-store';
 
+import { QuotaBar } from './QuotaBar';
+
 // ============================================================
 //  Props
 // ============================================================
@@ -87,11 +89,9 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
         </button>
       </div>
 
-      {/* Right: quota indicator placeholder */}
+      {/* Right: quota indicator */}
       <div className="flex items-center gap-2">
-        <span className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-tertiary">
-          Quota: —
-        </span>
+        <QuotaBar />
       </div>
     </div>
   );

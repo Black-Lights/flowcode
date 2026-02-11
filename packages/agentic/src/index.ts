@@ -1,11 +1,13 @@
 // Agentic layer — ReAct loop, tools, artifacts, knowledge base
 
 // Core
-export { MAX_ITERATIONS, STEP_TIMEOUT_MS, runReActLoop } from './agent';
+export { MAX_ITERATIONS, runReActLoop, STEP_TIMEOUT_MS } from './agent';
+export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
 export { observe } from './observer';
 export type { Observation } from './observer';
 export { createPlan } from './planner';
+export type { AgentPlan, PlanStep } from './planner';
 export { AI_TIER, selectTier } from './router';
 export type { AiTier } from './router';
 
@@ -14,21 +16,38 @@ export * from './tools/tool-registry';
 
 // Tools
 export { connectPortsTool } from './tools/connect-ports';
-export { createBlockTool } from './tools/create-block';
+export {
+  calculateConfidence,
+  createBlockInputSchema,
+  createBlockOutputSchema,
+  createCreateBlockTool,
+} from './tools/create-block';
 export { disconnectPortsTool } from './tools/disconnect-ports';
 export { generateCodeTool } from './tools/generate-code';
 export { knowledgeBaseTool } from './tools/knowledge-base';
 export { predictDataShapeTool } from './tools/predict-data-shape';
 export { removeBlockTool } from './tools/remove-block';
 export { searchModulesTool } from './tools/search-modules';
-export { suggestFixTool } from './tools/suggest-fix';
+export {
+  createSuggestFixTool,
+  suggestFixInputSchema,
+  suggestFixOutputSchema,
+  suggestFixTool,
+} from './tools/suggest-fix';
+export type { SuggestFixDeps } from './tools/suggest-fix';
 export { updateParametersTool } from './tools/update-parameters';
-export { validateConnectionTool } from './tools/validate-connection';
+export {
+  createValidateConnectionTool,
+  validateConnectionInputSchema,
+  validateConnectionOutputSchema,
+  validateConnectionTool,
+} from './tools/validate-connection';
+export type { ValidateConnectionDeps } from './tools/validate-connection';
 export { validatePipelineTool } from './tools/validate-pipeline';
 
 // Artifacts
 export { createCodePreviewArtifact } from './artifacts/code-preview-artifact';
-export { createConfidenceScore } from './artifacts/confidence-score';
+export { createConfidenceScore, getConfidenceBadgeColor } from './artifacts/confidence-score';
 export { createDataShapeArtifact } from './artifacts/data-shape-artifact';
 export { createExecutionSummary } from './artifacts/execution-summary';
 export { createPlanArtifact } from './artifacts/plan-artifact';

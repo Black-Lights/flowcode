@@ -2,6 +2,7 @@
   "name": "@flowcode/ai-client",
   "version": "0.0.1",
   "private": true,
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
@@ -12,7 +13,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@flowcode/types": "workspace:*"
+    "@anthropic-ai/sdk": "^0.74.0",
+    "@flowcode/types": "workspace:*",
+    "zod": "^3.x"
   },
   "devDependencies": {
     "@flowcode/eslint-config": "workspace:*",

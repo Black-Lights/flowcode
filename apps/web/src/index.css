@@ -1,1 +1,108 @@
 @import 'tailwindcss';
+
+/* ============================================================
+   FlowCode Design Tokens — Dark Theme (VS Code–inspired)
+   ============================================================
+   Tailwind CSS v4: use @theme for custom utilities and CSS
+   custom properties for the actual color values.
+   ============================================================ */
+
+@theme {
+  /* ── Surface / Background colors ── */
+  --color-surface: var(--fc-surface);
+  --color-surface-secondary: var(--fc-surface-secondary);
+  --color-surface-tertiary: var(--fc-surface-tertiary);
+  --color-canvas: var(--fc-canvas);
+
+  /* ── Text colors ── */
+  --color-primary: var(--fc-text-primary);
+  --color-secondary: var(--fc-text-secondary);
+  --color-tertiary: var(--fc-text-tertiary);
+  --color-on-accent: var(--fc-text-on-accent);
+
+  /* ── Border colors ── */
+  --color-default: var(--fc-border-default);
+
+  /* ── Accent colors ── */
+  --color-accent-primary: var(--fc-accent-primary);
+  --color-accent-secondary: var(--fc-accent-secondary);
+
+  /* ── Semantic status colors ── */
+  --color-success: var(--fc-success);
+  --color-warning: var(--fc-warning);
+  --color-danger: var(--fc-danger);
+}
+
+:root {
+  /* ── Surface / Background ── */
+  --fc-surface: #1e1e2e;
+  --fc-surface-secondary: #27273a;
+  --fc-surface-tertiary: #313147;
+  --fc-canvas: #181825;
+
+  /* ── Text ── */
+  --fc-text-primary: #cdd6f4;
+  --fc-text-secondary: #a6adc8;
+  --fc-text-tertiary: #6c7086;
+  --fc-text-on-accent: #1e1e2e;
+
+  /* ── Border ── */
+  --fc-border-default: #45475a;
+
+  /* ── Accent ── */
+  --fc-accent-primary: #89b4fa;
+  --fc-accent-secondary: #74c7ec;
+
+  /* ── Semantic ── */
+  --fc-success: #a6e3a1;
+  --fc-warning: #f9e2af;
+  --fc-danger: #f38ba8;
+}
+
+/* ── Base layer ── */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--fc-surface);
+  color: var(--fc-text-primary);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── React Flow overrides for dark theme ── */
+.react-flow__background {
+  background-color: var(--fc-canvas) !important;
+}
+
+.react-flow__minimap {
+  background-color: var(--fc-surface-secondary) !important;
+  border: 1px solid var(--fc-border-default);
+  border-radius: 0.375rem;
+}
+
+.react-flow__controls {
+  background-color: var(--fc-surface-secondary);
+  border: 1px solid var(--fc-border-default);
+  border-radius: 0.375rem;
+}
+
+.react-flow__controls button {
+  background-color: var(--fc-surface-secondary);
+  color: var(--fc-text-secondary);
+  border-bottom: 1px solid var(--fc-border-default);
+}
+
+.react-flow__controls button:hover {
+  background-color: var(--fc-surface-tertiary);
+  color: var(--fc-text-primary);
+}
+
+.react-flow__controls button svg {
+  fill: currentColor;
+}

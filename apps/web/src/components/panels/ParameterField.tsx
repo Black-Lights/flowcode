@@ -30,6 +30,8 @@ const StringField = ({ parameter, onChange }: FieldProps) => {
 
   return (
     <input
+      id={`param-${parameter.name}`}
+      name={parameter.name}
       type="text"
       value={typeof parameter.value === 'string' ? parameter.value : ''}
       onChange={handleChange}
@@ -50,6 +52,8 @@ const NumberField = ({ parameter, onChange }: FieldProps) => {
 
   return (
     <input
+      id={`param-${parameter.name}`}
+      name={parameter.name}
       type="number"
       value={typeof parameter.value === 'number' ? String(parameter.value) : ''}
       onChange={handleChange}
@@ -73,7 +77,14 @@ const BooleanField = ({ parameter, onChange }: FieldProps) => {
   return (
     <label className="flex cursor-pointer items-center gap-2">
       <div className="relative">
-        <input type="checkbox" checked={checked} onChange={handleChange} className="peer sr-only" />
+        <input
+          id={`param-${parameter.name}`}
+          name={parameter.name}
+          type="checkbox"
+          checked={checked}
+          onChange={handleChange}
+          className="peer sr-only"
+        />
         <div className="h-5 w-9 rounded-full bg-gray-300 transition-colors peer-checked:bg-blue-500" />
         <div className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-4" />
       </div>
@@ -94,6 +105,8 @@ const SelectField = ({ parameter, onChange }: FieldProps) => {
 
   return (
     <select
+      id={`param-${parameter.name}`}
+      name={parameter.name}
       value={typeof parameter.value === 'string' ? parameter.value : ''}
       onChange={handleChange}
       className="w-full rounded-md border border-default bg-surface px-2 py-1 text-xs text-primary focus:border-accent-primary focus:outline-none"
@@ -118,6 +131,8 @@ const CodeField = ({ parameter, onChange }: FieldProps) => {
 
   return (
     <textarea
+      id={`param-${parameter.name}`}
+      name={parameter.name}
       value={typeof parameter.value === 'string' ? parameter.value : ''}
       onChange={handleChange}
       placeholder={parameter.description}
