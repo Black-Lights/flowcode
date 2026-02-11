@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { FlowGraph } from '@flowcode/types';
 
 import { useAutoSave } from '../../hooks/use-auto-save';
 import { useCodeGeneration } from '../../hooks/use-code-generation';
 import { useEdgeValidation } from '../../hooks/use-edge-validation';
 import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
 import { useCanvasStore } from '../../stores/canvas-store';
+import { useProjectStore } from '../../stores/project-store';
 import { ArtifactPanel } from '../artifacts/ArtifactPanel';
 import { CanvasView } from '../canvas/CanvasView';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -50,9 +53,44 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [bottomOpen, setBottomOpen] = useState(true);
   const [activeBottomTab, setActiveBottomTab] = useState<BottomTab>('cache');
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+  const nodes = useCanvasStore((s) => s.nodes);
+  const edges = useCanvasStore((s) => s.edges);
+  const projectId = useProjectStore((s) => s.projectId);
+  const projectName = useProjectStore((s) => s.projectName);
 
   // Code generation hook
-  const { code, blockMappings, isLoading: codeLoading } = useCodeGeneration();
+  const { code, blockMappings, isLoading: codeLoading, generateCode } = useCodeGeneration();
+
+  // Auto-trigger code generation when canvas graph changes (debounced)
+  const codeGenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (codeGenTimerRef.current) clearTimeout(codeGenTimerRef.current);
+
+    // Skip when canvas is empty
+    if (nodes.length === 0) return;
+
+    codeGenTimerRef.current = setTimeout(() => {
+      const graph: FlowGraph = {
+        id: projectId,
+        version: '1.0',
+        name: projectName,
+        language: 'python',
+        nodes,
+        edges,
+        metadata: {
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          description: '',
+          tags: [],
+        },
+      };
+      void generateCode(graph);
+    }, 500);
+
+    return () => {
+      if (codeGenTimerRef.current) clearTimeout(codeGenTimerRef.current);
+    };
+  }, [nodes, edges, projectId, projectName, generateCode]);
 
   // Re-validate edges when nodes change
   useEdgeValidation();
