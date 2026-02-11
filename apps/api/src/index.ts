@@ -1,9 +1,11 @@
 import cors from '@fastify/cors';
+import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
 
 import { createRateLimiter, createUsageRecorder } from './middleware/rate-limiter';
 import { registerAiRoutes } from './routes/ai';
 import { registerCodeGenRoutes } from './routes/code-gen';
+import { registerExecutionRoutes } from './routes/execution';
 import { registerPypiRoutes } from './routes/pypi-routes';
 import { registerQuotaRoutes } from './routes/quota-routes';
 import { createQuotaService } from './services/quota-service';
@@ -14,6 +16,9 @@ async function start(): Promise<void> {
   const app = Fastify({ logger: true });
 
   await app.register(cors, { origin: true });
+
+  // Register WebSocket support (needed for execution streaming)
+  await app.register(websocket);
 
   app.get('/api/v1/health', () => ({ success: true, data: { status: 'ok' } }));
 
@@ -92,6 +97,11 @@ async function start(): Promise<void> {
       await usageRecorder(request);
     }
   });
+
+  // ── Execution routes (gated behind FLOWCODE_ENABLE_EXECUTION) ──
+  if (process.env.FLOWCODE_ENABLE_EXECUTION === 'true') {
+    registerExecutionRoutes(app);
+  }
 
   await app.listen({ port: PORT, host: '0.0.0.0' });
 }

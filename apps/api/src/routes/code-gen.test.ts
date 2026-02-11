@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { generateRequirementsTxt, transpileGraph } from '@flowcode/code-gen';
-import { FlowGraphSchema } from '@flowcode/types';
 import type { FlowEdge, FlowGraph, FlowNode } from '@flowcode/types';
+import { FlowGraphSchema } from '@flowcode/types';
 
 // ============================================================
 //  Handler logic extracted for unit testing (no Fastify needed)
