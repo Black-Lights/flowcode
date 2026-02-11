@@ -54,6 +54,8 @@ export { createPlanArtifact } from './artifacts/plan-artifact';
 export { createValidationReport } from './artifacts/validation-report';
 
 // Knowledge
+export { createInMemoryKnowledgeStore, feedExecutionResults } from './knowledge/execution-feed';
+export type { ExecutionPatternType } from './knowledge/execution-feed';
 export { createKnowledgeStore } from './knowledge/knowledge-store';
 export type { KnowledgeEntry, KnowledgeStore } from './knowledge/knowledge-store';
 export { applyPatterns } from './knowledge/pattern-applier';

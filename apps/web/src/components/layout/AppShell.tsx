@@ -5,6 +5,7 @@ import type { FlowGraph } from '@flowcode/types';
 import { useAutoSave } from '../../hooks/use-auto-save';
 import { useCodeGeneration } from '../../hooks/use-code-generation';
 import { useEdgeValidation } from '../../hooks/use-edge-validation';
+import { useExecutionArtifacts } from '../../hooks/use-execution-artifacts';
 import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { useProjectStore } from '../../stores/project-store';
@@ -14,6 +15,7 @@ import { ErrorBoundary } from '../common/ErrorBoundary';
 import { ToastContainer } from '../common/ToastContainer';
 import { CacheTray } from '../panels/CacheTray';
 import { CodeViewer } from '../panels/CodeViewer';
+import { ConsolePanel } from '../panels/ConsolePanel';
 import { ModuleSearch } from '../panels/ModuleSearch';
 import { PropertyEditor } from '../panels/PropertyEditor';
 
@@ -100,6 +102,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
   // Auto-save to localStorage
   useAutoSave();
+
+  // Create execution summary artifacts on completion
+  useExecutionArtifacts();
 
   // Auto-open right panel when a node is selected
   useEffect(() => {
@@ -233,11 +238,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
                 <CodeViewer code={code} blockMappings={blockMappings} isLoading={codeLoading} />
               </div>
             )}
-            {activeBottomTab === 'console' && (
-              <div className="px-4 py-6 text-center text-xs text-tertiary">
-                Execution output will appear here (Phase 1C)
-              </div>
-            )}
+            {activeBottomTab === 'console' && <ConsolePanel />}
           </ErrorBoundary>
         </div>
       )}

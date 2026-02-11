@@ -18,6 +18,7 @@
     "@flowcode/ui": "workspace:*",
     "@monaco-editor/react": "^4.7.0",
     "@xyflow/react": "^12.x",
+    "ansi-to-html": "^0.7.2",
     "immer": "^10.x",
     "nanoid": "^5.x",
     "react": "^18.x",

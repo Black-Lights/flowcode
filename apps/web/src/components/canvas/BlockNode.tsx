@@ -7,6 +7,7 @@ import type { ConfidenceScoreArtifact, FlowNodeData, Port } from '@flowcode/type
 import { PORT_COLOR, PORT_COLOR_FALLBACK } from '../../lib/port-colors';
 import { useArtifactStore } from '../../stores/artifact-store';
 import { useCanvasStore } from '../../stores/canvas-store';
+import { BLOCK_STATUS, useExecutionStore } from '../../stores/execution-store';
 
 import { ConfidenceBadge } from './ConfidenceBadge';
 
@@ -98,6 +99,7 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
   const [portsExpanded, setPortsExpanded] = useState(false);
   const cacheNode = useCanvasStore((s) => s.cacheNode);
   const getArtifactsForNode = useArtifactStore((s) => s.getArtifactsForNode);
+  const blockStatus = useExecutionStore((s) => s.blockStatuses[id]);
 
   const confidenceArtifacts = getArtifactsForNode(id).filter(
     (a): a is ConfidenceScoreArtifact => a.type === 'confidence-score',
@@ -190,6 +192,46 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
                     : 'ai-generated'
               }
             />
+          )}
+          {/* Execution status indicator */}
+          {blockStatus === BLOCK_STATUS.PENDING && (
+            <span
+              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-gray-400"
+              title="Pending"
+            />
+          )}
+          {blockStatus === BLOCK_STATUS.RUNNING && (
+            <svg
+              className="h-3 w-3 shrink-0 animate-spin text-blue-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={3}
+            >
+              <circle cx="12" cy="12" r="10" strokeDasharray="60" strokeDashoffset="20" />
+            </svg>
+          )}
+          {blockStatus === BLOCK_STATUS.DONE && (
+            <svg
+              className="h-3 w-3 shrink-0 text-green-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={3}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          )}
+          {blockStatus === BLOCK_STATUS.ERROR && (
+            <svg
+              className="h-3 w-3 shrink-0 text-red-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={3}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
           )}
           <button
             type="button"
