@@ -98,10 +98,8 @@ async function start(): Promise<void> {
     }
   });
 
-  // ── Execution routes (gated behind FLOWCODE_ENABLE_EXECUTION) ──
-  if (process.env.FLOWCODE_ENABLE_EXECUTION === 'true') {
-    registerExecutionRoutes(app);
-  }
+  // ── Execution routes ──
+  registerExecutionRoutes(app);
 
   await app.listen({ port: PORT, host: '0.0.0.0' });
 }

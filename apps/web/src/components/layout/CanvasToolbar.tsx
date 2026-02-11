@@ -3,8 +3,8 @@ import { useCallback, useState } from 'react';
 import { useExecution } from '../../hooks/use-execution';
 import { useUndoRedo } from '../../hooks/use-undo-redo';
 import { useCanvasStore } from '../../stores/canvas-store';
-import { RUN_MODE } from '../../stores/execution-store';
 import type { RunMode } from '../../stores/execution-store';
+import { RUN_MODE } from '../../stores/execution-store';
 import { useHistoryStore } from '../../stores/history-store';
 import { useProjectStore } from '../../stores/project-store';
 import { ExportDialog } from '../dialogs/ExportDialog';
@@ -134,7 +134,7 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
               type="button"
               onClick={handleRunClick}
               disabled={nodes.length === 0 && !isRunning}
-              className={`flex items-center gap-1 rounded-l-md px-3 py-1 text-xs font-medium text-white transition-colors disabled:opacity-50 ${
+              className={`flex items-center gap-1 rounded-l-md px-3 py-1.5 text-xs font-medium text-white transition-colors disabled:opacity-50 ${
                 isRunning ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
               }`}
               title={isRunning ? 'Stop execution' : 'Run All'}
@@ -160,7 +160,7 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
                 type="button"
                 onClick={handleToggleRunMenu}
                 disabled={nodes.length === 0}
-                className="rounded-r-md border-l border-green-700 bg-green-600 px-1.5 py-1 text-xs text-white hover:bg-green-700 disabled:opacity-50"
+                className="rounded-r-md border-l border-green-700 bg-green-600 px-2 py-1.5 text-xs text-white hover:bg-green-700 disabled:opacity-50"
                 aria-label="Run mode options"
               >
                 <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
