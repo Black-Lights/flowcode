@@ -146,6 +146,11 @@ const PyPIResultItem = ({ pypiResult }: PyPIResultItemProps) => {
     (event: React.DragEvent<HTMLDivElement>) => {
       const mod = pypiToModuleDefinition(pypiResult);
       event.dataTransfer.setData('application/flowcode-module', JSON.stringify(mod));
+      // Signal to the drop handler that this is a dynamic PyPI module needing AI enrichment
+      event.dataTransfer.setData(
+        'application/flowcode-pypi',
+        JSON.stringify({ name: pypiResult.name, version: pypiResult.version }),
+      );
       event.dataTransfer.effectAllowed = 'move';
     },
     [pypiResult],
