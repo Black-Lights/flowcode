@@ -165,20 +165,18 @@ export const BlockNode = ({ id, data, selected }: BlockNodeProps) => {
           : 'border-default'
       }`}
     >
-      {/* Dynamic badge for AI-generated (PyPI) blocks */}
-      {data.aiGenerated && (
-        <div className="absolute -top-2 left-2 z-10">
-          <span className="rounded-full bg-indigo-500 px-2 py-0.5 text-xs font-medium text-white shadow-sm">
-            Dynamic
-          </span>
-        </div>
-      )}
-
       {/* Header */}
       <div
         className={`flex items-center justify-between rounded-t-md px-3 py-1.5 text-white ${categoryBg}`}
       >
-        <span className="truncate text-xs font-semibold">{data.label}</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          {data.aiGenerated && (
+            <span className="shrink-0 rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+              Dynamic
+            </span>
+          )}
+          <span className="truncate text-xs font-semibold">{data.label}</span>
+        </div>
         <div className="flex items-center gap-1">
           {/* Confidence badge — powered by artifact store */}
           {latestConfidence && (

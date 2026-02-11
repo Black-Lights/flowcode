@@ -234,21 +234,26 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
     async (nodeId: string, moduleName: string, moduleVersion: string) => {
       try {
         const result = await apiPost<{
-          ports: FlowNodeData['ports'];
-          description: string;
-          confidence: number;
+          ports?: FlowNodeData['ports'];
+          description?: string;
+          confidence?: number;
         }>('/api/v1/ai/generate-block', {
           moduleName,
           moduleVersion,
         });
 
+        // Only update if AI returned valid ports
+        if (!Array.isArray(result.ports) || result.ports.length === 0) {
+          throw new Error('AI returned no ports');
+        }
+
         updateNodeData(nodeId, {
           ports: result.ports,
-          description: result.description,
+          description: result.description ?? moduleName,
           aiGenerated: true,
         });
 
-        const confidencePct = String(Math.round(result.confidence * 100));
+        const confidencePct = String(Math.round((result.confidence ?? 0) * 100));
         addToast({
           type: 'success',
           message: `AI generated ports for ${moduleName} (${confidencePct}% confidence)`,
