@@ -3,9 +3,9 @@
 import { EventEmitter } from 'node:events';
 
 import type Docker from 'dockerode';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setDockerClient, executePipeline } from './execution-service';
+import { executePipeline, setDockerClient } from './execution-service';
 
 // ============================================================
 //  Docker mock factory

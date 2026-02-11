@@ -2,7 +2,7 @@
 
 import { EventEmitter } from 'node:events';
 
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FlowGraphSchema } from '@flowcode/types';
 

@@ -3,8 +3,8 @@ import { useCallback, useRef } from 'react';
 import type { FlowGraph } from '@flowcode/types';
 
 import { useCanvasStore } from '../stores/canvas-store';
-import { useExecutionStore } from '../stores/execution-store';
 import type { RunMode } from '../stores/execution-store';
+import { useExecutionStore } from '../stores/execution-store';
 import { useProjectStore } from '../stores/project-store';
 
 // ============================================================

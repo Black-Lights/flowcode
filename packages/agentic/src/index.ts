@@ -1,7 +1,7 @@
 // Agentic layer — ReAct loop, tools, artifacts, knowledge base
 
 // Core
-export { MAX_ITERATIONS, runReActLoop, STEP_TIMEOUT_MS } from './agent';
+export { MAX_ITERATIONS, STEP_TIMEOUT_MS, runReActLoop } from './agent';
 export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
 export { observe } from './observer';
