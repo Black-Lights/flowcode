@@ -1,10 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { FlowNode } from '@flowcode/types';
 
 import {
-  extractBaseName,
   escapeKeyword,
+  extractBaseName,
   generateVariableName,
   inferPrefix,
   sanitizeName,

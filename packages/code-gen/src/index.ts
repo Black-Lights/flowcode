@@ -1,26 +1,26 @@
 // @flowcode/code-gen — Graph-to-Python transpiler
 
 export {
-  transpileGraph,
   generateRequirementsTxt,
-  type TranspileResult,
+  transpileGraph,
   type BlockMapping,
   type GlueCodeSlot,
+  type TranspileResult,
 } from './transpiler';
 
 export {
-  resolveImports,
-  parseImport,
   collectImports,
   deduplicateImports,
   formatImportBlock,
+  parseImport,
+  resolveImports,
   type PythonImport,
 } from './imports';
 
 export {
-  generateVariableName,
+  escapeKeyword,
   extractBaseName,
+  generateVariableName,
   inferPrefix,
   sanitizeName,
-  escapeKeyword,
 } from './naming';

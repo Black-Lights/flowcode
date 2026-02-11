@@ -192,7 +192,7 @@ export const createClaudeProvider = (
         });
       }
       if (error instanceof Anthropic.AuthenticationError) {
-        throw new AIServiceError('Invalid Anthropic API key. Check FLOWCODE_ANTHROPIC_API_KEY.', {
+        throw new AIServiceError('Invalid Anthropic API key. Check FLOWCODE_CLAUDE_API_KEY.', {
           status: 401,
         });
       }

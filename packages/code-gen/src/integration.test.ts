@@ -6,7 +6,7 @@
  *   sklearn.preprocessing.StandardScaler → sklearn.ensemble.RandomForestClassifier →
  *   sklearn.metrics.accuracy_score
  */
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { FlowEdge, FlowGraph, FlowNode } from '@flowcode/types';
 
