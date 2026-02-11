@@ -1,4 +1,26 @@
-// Graph-to-Python transpiler — implemented in Phase 1C
-export * from './transpiler';
-export * from './imports';
-export * from './naming';
+// @flowcode/code-gen — Graph-to-Python transpiler
+
+export {
+  transpileGraph,
+  generateRequirementsTxt,
+  type TranspileResult,
+  type BlockMapping,
+  type GlueCodeSlot,
+} from './transpiler';
+
+export {
+  resolveImports,
+  parseImport,
+  collectImports,
+  deduplicateImports,
+  formatImportBlock,
+  type PythonImport,
+} from './imports';
+
+export {
+  generateVariableName,
+  extractBaseName,
+  inferPrefix,
+  sanitizeName,
+  escapeKeyword,
+} from './naming';
