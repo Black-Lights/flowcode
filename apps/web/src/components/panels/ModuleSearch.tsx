@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import type { ModuleDefinition, NodeCategory } from '@flowcode/types';
 import { NODE_CATEGORY } from '@flowcode/types';
 
+import type { PyPIResult } from '../../hooks/use-module-search';
 import { useModuleSearch } from '../../hooks/use-module-search';
 
 // ============================================================
@@ -94,6 +95,81 @@ const ModuleResultItem = ({ module, query }: ModuleResultItemProps) => {
       </div>
       <p className="mt-0.5 truncate text-xs text-tertiary">{module.name}</p>
       <p className="mt-0.5 line-clamp-2 text-xs text-secondary">{module.description}</p>
+    </div>
+  );
+};
+
+// ============================================================
+//  PyPI draggable result
+// ============================================================
+
+/**
+ * Build a synthetic ModuleDefinition from a PyPI result so it can
+ * be dropped onto the canvas with the same mechanism as static modules.
+ */
+const pypiToModuleDefinition = (pypi: PyPIResult): ModuleDefinition => ({
+  id: `pypi-${pypi.name}`,
+  name: pypi.name,
+  displayName: pypi.name,
+  packageName: pypi.name,
+  category: NODE_CATEGORY.CUSTOM,
+  description: pypi.description,
+  defaultPorts: [
+    {
+      id: 'input-0',
+      label: 'Input',
+      direction: 'input',
+      dataType: 'any',
+      required: false,
+      description: 'Generic input',
+    },
+    {
+      id: 'output-0',
+      label: 'Output',
+      direction: 'output',
+      dataType: 'any',
+      required: false,
+      description: 'Generic output',
+    },
+  ],
+  defaultParameters: [],
+  tags: ['pypi', 'dynamic'],
+  popularity: 100,
+});
+
+interface PyPIResultItemProps {
+  pypiResult: PyPIResult;
+}
+
+const PyPIResultItem = ({ pypiResult }: PyPIResultItemProps) => {
+  const handleDragStart = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      const mod = pypiToModuleDefinition(pypiResult);
+      event.dataTransfer.setData('application/flowcode-module', JSON.stringify(mod));
+      // Signal to the drop handler that this is a dynamic PyPI module needing AI enrichment
+      event.dataTransfer.setData(
+        'application/flowcode-pypi',
+        JSON.stringify({ name: pypiResult.name, version: pypiResult.version }),
+      );
+      event.dataTransfer.effectAllowed = 'move';
+    },
+    [pypiResult],
+  );
+
+  return (
+    <div
+      draggable
+      onDragStart={handleDragStart}
+      className="cursor-grab rounded-md border border-indigo-300 bg-indigo-500/10 p-2 transition-colors hover:border-accent-primary active:cursor-grabbing"
+    >
+      <div className="flex items-center gap-2">
+        <span className="rounded-full bg-indigo-500 px-2 py-0.5 text-xs font-medium text-white">
+          Dynamic
+        </span>
+        <span className="truncate text-sm font-medium text-primary">{pypiResult.name}</span>
+        <span className="text-xs text-tertiary">v{pypiResult.version}</span>
+      </div>
+      <p className="mt-1 line-clamp-2 text-xs text-secondary">{pypiResult.description}</p>
     </div>
   );
 };
@@ -194,16 +270,7 @@ export const ModuleSearch = ({ className = '' }: ModuleSearchProps) => {
         {pypiResult && (
           <div className="mt-2 border-t border-default pt-2">
             <p className="mb-2 text-xs font-semibold text-secondary">Found on PyPI</p>
-            <div className="rounded-md border border-indigo-300 bg-indigo-500/10 p-2">
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-indigo-500 px-2 py-0.5 text-xs font-medium text-white">
-                  Dynamic
-                </span>
-                <span className="truncate text-sm font-medium text-primary">{pypiResult.name}</span>
-                <span className="text-xs text-tertiary">v{pypiResult.version}</span>
-              </div>
-              <p className="mt-1 line-clamp-2 text-xs text-secondary">{pypiResult.description}</p>
-            </div>
+            <PyPIResultItem pypiResult={pypiResult} />
           </div>
         )}
       </div>

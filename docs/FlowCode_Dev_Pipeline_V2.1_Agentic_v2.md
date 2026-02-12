@@ -1,11 +1,11 @@
-# FlowCode - Development Pipeline V2.2 (Agentic)
+# FlowCode - Development Pipeline V2.3 (Agentic)
 
 **FLOWCODE**
 **AI-Powered Visual Pipeline Builder**
 **Development Pipeline & Phase Plan**
-Agentic AI + Quota Management + Multi-LLM Abstraction + Dynamic PyPI Module Discovery
+Agentic AI + Unified Auth + Workspace & File System + Quota Enforcement + Multi-LLM Abstraction + Scalability Architecture
 
-**Version 2.2**
+**Version 2.3**
 February 2026
 
 ### ▲ Design Principle
@@ -33,6 +33,32 @@ This feature is additive — no schema changes required. The existing `ModuleDef
 - **Tier 2 — PyPI dynamic search**: user searches → no static match → query PyPI API → AI generates `ModuleDefinition` → block appears on canvas
 - **Tier 3 — User-saved modules**: knowledge base stores previously AI-generated definitions so AI only runs once per package
 
+### What Changed in V2.3
+
+V2.3 is a **major phase restructure** based on a post-Phase-1C architecture audit that identified six critical gaps. See ADR-011 for full rationale and competitive research.
+
+**Key changes:**
+
+1. **Authentication moves to Phase 2A** — was Phase 3B (Week 22-23), now Phase 2A (Week 16-18). Auth must exist before the NL builder because AI-heavy features need per-user identity and quota enforcement from day one. Provider: **Better Auth** (framework-agnostic, self-hosted, Prisma adapter, Auth.js successor).
+
+2. **Workspace & File System added to Phase 2A** — users need to upload datasets and reference files for pipelines to be useful beyond toy examples. Four access methods: direct upload (<50MB), URL reference (unlimited), cloud storage (Phase 3B), local filesystem (Phase 3A desktop).
+
+3. **Quota model updated to request-based** — aligned with industry (GitHub Copilot, Cursor). Requests categorized as Light (1 credit), Standard (3), Heavy (10) instead of raw token counting. Free tier: 50 requests/mo. Pro: 500. See ADR-011 §4.
+
+4. **BYOK fully designed** — encrypted key storage (AES-256-GCM), per-provider keys in `UserApiKey` table, bypass quota when using own key, key validation on save.
+
+5. **Desktop quota enforcement** — desktop local AI (Ollama) = free, no auth. Desktop cloud AI = all requests routed through FlowCode API → auth required → quota enforced. Desktop never calls AI providers directly.
+
+6. **Scalability architecture** — BullMQ (Redis-backed job queue) for AI request queuing, Fastify clustering (1 worker per CPU), Redis for sessions + cache + WebSocket pub/sub, S3-compatible file storage.
+
+7. **Phase timeline restructured:**
+   - Phase 2A: Auth + Workspace + File System (Weeks 16-18) — **NEW**
+   - Phase 2B: Agentic NL Pipeline Builder (Weeks 19-21) — was 2A
+   - Phase 2C: Advanced Export + Pipeline Health (Weeks 22-25) — merged old 2B+2C
+   - Phase 3A: Desktop with Unified Auth (Weeks 26-30) — expanded
+   - Phase 3B: Collaboration, Sharing, MCP & Cloud Storage (Weeks 31-34) — was 3B, now includes auth/sharing/MCP/cloud storage
+   - Phase 3C: VS Code Extension (Weeks 35-38) — was 3C
+
 ---
 
 ## Table of Contents
@@ -42,16 +68,16 @@ This feature is additive — no schema changes required. The existing `ModuleDef
 3. Competitive Landscape: Copilot vs Antigravity vs FlowCode
 4. Architecture Overview (Updated)
 5. Development Phases at a Glance
-6. Phase 0: Foundation (Weeks 1-3)
-7. Phase 1A: Core Canvas & Block System (Weeks 4-7)
-8. Phase 1B: AI Integration with Agentic Loop (Weeks 6-9)
-9. Phase 1C: Code Generation & Execution (Weeks 8-12)
-10. Phase 2A: Agentic NL Pipeline Builder (Weeks 13-15)
-11. Phase 2B: Advanced Export System (Weeks 14-17)
-12. Phase 2C: Pipeline Health & Verification Artifacts (Weeks 16-18)
-13. Phase 3A: Desktop Companion with Local Agents (Weeks 19-23)
-14. Phase 3B: Collaboration, Sharing & MCP (Weeks 22-25)
-15. Phase 3C: VS Code Extension (Weeks 24-27)
+6. Phase 0: Foundation (Weeks 1-3) ✅
+7. Phase 1A: Core Canvas & Block System (Weeks 4-7) ✅
+8. Phase 1B: AI Integration with Agentic Loop (Weeks 6-11) ✅
+9. Phase 1C: Code Generation & Execution (Weeks 12-15) ✅
+10. Phase 2A: Authentication, Workspace & File System (Weeks 16-18) ← NEW
+11. Phase 2B: Agentic NL Pipeline Builder (Weeks 19-21)
+12. Phase 2C: Advanced Export + Pipeline Health (Weeks 22-25)
+13. Phase 3A: Desktop App with Unified Auth (Weeks 26-30)
+14. Phase 3B: Collaboration, Sharing, MCP & Cloud Storage (Weeks 31-34)
+15. Phase 3C: VS Code Extension (Weeks 35-38)
 16. Parallel Work Streams
 17. Tech Stack Summary (Updated)
 18. Risk Mitigation (Updated)
@@ -362,7 +388,8 @@ After Phase 1C (week 12), you have a COMPLETE working product. Everything after 
 8.  [cite_start]**NEW** Create the `@flowcode/agentic` package skeleton (empty, but structure in place for Phase 1B) [cite: 1012-1019]
 
 **Week 2: Graph Schema & Design System (Updated)** 9. Define the core graph schema in TypeScript (same as V1) 10. **NEW** Add Artifact types to the graph schema:
-```typescript
+
+````typescript
 // packages/types/src/artifacts.ts
 interface Artifact {
 id: string;
@@ -434,7 +461,7 @@ interface AIProvider {
 // 2. User preference (Settings: 'Prefer local' vs 'Prefer cloud')
 // 3. Availability (if cloud is down, fall back to local)
 // 4. User's API key config (BYOK uses their key -> provider)
-```
+````
 
 [cite_start][cite: 1068-1107]
 
@@ -554,20 +581,38 @@ Build a pipeline that loads a CSV, cleans it, trains a model, and shows accuracy
 
 ---
 
-## 10. Phase 2A: Agentic NL Pipeline Builder (Weeks 13-15)
+## 10. Phase 2A: Authentication, Workspace & File System (Weeks 16-18) ← NEW
 
-This is the most significantly enhanced phase in V2. The NL builder is now a full agentic system: it plans, shows the plan as an artifact, streams execution, and allows the user to steer the agent in real-time. [cite_start]Inspired directly by Antigravity's Agent Manager paradigm. [cite: 1288-1289]
+**Why this phase exists and why it's first:** Phase 1C proved FlowCode can generate code and run it. But the MVP has no user identity (hardcoded `'anonymous'`), no file access (pipelines can only use inline data), and no quota enforcement beyond in-memory tracking. Before building the NL pipeline builder (which consumes 3-10x more AI tokens per operation), we need real auth, real quota enforcement, and real file access. See ADR-011 for full rationale.
 
-**Week 13-14: Agentic NL-to-Pipeline Engine**
-**Tasks** 69. Build the command bar UI: floating input (Ctrl+K), prominent button, chat-like history 70. **NEW** Build the Planner component (`@flowcode/agentic/src/planner.ts`): when the user types a NL request, the Planner creates a detailed step-by-step plan and presents it as a Plan Artifact on the canvas.
+**Week 16: Authentication & User System**
+**Tasks** 69. Set up Better Auth with Fastify integration: install `better-auth`, configure Prisma adapter, register auth routes (`/api/auth/*`) 70. Implement OAuth providers: GitHub and Google sign-in. User sees "Sign in with GitHub" or "Sign in with Google" on login page 71. Add `User` model to Prisma schema with proper relations to Project, UserQuota, KnowledgePattern. Run migration 72. Build the auth middleware for Fastify: replace hardcoded `x-user-id` header with real session validation. All API routes except health and auth require authentication 73. Build login/signup pages in the web frontend: minimal, clean UI. Redirect to canvas after auth 74. Implement session management: HTTP-only secure cookies, session stored in PostgreSQL via Better Auth's Prisma adapter 75. Connect rate-limiter middleware to real user identity: `request.user.id` and `request.user.tier` instead of headers 76. Build user settings page: profile info, current tier, usage stats, logout
+
+**Week 17: BYOK & Quota Enforcement**
+**Tasks** 77. Build the `UserApiKey` model in Prisma: encrypted key storage with AES-256-GCM, key hint (last 4 chars) for display 78. Build API Keys settings page: users can add/remove keys for Claude, OpenAI, Gemini. Key validated on save (minimal API call) 79. Implement BYOK routing in AI service middleware: if user has a BYOK key for the requested provider → decrypt → route directly → bypass quota. If not → use pooled key → enforce quota 80. Update quota model from pure token-based to request-based with credit categories: Light (1 credit), Standard (3 credits), Heavy (10 credits). Update Zod schemas in `@flowcode/types` 81. Build the QuotaBar component upgrade: show requests used/remaining (not raw tokens), current tier, upgrade prompt on low quota 82. Set up BullMQ with Redis: AI requests enqueued instead of processed inline. Priority queues: Pro/Team requests processed before Free tier 83. Build the AI request queue worker: consumes queue, calls AI provider, returns results via WebSocket/polling
+
+**Week 18: Workspace & File System**
+**Tasks** 84. Build the workspace file service: per-user file storage backed by S3-compatible storage (AWS S3 for production, MinIO for local dev) 85. Implement direct file upload API: multipart upload, 50MB limit, file type whitelist (csv, json, parquet, xlsx, txt, py, pkl, h5), virus scan hook 86. Implement URL reference system: user provides a URL → stored as reference → downloaded at pipeline execution time with timeout (30s) and size cap (500MB) 87. Build the file browser panel in the web frontend: tree view of user's workspace files, upload button, delete, preview for CSV/JSON 88. Update Docker sandbox mounting: mount user's workspace files (downloaded from S3 to temp dir) under `/workspace/data/` as read-only alongside generated `pipeline.py` 89. Build the "Data Source" block type: a special block that references a workspace file or URL. Ports output the file path or loaded DataFrame 90. Implement per-user storage quotas: Free 100MB, Pro 1GB, Team 10GB. Show usage in settings. `StorageQuotaExceededError` on limit 91. Build file preview in block parameters: when a block needs a file path input, show a file picker that lists workspace files instead of requiring the user to type a path
+
+**MILESTONE: Authenticated Product with Real Data**
+Sign in with GitHub. Upload a CSV file. See it in your workspace file browser. Drag a "Load CSV" block, select your file from the picker. Build a pipeline. Click Run. Your file loads from workspace storage. Your AI usage shows in the quota bar. Sign out. Sign in on another device — same account, same files, same pipelines. THIS is a real product.
+
+---
+
+## 11. Phase 2B: Agentic NL Pipeline Builder (Weeks 19-21)
+
+This is the most significantly enhanced phase in V2. The NL builder is now a full agentic system: it plans, shows the plan as an artifact, streams execution, and allows the user to steer the agent in real-time. Inspired directly by Antigravity's Agent Manager paradigm. Now backed by real auth and quota enforcement from Phase 2A.
+
+**Week 19-20: Agentic NL-to-Pipeline Engine**
+**Tasks** 92. Build the command bar UI: floating input (Ctrl+K), prominent button, chat-like history 93. Build the Planner component (`@flowcode/agentic/src/planner.ts`): when the user types a NL request, the Planner creates a detailed step-by-step plan and presents it as a Plan Artifact on the canvas.
 User types: _"Build a sentiment analysis pipeline: load IMDB reviews, clean text, tokenize with TF-IDF, train Logistic Regression, evaluate with F1 score and confusion matrix"_
 AI Planner produces Plan Artifact:
-**PLAN: Sentiment Analysis Pipeline (6 blocks)** 1. Load IMDB dataset (`pandas.read_csv`) 2. Clean text (custom: lowercase, remove HTML) 3. TF-IDF vectorizer (`sklearn TfidfVectorizer`) 4. Train/test split (80/20) 5. Logistic Regression (`sklearn`) 6. Evaluate: F1 + confusion matrix (`sklearn`)
-Estimated: 6 blocks, 5 connections, ~12s exec
-[Approve & Build] [Modify Plan] [Cancel] 71. Implement the plan approval flow: after the plan is shown, the user can approve it (agent starts building), modify it (edit steps, the agent revises), or cancel. This is the "configurable autonomy" pattern from Antigravity. 72. **NEW** Implement streaming agent execution: after approval, the agent builds the pipeline step by step, with each block appearing on the canvas as it's created. The Plan Artifact updates in real-time, checking off completed steps. The user sees the pipeline materialize visually. 73. Implement the preview/confirm final state: after all blocks are placed and connected, the pipeline appears in a "preview" state. User clicks "Confirm" to finalize. 74. **NEW** Knowledge base integration: the planner consults the knowledge base to choose modules the user has used before. [cite_start]If the user always uses XGBoost instead of Logistic Regression, the planner suggests XGBoost by default. [cite: 1292-1320]
+**PLAN: Sentiment Analysis Pipeline (6 blocks)** 1. Load IMDB dataset (`pandas.read_csv` from workspace) 2. Clean text (custom: lowercase, remove HTML) 3. TF-IDF vectorizer (`sklearn TfidfVectorizer`) 4. Train/test split (80/20) 5. Logistic Regression (`sklearn`) 6. Evaluate: F1 + confusion matrix (`sklearn`)
+Estimated: 6 blocks, 5 connections, ~12s exec, 3 AI credits (Standard)
+[Approve & Build] [Modify Plan] [Cancel] 94. Implement the plan approval flow: after the plan is shown, the user can approve it (agent starts building), modify it (edit steps, the agent revises), or cancel. This is the "configurable autonomy" pattern. 95. Implement streaming agent execution: after approval, the agent builds the pipeline step by step, with each block appearing on the canvas as it's created. The Plan Artifact updates in real-time, checking off completed steps. The user sees the pipeline materialize visually. 96. Implement the preview/confirm final state: after all blocks are placed and connected, the pipeline appears in a "preview" state. User clicks "Confirm" to finalize. 97. Knowledge base integration: the planner consults the knowledge base to choose modules the user has used before. If the user always uses XGBoost instead of Logistic Regression, the planner suggests XGBoost by default. 98. NL builder automatically references workspace files: if the user says "load my sales data", the planner checks workspace files for matches (e.g., `sales_data.csv`) and wires them into the Data Source block.
 
-**Week 15: Refinement, Iteration & Autonomy Settings**
-**Tasks** 75. **NEW** Implement follow-up agentic commands: after a pipeline is built, the user can type refinements. The agent modifies the existing pipeline (not rebuilding from scratch). The agent's ReAct loop understands context: "Replace Logistic Regression with XGBoost" triggers: remove old block, create new block, reconnect, re-validate. 76. Implement context-aware suggestions after generation 77. Build prompt template library for common workflows 78. Build the Autonomy Settings panel: users can configure how much the agent does independently:
+**Week 21: Refinement, Iteration & Autonomy Settings**
+**Tasks** 99. Implement follow-up agentic commands: after a pipeline is built, the user can type refinements. The agent modifies the existing pipeline (not rebuilding from scratch). The agent's ReAct loop understands context: "Replace Logistic Regression with XGBoost" triggers: remove old block, create new block, reconnect, re-validate. 100. Implement context-aware suggestions after generation 101. Build prompt template library for common workflows 102. Build the Autonomy Settings panel: users can configure how much the agent does independently:
 
 | Autonomy Level                  | Behavior                                                                                              | Best For                                                  |
 | :------------------------------ | :---------------------------------------------------------------------------------------------------- | :-------------------------------------------------------- |
@@ -576,65 +621,56 @@ Estimated: 6 blocks, 5 connections, ~12s exec
 | **Step-by-Step**                | Agent shows plan, then executes one step at a time, waiting for approval after each. Maximum control. | Learning users, critical pipelines, debugging AI behavior |
 | **Manual with Suggestions**     | AI only suggests; user does everything manually. AI provides hints and auto-complete on ports.        | Users who prefer full manual control with AI assistance   |
 
-[cite_start][cite: 1323-1329]
+**Visible result**
+Type: "Load the iris dataset from my workspace, split into train/test, train a random forest, evaluate with confusion matrix, and plot feature importance." See the plan artifact appear showing 3 AI credits will be used. Click Approve. Watch 5 blocks materialize on the canvas one by one, each step checking off in the plan. See confidence scores on each block. Click Run. It works. The execution summary shows data shapes matched predictions. Quota bar updates. THIS is the wow moment.
+
+---
+
+## 12. Phase 2C: Advanced Export + Pipeline Health (Weeks 22-25)
+
+V2.3 merges the old Phase 2B (Export) and Phase 2C (Pipeline Health) into a single phase. Both are "polish" features that make the product production-ready. The export system uses the knowledge base for smarter code structuring, and produces preview artifacts. Pipeline health makes FlowCode proactive about error detection.
+
+**Week 22-23: Full Package Export**
+**Tasks** 103. Build the package structure generator: analyze pipeline graph, group blocks into logical modules 104. Generate proper Python package: `src/`, `__init__.py`, `pyproject.toml`, `requirements.txt`, `README.md` 105. AI-powered code structuring: refactor flat code into functions and classes with docstrings and type hints (Standard: 3 credits) 106. Generate basic tests for each module 107. Knowledge base integration: if the user has exported before, use their preferred structure (e.g., always puts utils in a `helpers/` folder, always uses `pytest` over `unittest`) 108. Jupyter Notebook export (.ipynb with markdown cells explaining each step) 109. Docker export (Dockerfile + docker-compose.yml) 110. API export (FastAPI wrapper with OpenAPI docs) 111. Export preview artifact: before exporting, produce an artifact showing the complete file tree with preview of each file. Users can rename modules, adjust structure, then export.
+
+**Week 24-25: Pipeline Health & Verification Artifacts**
+**Tasks** 112. Build the pipeline analyzer as an agentic tool: the `validate_pipeline` tool runs the ReAct loop across the entire graph, checking every block and connection for issues 113. Implement the traffic-light health indicator on each block and the overall pipeline 114. Build the issues panel: all detected issues grouped by severity with one-click fixes 115. Build the Data Shape Artifact system: the agent predicts the shape of data at EVERY connection point in the pipeline. Displayed as hover-activated tooltips on edges showing column names, types, row counts 116. After execution, compare predicted shapes with actual shapes. Show discrepancies (e.g., "Predicted 1000 rows, actual 847 — your data has more nulls than expected") 117. Build the pipeline prediction service: AI analyzes full pipeline and predicts runtime behavior, potential failures, bottlenecks (Standard: 3 credits) 118. Self-healing suggestions: when the health analyzer detects an issue, the agent proposes a complete fix via the ReAct loop. "Fix All Issues" button triggers the agent to resolve every detected problem automatically 119. Proactive optimization suggestions: even without errors, the AI suggests improvements — "This StandardScaler runs on 50 columns but only 3 are numeric. Consider selecting numeric columns first."
 
 **Visible result**
-Type: "Load the iris dataset, split into train/test, train a random forest, evaluate with confusion matrix, and plot feature importance." See the plan artifact appear. Click Approve. Watch 5 blocks materialize on the canvas one by one, each step checking off in the plan. See confidence scores on each block. Click Run. It works. The execution summary shows data shapes matched predictions. [cite_start]THIS is the wow moment. [cite: 1331-1334]
-
-## 11. Phase 2B: Advanced Export System (Weeks 14-17)
-
-[cite_start]V2 enhancement: the export system now uses the knowledge base to make smarter decisions about code structure, and produces export artifacts that let users preview and customize the output. [cite: 1338]
-
-**Week 14-15: Full Package Export** 79. Build the package structure generator: analyze pipeline graph, group blocks into logical modules 80. Generate proper Python package: `src/`, `__init__.py`, `pyproject.toml`, `requirements.txt`, `README.md` 81. AI-powered code structuring: refactor flat code into functions and classes with docstrings and type hints 82. Generate basic tests for each module 83. [cite_start]**NEW** Knowledge base integration: if the user has exported before, use their preferred structure (e.g., always puts utils in a `helpers/` folder, always uses `pytest` over `unittest`) [cite: 1340-1344]
-
-**Week 16-17: Advanced Export Formats** 84. Jupyter Notebook export (.ipynb with markdown cells explaining each step) 85. Docker export (Dockerfile + docker-compose.yml) 86. API export (FastAPI wrapper with OpenAPI docs) 87. **NEW** Export preview artifact: before exporting, produce an artifact showing the complete file tree with preview of each file. [cite_start]Users can rename modules, adjust structure, then export. [cite: 1346-1350]
+Build a pipeline, export as a Python package — see the preview artifact showing 6 files, approve structure, download. Open in VS Code, `pip install -e .`, `pytest` passes. Then build a pipeline with a subtle error. Before clicking Run, see the health indicator turn yellow. Hover over the problematic edge: "Column 'name' is type string but Random Forest expects numeric." Click "Fix" — agent adds a LabelEncoder block. Health turns green. Run — works perfectly.
 
 ---
 
-## 12. Phase 2C: Pipeline Health & Verification Artifacts (Weeks 16-18)
+## 13. Phase 3A: Desktop App with Unified Auth (Weeks 26-30)
 
-This phase was called "Pipeline Analysis & Health" in V1. [cite_start]In V2, it becomes the full deployment of the verification artifact system, making FlowCode proactive about error detection and data flow visibility. [cite: 1354-1355]
+V2.3 redesign: the desktop app shares the same user identity as the web app (see ADR-011 §6). Local AI is free and needs no auth. Cloud AI from desktop routes through FlowCode's API with full quota enforcement. The ReAct loop, tool system, and knowledge base all work offline with local models.
 
-**Week 16-17: Full Artifact System Deployment** 88. Build the pipeline analyzer as an agentic tool: the `validate_pipeline` tool runs the ReAct loop across the entire graph, checking every block and connection for issues 89. Implement the traffic-light health indicator on each block and the overall pipeline 90. Build the issues panel: all detected issues grouped by severity with one-click fixes 91. Build the Data Shape Artifact system: the agent predicts the shape of data at EVERY connection point in the pipeline. These are displayed as small, hover-activated tooltips on edges:
-`     [pandas.read_csv] --- DataFrame[1000 rows x 5 cols] ---> [dropna]
-           |
-           L-- Columns: id(int64), text(str),
-                        sentiment(str), rating(float64),
-                        date(datetime64)
-                                                                 |
-                                                                 L-- DataFrame[950 rows x 5 cols]
-                                                                     ~5% rows dropped (nulls)
-    ` 92. **NEW** After execution, compare predicted shapes with actual shapes. [cite_start]Show discrepancies (e.g., "Predicted 1000 rows, actual 847 - your data has more nulls than expected"). [cite: 1357-1366]
+**Week 26-27: Tauri Shell & Local Execution**
+**Tasks** 120. Set up Tauri 2.0 project wrapping the React frontend (same codebase, different shell) 121. Implement local Python detection and version management 122. Build local execution engine: Python on user's machine, no Docker required. Direct subprocess with output streaming 123. Native file system access: Tauri file picker for selecting local datasets. Files referenced by local path, not uploaded 124. Build auto-updater: Tauri's built-in update mechanism for shipping new versions
 
-**Week 18: AI-Powered Prediction & Self-Healing** 93. Build the pipeline prediction service: AI analyzes full pipeline and predicts runtime behavior, potential failures, bottlenecks 94. Performance estimation: rough execution time and memory usage per block 95. **NEW** Self-healing suggestions: when the health analyzer detects an issue, the agent doesn't just warn — it proposes a complete fix via the ReAct loop. The user sees a "Fix All Issues" button that triggers the agent to resolve every detected problem automatically. 96. [cite_start]Proactive suggestions: even without errors, the AI suggests optimizations: "This StandardScaler runs on 50 columns but only 3 are numeric. Consider selecting numeric columns first to improve performance." [cite: 1368-1372]
+**Week 28-29: Local AI & Unified Auth**
+**Tasks** 125. Integrate local LLM (Phi-3-mini or CodeLlama-7B via Ollama) for AI operations 126. Implement the full ReAct loop locally: same loop as cloud, local model. Simple tasks (block generation, type validation) work entirely offline 127. AI routing upgrade: with local model available, routing shifts — more tasks to Tier 2 (local), fewer to Tier 3 (cloud). User preference: "Prefer local" (slower, free) or "Prefer cloud" (faster, costs credits) 128. **Unified auth via OAuth device flow:** implement RFC 8628 device authorization grant. User clicks "Sign in" in desktop → app displays a code → user opens browser → authorizes on FlowCode web → desktop receives access token → stored in system keychain via Tauri secure storage 129. Desktop cloud AI routing: when user is authenticated and chooses cloud AI, all requests go through FlowCode's API (never direct to Claude/OpenAI). Auth token included in request. Quota enforced server-side. Same BullMQ queue as web users 130. When user is NOT authenticated or offline: all AI operations fall back to local model. Cloud features disabled with clear messaging: "Sign in to use cloud AI" 131. Local knowledge base: SQLite on user's machine. All patterns learned during local sessions stored locally. Optional cloud sync when authenticated
 
-**Visible result**
-Build a pipeline with a subtle error. Before clicking Run, see the health indicator turn yellow. Hover over the problematic edge and see the data shape artifact: "Column 'name' is type string but Random Forest expects numeric." Click "Fix" and watch the agent add a LabelEncoder block, reconnect, and re-validate. The health indicator turns green. [cite_start]Click Run - it works perfectly. [cite: 1376-1379]
+**Week 30: Package Manager, Env Management & Offline PyPI**
+**Tasks** 132. Built-in package manager UI (search PyPI, install packages) 133. Virtual environment management 134. Auto-install when blocks require new packages 135. Offline PyPI module generation: local AI (Ollama) generates `ModuleDefinition` from cached PyPI metadata. Quality may be lower than cloud (reflected in confidence score), but users get infinite module access without internet
+
+**MILESTONE: Desktop That Works Everywhere**
+Install FlowCode desktop. Open it offline — build a pipeline with local AI, run it, local Python executes. Go online. Click "Sign in" — see device code, authorize in browser. Cloud AI now available — faster, more accurate block generation. Upload a file via native file picker. Build a complex pipeline. Quota bar shows your cloud usage. Sign out — back to local AI only. Same user, same projects, web or desktop.
 
 ---
 
-## 13. Phase 3A: Desktop Companion with Local Agents (Weeks 19-23)
+## 14. Phase 3B: Collaboration, Sharing, MCP & Cloud Storage (Weeks 31-34)
 
-The Tauri desktop app now runs the agentic system locally. [cite_start]The ReAct loop, tool system, and knowledge base all work offline with local models. [cite: 1383-1384]
+V2.3 redesign: auth already exists (Phase 2A), so this phase focuses on multi-user features, cloud storage integration, and MCP protocol support. No more "User Accounts" task — that's done.
 
-**Week 19-20: Tauri Shell & Local Execution** 97. Set up Tauri project wrapping the React frontend 98. Implement local Python detection and execution 99. Build local execution engine (Python on user's machine, not Docker) 100. [cite_start]File system access with native file picker [cite: 1386-1389]
+**Week 31-32: Sharing & Community**
+**Tasks** 136. Cloud project storage with versioning: projects saved to cloud, version history, rollback 137. Shareable pipeline links: read-only view with "Clone to My Workspace" button 138. Import/export as `.flowcode` JSON files 139. Community gallery: publish pipelines, browse by category, star/fork, clone to workspace 140. Team workspaces: shared projects visible to team members, role-based access (owner, editor, viewer) 141. Shared knowledge bases: team members opt into sharing patterns. AI learns from entire team's usage. Controlled via permissions
 
-**Week 21-22: Local Agentic AI** 101. Integrate local LLM (Phi-3-mini or CodeLlama-7B via Ollama) for AI operations 102. **NEW** Implement the full ReAct loop locally: the agent runs the same loop as cloud, but using the local model. Simple tasks (block generation for common modules, type validation) work entirely offline. 103. Implement the AI routing upgrade: with a local model available, the routing table shifts. More tasks go to Tier 2 (local), fewer to Tier 3 (cloud). The user can set a preference: "Prefer local" (slower but free) or "Prefer cloud" (faster but costs). 104. **NEW** Local knowledge base: store the knowledge base in SQLite on the user's machine. All patterns learned during local sessions are stored locally. Optionally sync to cloud. 105. Implement offline mode: when no internet, the app works with local AI only. [cite_start]Cloud features degrade gracefully. [cite: 1391-1404]
-
-**Week 23: Package Manager & Environment Management** 106. Built-in package manager UI (search PyPI, install packages) 107. Virtual environment management 108. [cite_start]Auto-install when blocks require new packages [cite: 1406-1408] 109. **NEW V2.2** Offline PyPI module generation: when the desktop app has local AI (Ollama), PyPI dynamic module discovery works offline. The local model generates `ModuleDefinition` from cached PyPI metadata and package docstrings. Quality may be lower than cloud (reflected in confidence score), but users get infinite module access without internet.
-
----
-
-## 14. Phase 3B: Collaboration, Sharing & MCP (Weeks 22-25)
-
-[cite_start]V2 adds MCP (Model Context Protocol) support, allowing FlowCode to connect to external tools, databases, and services — following the same extensibility pattern used by Copilot and Antigravity. [cite: 1415]
-
-**Week 22-23: User Accounts & Cloud Storage (Same as V1)** 109. Authentication (OAuth with GitHub, Google) 110. [cite_start]Cloud project storage with versioning [cite: 1417-1420]
-
-**Week 24-25: Sharing, Community & MCP** 111. Shareable pipeline links (read-only view, clone to workspace) 112. Import/export as `.flowcode` JSON files 113. Community gallery (publish, browse, clone pipelines) 114. **NEW** MCP (Model Context Protocol) support:
+**Week 33: Cloud Storage Integration & MCP**
+**Tasks** 142. Cloud storage file access (Method 3 from ADR-011): connect S3, GCS, Azure Blob via OAuth2 token exchange. User authorizes FlowCode to read their cloud storage. Files accessible in workspace file browser alongside uploaded files 143. MCP (Model Context Protocol) support:
 
 **MCP Integration: Connecting FlowCode to the World**
-MCP is an open protocol (created by Anthropic, adopted by Copilot) that lets AI agents connect to external tools and data sources. With MCP, FlowCode blocks can represent not just Python modules but external services:
+MCP is an open protocol (created by Anthropic, adopted by Copilot) that lets AI agents connect to external tools and data sources. With MCP, FlowCode blocks can represent external services:
 
 - **Database blocks:** connect to PostgreSQL, MySQL, MongoDB and query data directly
 - **API blocks:** call any REST API as part of the pipeline
@@ -644,49 +680,57 @@ MCP is an open protocol (created by Anthropic, adopted by Copilot) that lets AI 
 
 Implementation: Users add MCP server URLs in Settings. The agent discovers available tools from each server. New block category "External Services" appears in the module library with MCP-provided tools.
 
-115. Shared knowledge bases: team members can opt into sharing their knowledge base patterns. This means the AI learns from the entire team's usage, not just one person's. [cite_start]Controlled via permissions. [cite: 1422-1442]
+**Week 34: Scalability Hardening**
+**Tasks** 144. Fastify clustering: Node.js cluster module with 1 worker per CPU core, sticky sessions via Redis 145. Redis pub/sub adapter for WebSocket scaling across Fastify instances 146. PostgreSQL connection pooling tuning (Prisma) 147. BullMQ queue monitoring dashboard: admin view of queue depth, processing time, failed jobs 148. Load testing: simulate 100+ concurrent users, identify bottlenecks, optimize
+
+**Visible result**
+Share a pipeline link with a colleague. They click it, see your pipeline read-only, click "Clone." They modify it, their AI usage tracked separately. Connect an S3 bucket — see your datasets appear in the file browser. Add an MCP server for your company's internal API — new blocks appear automatically. Admin dashboard shows 50 users active, queue healthy, zero failed jobs.
 
 ---
 
-## 15. Phase 3C: VS Code Extension (Weeks 24-27)
+## 15. Phase 3C: VS Code Extension (Weeks 35-38)
 
-The VS Code extension embeds the FlowCode canvas inside VS Code. [cite_start]V2 adds integration with Copilot's agent mode, so the two tools can work together. [cite: 1446-1447]
+The VS Code extension embeds the FlowCode canvas inside VS Code. V2 adds integration with Copilot's agent mode so the two tools work together.
 
-**Week 24-25: Extension Core** 116. Build VS Code extension with webview panel containing the canvas 117. File sync: watch workspace Python files 118. [cite_start]Code-to-canvas: right-click .py file "Visualize as FlowCode Pipeline" [cite: 1449-1453]
+**Week 35-36: Extension Core**
+**Tasks** 149. Build VS Code extension with webview panel containing the FlowCode canvas 150. File sync: watch workspace Python files for changes 151. Code-to-canvas: right-click .py file → "Visualize as FlowCode Pipeline" 152. Auth integration: VS Code extension authenticates via FlowCode's OAuth (uses VS Code's built-in auth API)
 
-**Week 26-27: Deep Integration** 119. Bidirectional sync between VS Code editor and canvas 120. Integration with VS Code terminal for execution 121. Integration with VS Code Git panel 122. Publish to VS Code marketplace 123. **NEW** Copilot Agent Mode integration: when the user has Copilot, FlowCode's canvas can serve as a visual overlay for Copilot's agent work. When Copilot modifies Python files, the canvas updates. When the user modifies the canvas, Copilot sees the changes in the code files. 124. **NEW** FlowCode as a Copilot tool: register FlowCode operations (`create_block`, `connect_ports`, etc.) as MCP tools that Copilot can call. [cite_start]This means the user can tell Copilot: "Build an ML pipeline in FlowCode" and Copilot uses FlowCode's canvas as a tool. [cite: 1460-1468]
+**Week 37-38: Deep Integration & Copilot**
+**Tasks** 153. Bidirectional sync between VS Code editor and canvas 154. Integration with VS Code terminal for execution 155. Integration with VS Code Git panel 156. Publish to VS Code marketplace 157. Copilot Agent Mode integration: when the user has Copilot, FlowCode's canvas serves as a visual overlay for Copilot's agent work. When Copilot modifies Python files, the canvas updates. When the user modifies the canvas, Copilot sees changes in code files 158. FlowCode as a Copilot tool: register FlowCode operations (`create_block`, `connect_ports`, etc.) as MCP tools that Copilot can call. Users can tell Copilot: "Build an ML pipeline in FlowCode" and Copilot uses FlowCode's canvas as a tool
 
-## 16. Parallel Work Streams (Updated)
-
-Updated to include the Agentic Layer as a fourth stream. [cite_start]The new `@flowcode/agentic` package can be developed in parallel with the frontend and backend after Phase 0. [cite: 1473-1474]
-
-| Week      | Stream 1 (Frontend)       | Stream 2 (AI/Backend) | Stream 3 (Runtime) | Stream 4 (Agentic)                |
-| :-------- | :------------------------ | :-------------------- | :----------------- | :-------------------------------- |
-| **1-3**   | Setup + Design + Search   | Schema + Module Index | CI/CD + Deploy     | Artifact types + Package skeleton |
-| **4-5**   | Block rendering + Ports   | -                     | -                  | -                                 |
-| **6-7**   | Connections + Polish      | AI block generation   | -                  | ReAct loop + Tool system          |
-| **8-9**   | Code viewer panel         | AI validation         | Docker sandbox     | Confidence + Validation artifacts |
-| **10-12** | Console + Inline previews | Code gen refinement   | Execution API      | Execution summary artifacts       |
-| **13-15** | NL command bar UI         | NL-to-pipeline AI     | Pipeline streaming | Planner + Plan artifacts          |
-| **14-17** | Export preview UI         | Package structure     | Docker/API export  | AI Knowledge base patterns        |
-| **16-18** | Health indicators UI      | Pipeline analyzer     | Static analysis    | Data shape artifacts + Self-heal  |
-| **19-23** | Tauri integration         | Local AI (Ollama)     | Local execution    | Local ReAct + SQLite              |
-| **22-25** | Sharing UI + Gallery      | Auth + Cloud storage  | CDN + Caching      | MCP support + Shared knowledge    |
-| **24-27** | VS Code webview           | Code-to-canvas AI     | Marketplace pub    | Local ReAct + SQLite knowledge    |
-|           |                           |                       |                    | Copilot agent integration         |
-
-[cite_start][cite: 1480-1535]
-
-**Team Size Implications (Updated)**
-
-- **Solo developer:** Follow Streams 1+2 linearly. Skip Stream 4 features initially — add them later. Timeline ~40 weeks.
-- **Two developers:** Dev A on frontend (Stream 1), Dev B on AI + agentic (Streams 2+4). Shared infra (Stream 3). Timeline ~27 weeks.
-- **Three developers:** Each takes a stream. Stream 4 splits between the AI and frontend devs. Maximum parallelism. Timeline ~27 weeks.
-- **Four developers:** One per stream. Full parallel development. [cite_start]Timeline ~24 weeks. [cite: 1537-1542]
+**Visible result**
+Open VS Code. Install FlowCode extension. Right-click a .py file → "Visualize as FlowCode Pipeline" → canvas opens in a tab showing the pipeline visually. Add a block on canvas, see the .py file update. Tell Copilot: "Add data cleaning to this pipeline" — Copilot calls FlowCode's MCP tools, new blocks appear on canvas AND code updates simultaneously.
 
 ---
 
-## 17. Tech Stack Summary (Updated)
+## 16. Parallel Work Streams (V2.3 Updated)
+
+V2.3 adds a fifth stream: **Infrastructure** (auth, storage, scaling). This was previously embedded in AI/Backend but is now called out explicitly because it's a significant workstream.
+
+| Week      | Stream 1 (Frontend)           | Stream 2 (AI/Backend)        | Stream 3 (Runtime)   | Stream 4 (Agentic)                | Stream 5 (Infra)             |
+| :-------- | :---------------------------- | :--------------------------- | :------------------- | :-------------------------------- | :--------------------------- |
+| **1-3**   | Setup + Design + Search       | Schema + Module Index        | CI/CD + Deploy       | Artifact types + Package skeleton | —                            |
+| **4-5**   | Block rendering + Ports       | —                            | —                    | —                                 | —                            |
+| **6-7**   | Connections + Polish          | AI block generation          | —                    | ReAct loop + Tool system          | —                            |
+| **8-11**  | Code viewer panel             | AI validation + Dynamic PyPI | Docker sandbox setup | Confidence + Validation artifacts | —                            |
+| **12-15** | Console + Run button + Export | Code gen + Execution API     | Docker runtime       | Execution summary artifacts       | —                            |
+| **16-18** | Login/Settings/File browser   | Auth middleware + BYOK       | S3/MinIO setup       | —                                 | Better Auth + BullMQ + Redis |
+| **19-21** | NL command bar UI             | NL-to-pipeline AI            | Pipeline streaming   | Planner + Plan artifacts          | Queue workers                |
+| **22-25** | Export preview + Health UI    | Package structure + Analyzer | Docker/API export    | Data shape artifacts + Self-heal  | —                            |
+| **26-30** | Tauri integration             | Local AI (Ollama)            | Local execution      | Local ReAct + SQLite              | Device flow auth             |
+| **31-34** | Sharing UI + Gallery          | Cloud storage + MCP          | CDN + Caching        | MCP support + Shared knowledge    | Clustering + Load testing    |
+| **35-38** | VS Code webview               | Code-to-canvas AI            | Marketplace publish  | Copilot agent integration         | —                            |
+
+**Team Size Implications (V2.3 Updated)**
+
+- **Solo developer:** Follow Streams 1+2+5 linearly. Stream 5 tasks are critical-path now (auth blocks everything post-Phase 1C). Skip Stream 4 initially. Timeline ~42 weeks.
+- **Two developers:** Dev A: Frontend + Infra (Streams 1+5). Dev B: AI + Agentic (Streams 2+4). Shared runtime (Stream 3). Timeline ~29 weeks.
+- **Three developers:** Dev A: Frontend (Stream 1). Dev B: AI + Agentic (Streams 2+4). Dev C: Infra + Runtime (Streams 3+5). Maximum parallelism. Timeline ~26 weeks.
+- **Four+ developers:** One per stream. Stream 5 can be split between backend and DevOps. Timeline ~22 weeks.
+
+---
+
+## 17. Tech Stack Summary (V2.3 Updated)
 
 | Component                  | Technology                                  | Why                                                                   |
 | :------------------------- | :------------------------------------------ | :-------------------------------------------------------------------- |
@@ -697,119 +741,145 @@ Updated to include the Agentic Layer as a fourth stream. [cite_start]The new `@f
 | **State Management**       | Zustand + immer                             | Simple, fast, great with React Flow                                   |
 | **Build Tool**             | Vite                                        | Fast builds, native TypeScript                                        |
 | **Backend**                | Node.js + Fastify                           | Fast, great WebSocket support                                         |
+| **Auth**                   | Better Auth + Prisma adapter                | Framework-agnostic, self-hosted, Auth.js successor. See ADR-011       |
 | **AI (Cloud)**             | Claude API (Anthropic)                      | Best at code understanding and generation                             |
 | **AI (Local)**             | Ollama + Phi-3 / CodeLlama                  | Fast local inference, consumer hardware                               |
 | **Agentic Framework**      | Custom (`@flowcode/agentic`)                | ReAct loop, tool system, artifact generation                          |
+| **AI Job Queue**           | BullMQ (Redis-backed)                       | 250K+ jobs/sec, rate limiting, priority queues, TypeScript native     |
 | **Knowledge Base (Cloud)** | PostgreSQL + Prisma                         | Structured patterns, user-scoped, encrypted                           |
 | **Knowledge Base (Local)** | SQLite (via `better-sqlite3`)               | Fast local storage, works offline                                     |
 | **MCP Client**             | MCP SDK (`@modelcontextprotocol/sdk`)       | Open protocol for external tool integration                           |
-| **AI Abstraction**         | `AIProvider` interface in `@flowcode/types` | Swap/add LLMs without rewriting services. Claude first, others later. |
-| **Rate Limiting**          | Fastify rate-limiter + Redis + PostgreSQL   | Per-user token tracking, quota enforcement, tier management           |
-| **Execution Sandbox**      | Docker + WebSocket                          | Isolated, reproducible, scalable                                      |
-| **Database**               | PostgreSQL + Prisma ORM                     | Reliable, type-safe queries                                           |
-| **Auth**                   | Auth.js or Clerk                            | OAuth providers, minimal setup                                        |
-| **Desktop**                | Tauri 2.0                                   | Lightweight, Rust backend                                             |
+| **AI Abstraction**         | `AIProvider` interface in `@flowcode/types` | Swap/add LLMs without rewriting services. Claude first, others later  |
+| **Rate Limiting**          | Fastify rate-limiter + BullMQ + Redis       | Per-user request tracking, quota enforcement, queue-level rate limits |
+| **File Storage**           | S3-compatible (AWS S3 / MinIO)              | Per-user workspace files, scalable, self-hostable via MinIO           |
+| **Session Store**          | Redis                                       | Sub-ms session lookups, WebSocket pub/sub, BullMQ backend             |
+| **Execution Sandbox**      | Docker + WebSocket                          | Isolated, reproducible, mounts workspace files                        |
+| **Database**               | PostgreSQL + Prisma ORM                     | Users, projects, quota, knowledge base. Connection pooling            |
+| **Desktop**                | Tauri 2.0                                   | Lightweight, Rust backend, secure storage for auth tokens             |
 | **Monorepo**               | Turborepo                                   | Fast builds, shared packages                                          |
-| **Deployment**             | Vercel + Railway                            | Easy, auto-scaling                                                    |
+| **Deployment**             | Vercel (frontend) + Railway (API + Redis)   | Easy, auto-scaling, managed PostgreSQL + Redis                        |
+| **Encryption**             | AES-256-GCM (BYOK keys)                     | Industry-standard encryption for stored API keys                      |
 
 [cite_start][cite: 1546]
 
 ---
 
-## 18. Risk Mitigation (Updated)
+## 18. Risk Mitigation (V2.3 Updated)
 
-| Risk                                                 | Likelihood                 | Impact          | Mitigation                                                                                                                                                                                                                                                                                                                                                                |
-| :--------------------------------------------------- | :------------------------- | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **AI generates incorrect ports**                     | High                       | Medium          | Confidence scores warn users. Manual port editor as fallback. Knowledge base improves over time.                                                                                                                                                                                                                                                                          |
-| **AI API costs too high / No quota system in place** | Medium / High (if skipped) | High / Critical | 3-tier routing: ~70% of operations never hit cloud API. Aggressive caching. Knowledge base reduces repeat queries. Per-user quota limits prevent runaway costs. BYOK tier for power users. Implement rate-limiter middleware in Phase 1B Week 8. Track tokens per user in PostgreSQL. Show quota indicator in UI. Without this, one user can drain the entire API budget. |
-| **ReAct loop gets stuck**                            | Medium                     | Medium          | Max iteration limit (10). Timeout per step (5s). Graceful degradation: if loop fails, fall back to single-shot.                                                                                                                                                                                                                                                           |
-| **Artifacts clutter the canvas**                     | Medium                     | Low             | Artifacts are collapsible. User can toggle visibility per type. Clean/minimal by default, detailed on hover.                                                                                                                                                                                                                                                              |
-| **Knowledge base privacy concerns**                  | Low                        | High            | Knowledge base is user-scoped. No cross-user leakage. User can view and delete all stored patterns. Clear privacy policy.                                                                                                                                                                                                                                                 |
-| **MCP server security**                              | Medium                     | Critical        | Allowlist/denylist for MCP servers. Sandboxed tool execution. No auto-trust of external servers.                                                                                                                                                                                                                                                                          |
-| **Canvas performance with 100+ blocks**              | Medium                     | High            | React Flow virtualization. Lazy-load block details. Artifact tooltips render on hover only.                                                                                                                                                                                                                                                                               |
-| **Execution sandbox security**                       | Medium                     | Critical        | Docker: no network, CPU/memory limits, auto-kill after timeout.                                                                                                                                                                                                                                                                                                           |
-| **Scope creep**                                      | High                       | Critical        | This document prevents it. Stick to phases. Agentic features are woven in, not bolted on.                                                                                                                                                                                                                                                                                 |
-| **Graph schema changes**                             | Medium                     | High            | Schema locked after Phase 0. Artifact schema is additive (new types don't break old ones).                                                                                                                                                                                                                                                                                |
+| Risk                                    | Likelihood | Impact   | Mitigation                                                                                                                                                                                                                            |
+| :-------------------------------------- | :--------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **AI generates incorrect ports**        | High       | Medium   | Confidence scores warn users. Manual port editor as fallback. Knowledge base improves over time.                                                                                                                                      |
+| **AI API costs / quota abuse**          | Medium     | High     | 3-tier routing: ~70% never hit cloud. Request-based quota with credit weights. BullMQ rate limiting per user at queue level. BYOK for power users. Auth required from Phase 2A. No anonymous AI access.                               |
+| **Auth library maturity (Better Auth)** | Medium     | Medium   | Better Auth is Auth.js successor with active development. Fallback plan: migrate to Clerk if critical issues found (interface is abstracted). Keep auth behind a service layer, never couple route handlers to auth library directly. |
+| **Desktop auth flow complexity**        | Medium     | Medium   | OAuth device flow (RFC 8628) is battle-tested (used by GitHub CLI, VS Code, Docker). Tauri secure storage for tokens. Fallback: local-only mode always works without auth.                                                            |
+| **File storage costs escalate**         | Medium     | Medium   | Per-user storage quotas (Free: 100MB, Pro: 1GB, Team: 10GB). Automatic cleanup of orphaned files. URL references avoid storage entirely for large files. MinIO for self-hosted deployments.                                           |
+| **ReAct loop gets stuck**               | Medium     | Medium   | Max iteration limit (10). Timeout per step (5s). Graceful degradation: if loop fails, fall back to single-shot.                                                                                                                       |
+| **BullMQ / Redis failure**              | Low        | High     | Redis Sentinel for HA. BullMQ retries with exponential backoff. Fallback: process AI requests inline (slower, no rate limiting, but functional). Health check endpoint monitors Redis connectivity.                                   |
+| **Knowledge base privacy concerns**     | Low        | High     | Knowledge base is user-scoped. No cross-user leakage. User can view and delete all stored patterns. GDPR: data export and deletion on request.                                                                                        |
+| **MCP server security**                 | Medium     | Critical | Allowlist/denylist for MCP servers. Sandboxed tool execution. No auto-trust of external servers.                                                                                                                                      |
+| **Canvas performance with 100+ blocks** | Medium     | High     | React Flow virtualization. Lazy-load block details. Artifact tooltips render on hover only.                                                                                                                                           |
+| **Execution sandbox security**          | Medium     | Critical | Docker: no network, CPU/memory limits, auto-kill after timeout. Workspace files mounted read-only. No access to host filesystem.                                                                                                      |
+| **BYOK key leakage**                    | Low        | Critical | AES-256-GCM encryption at rest. Server-side master key in env var (never in code). Keys never logged, never included in error messages. Key hint (last 4 chars) only for UI display.                                                  |
+| **Scope creep**                         | High       | Critical | This document prevents it. Stick to phases. Auth in 2A is the only phase-order change — everything else is additive.                                                                                                                  |
+| **Graph schema changes**                | Medium     | High     | Schema locked after Phase 0. Artifact schema is additive (new types don't break old ones).                                                                                                                                            |
 
 [cite_start][cite: 1549]
 
 ---
 
-## 19. Success Metrics Per Phase (Updated)
+## 19. Success Metrics Per Phase (V2.3 Updated)
 
-Binary checkboxes for each phase. [cite_start]New metrics marked with **NEW**. [cite: 1554]
+Binary checkboxes for each phase. Completed phases marked with ✅.
 
-**Phase 0: Foundation**
+**Phase 0: Foundation** ✅
 
-- [ ] New developer can clone, run one command, see the app in browser
-- [ ] Graph schema has full TypeScript types and at least 5 unit tests
-- [ ] Artifact types are defined and have Zod schemas with tests
-- [ ] `AIProvider` interface defined in `@flowcode/types` with Claude as first implementation target
-- [cite_start][ ] CI pipeline passes on every PR [cite: 1555-1560]
+- [x] New developer can clone, run one command, see the app in browser
+- [x] Graph schema has full TypeScript types and at least 5 unit tests
+- [x] Artifact types are defined and have Zod schemas with tests
+- [x] `AIProvider` interface defined in `@flowcode/types` with Claude as first implementation target
+- [x] CI pipeline passes on every PR
 
-**Phase 1A: Core Canvas**
+**Phase 1A: Core Canvas** ✅
 
-- [ ] Drag 5 blocks, connect them, undo/redo works, state persists on reload
-- [cite_start][ ] Artifact overlay areas exist on blocks (empty but visible in dev mode) [cite: 1561-1563]
+- [x] Drag 5 blocks, connect them, undo/redo works, state persists on reload
+- [x] Artifact overlay areas exist on blocks (empty but visible in dev mode)
 
-**Phase 1B: AI Integration**
+**Phase 1B: AI Integration** ✅
 
-- [ ] Search any top-100 PyPI package, get correct block within 3 seconds
-- [ ] **NEW** Every AI-generated block shows a confidence score badge
-- [ ] Connecting incompatible ports shows meaningful error message
-- [ ] Validation report artifact appears in the artifact panel
-- [ ] "Fix it" button on errors triggers the agentic loop and resolves the issue
-- [ ] Rate limiter blocks requests when quota exceeded with clear message and upgrade prompt
-- [cite_start][ ] **NEW** Quota indicator visible in UI showing tokens used vs. limit [cite: 1564-1569]
+- [x] Search any top-100 PyPI package, get correct block within 3 seconds
+- [x] Every AI-generated block shows a confidence score badge
+- [x] Connecting incompatible ports shows meaningful error message
+- [x] Validation report artifact appears in the artifact panel
+- [x] "Fix it" button on errors triggers the agentic loop and resolves the issue
+- [x] Rate limiter blocks requests when quota exceeded with clear message and upgrade prompt
+- [x] Quota indicator visible in UI showing tokens used vs. limit
 
-**Phase 1C: Code Gen + Execution (MVP)**
+**Phase 1C: Code Gen + Execution (MVP)** ✅ (555 tests passing)
 
-- [ ] Build 5-block ML pipeline, click Run, see correct output
-- [ ] Export as .py file, run outside FlowCode, works
-- [ ] **NEW** Execution summary artifact shows per-block timing and data shapes
-- [ ] Predicted data shapes match actual shapes within 10% margin
-- [cite_start][ ] At least 3 external testers have tried it and given feedback [cite: 1570-1575]
+- [x] Build 5-block ML pipeline, click Run, see correct output
+- [x] Export as .py file, run outside FlowCode, works
+- [x] Execution summary artifact shows per-block timing and data shapes
+- [x] Predicted data shapes match actual shapes within 10% margin
+- [ ] At least 3 external testers have tried it and given feedback
 
-**Phase 2A: NL Builder**
+**Phase 2A: Auth, Workspace & File System** ← CURRENT
+
+- [ ] Sign in with GitHub OAuth, session persists across browser refreshes
+- [ ] Sign in with Google OAuth works as alternative
+- [ ] Rate limiter uses real user identity (no more `'anonymous'` fallback)
+- [ ] BYOK: add a Claude API key in settings, AI requests use that key and bypass quota
+- [ ] Upload a CSV file to workspace, see it in file browser
+- [ ] Build pipeline using workspace file as data source, execute successfully
+- [ ] BullMQ queue processes AI requests asynchronously with priority ordering
+- [ ] Quota bar shows request credits used/remaining (not raw tokens)
+- [ ] Per-user storage quota enforced (100MB free tier)
+
+**Phase 2B: NL Builder**
 
 - [ ] Type 1 sentence, get valid 3+ block pipeline within 5 seconds
 - [ ] Plan artifact appears BEFORE building, user can approve/modify/cancel
+- [ ] Plan artifact shows estimated AI credit cost before approval
 - [ ] Streaming execution: blocks appear one by one with plan checkmarks
-- [cite_start][ ] Follow-up refinements work without rebuilding entire pipeline [cite: 1578-1582]
+- [ ] Follow-up refinements work without rebuilding entire pipeline
+- [ ] NL builder references workspace files automatically ("load my sales data" → finds `sales_data.csv`)
 
-**Phase 2B: Advanced Export**
+**Phase 2C: Export + Pipeline Health**
 
 - [ ] Export produces pip-installable Python package with passing tests
 - [ ] Jupyter notebook export produces runnable .ipynb
-- [cite_start][ ] **NEW** Export preview artifact shows full file tree before download [cite: 1583-1586]
-
-**Phase 2C: Pipeline Health**
-
-- [ ] Build broken pipeline - system detects error before Run
+- [ ] Export preview artifact shows full file tree before download
+- [ ] Build broken pipeline — system detects error before Run
 - [ ] Data shape artifacts appear on every edge showing predicted types and shapes
 - [ ] "Fix All Issues" button resolves all detected problems via agentic loop
-- [cite_start][ ] Proactive optimization suggestions appear for valid but improvable pipelines [cite: 1587-1589]
+- [ ] Proactive optimization suggestions appear for valid but improvable pipelines
 
-**Phase 3A: Desktop**
+**Phase 3A: Desktop with Unified Auth**
 
 - [ ] Install Tauri app, disconnect from internet, build and run pipeline with local AI
 - [ ] ReAct loop works locally (local model for block gen and validation)
-- [cite_start][ ] Knowledge base persists in local SQLite between sessions [cite: 1590-1591]
+- [ ] Knowledge base persists in local SQLite between sessions
+- [ ] Sign in via OAuth device flow — same account as web
+- [ ] Cloud AI from desktop routes through FlowCode API with quota enforcement
+- [ ] Select local files via native file picker, use in pipeline
+- [ ] Offline mode: all features work except cloud AI
 
-**Phase 3B: Collaboration + MCP**
+**Phase 3B: Collaboration, MCP & Cloud Storage**
 
 - [ ] Share pipeline link, recipient clones and runs it
+- [ ] Team workspace: multiple users edit shared project
+- [ ] Connect S3 bucket, see cloud files in workspace file browser
 - [ ] Add an MCP server, see its tools appear as blocks in the module library
-- [cite_start][ ] **NEW** Build a pipeline that queries an external database via MCP and processes results [cite: 1592-1595]
+- [ ] Build a pipeline that queries an external database via MCP and processes results
+- [ ] Admin dashboard shows queue health, active users, failed jobs
 
 **Phase 3C: VS Code Extension**
 
 - [ ] Open .py file in VS Code, visualize as pipeline, add block, .py file updates
-- [cite_start][ ] Tell Copilot "Build an ML pipeline in FlowCode" and it uses FlowCode's canvas [cite: 1596-1602]
+- [ ] Tell Copilot "Build an ML pipeline in FlowCode" and it uses FlowCode's canvas via MCP tools
 
-**☑ After Phase 1C, you have a product.**
-**After Phase 2A, you have a product that feels like magic.**
+**☑ After Phase 1C, you have a product.** ✅
+**After Phase 2A, you have a product that people can actually use with their own data.**
+**After Phase 2B, you have a product that feels like magic.**
 **After Phase 3, you have a platform.**
 
 **Ship early. Ship often. Let users tell you what matters.**
-[cite_start][cite: 1603-1605]

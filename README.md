@@ -100,48 +100,50 @@ See [docs/adr/](docs/adr/) for all Architecture Decision Records:
 - [ADR-008](docs/adr/008-nanoid-over-uuid.md) — nanoid over UUID
 - [ADR-009](docs/adr/009-turborepo-monorepo.md) — Turborepo monorepo
 - [ADR-010](docs/adr/010-quota-management-system.md) — Quota management
+- [ADR-011](docs/adr/011-unified-auth-quota-scalability.md) — Unified auth, quota & scalability
 
 ## Project Status
 
-### Current Stats (after Phase 1B)
+### Current Stats (after Phase 1C)
 
-| Metric                 | Value                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| React Components       | 20 across 4 directories                                                                |
-| Custom Hooks           | 5 (useAutoSave, useEdgeValidation, useKeyboardShortcuts, useModuleSearch, useUndoRedo) |
-| Zustand Stores         | 6 (canvas, history, project, ui, artifact, quota)                                      |
-| Graph Engine Functions | 11 exported (validate, traverse, compile)                                              |
-| AI Client              | Claude provider, model router, response cache                                          |
-| Agentic Layer          | ReAct loop + tool registry + 4 real tools                                              |
-| API Routes             | 5 (health, AI generate, AI validate, quota, PyPI)                                      |
-| Module Index           | 50 curated + dynamic PyPI discovery                                                    |
-| Test Cases             | 382 (all passing)                                                                      |
-| Turbo Build Tasks      | 13/13 passing                                                                          |
-| Lint Errors            | 0                                                                                      |
-| Production Bundle      | 474 KB JS (143 KB gzipped), 43 KB CSS                                                  |
+| Metric                 | Value                                                                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| React Components       | 25+ across 5 directories                                                                                                                       |
+| Custom Hooks           | 8 (useAutoSave, useCodeGeneration, useEdgeValidation, useExecution, useExecutionArtifacts, useKeyboardShortcuts, useModuleSearch, useUndoRedo) |
+| Zustand Stores         | 7 (canvas, history, project, ui, artifact, quota, execution)                                                                                   |
+| Graph Engine Functions | 11 exported (validate, traverse, compile)                                                                                                      |
+| AI Client              | Claude provider, model router, response cache, 3 prompt templates                                                                              |
+| Agentic Layer          | ReAct loop + tool registry + 7 real tools                                                                                                      |
+| Code-Gen               | Full graph-to-Python transpiler, imports resolver, naming strategy                                                                             |
+| API Routes             | 11 (health, AI gen/validate, quota, PyPI, code-gen/export, execution start/stop/stream/status)                                                 |
+| Module Index           | 50 curated + dynamic PyPI discovery                                                                                                            |
+| Test Cases             | 555 (all passing)                                                                                                                              |
+| Turbo Build Tasks      | 13/13 passing                                                                                                                                  |
+| Lint Errors            | 0                                                                                                                                              |
 
 ### Phase Roadmap
 
-| Phase | Name                             | Status      | Tag      |
-| ----- | -------------------------------- | ----------- | -------- |
-| 0     | Foundation                       | ✅ Complete | `v0.1.0` |
-| 1A    | Core Canvas & Block System       | ✅ Complete | `v0.2.0` |
-| 1B    | AI Integration with Agentic Loop | ✅ Complete | `v0.3.0` |
-| 1C    | Code Generation & Execution      | 🔜 Next     |          |
-| 2A    | Agentic NL Pipeline Builder      | Planned     |          |
-| 2B    | Advanced Export System           | Planned     |          |
-| 2C    | Pipeline Health & Verification   | Planned     |          |
-| 3A    | Desktop Companion (Tauri)        | Planned     |          |
-| 3B    | Collaboration & MCP              | Planned     |          |
-| 3C    | VS Code Extension                | Planned     |          |
+| Phase | Name                                    | Status      | Tag      |
+| ----- | --------------------------------------- | ----------- | -------- |
+| 0     | Foundation                              | ✅ Complete | `v0.1.0` |
+| 1A    | Core Canvas & Block System              | ✅ Complete | `v0.2.0` |
+| 1B    | AI Integration with Agentic Loop        | ✅ Complete | `v0.3.0` |
+| 1C    | Code Generation & Execution             | ✅ Complete | `v0.4.0` |
+| 2A    | Authentication, Workspace & File System | 🔜 Next     |          |
+| 2B    | Agentic NL Pipeline Builder             | Planned     |          |
+| 3A    | Desktop Companion (Tauri)               | Planned     |          |
+| 3B    | Collaboration & MCP                     | Planned     |          |
+| 3C    | VS Code Extension                       | Planned     |          |
 
-### What Works Today (after Phase 1B)
+### What Works Today (after Phase 1C)
 
 - **Visual Pipeline Building:** Drag modules from a searchable library onto the canvas, connect them with type-validated edges, configure parameters in the property editor
 - **AI Block Generation:** Search any Python module → static index (instant) or PyPI discovery (AI-generated) → block with typed ports and confidence badges
-- **ReAct Agentic Loop:** Generic agentic loop with planner, executor, observer — max 10 iterations, 5s per step
+- **ReAct Agentic Loop:** Generic agentic loop with planner, executor, observer — max 10 iterations, 5s per step, 7 real tools
 - **Connection Validation:** 3-tier routing — rules engine (instant) → cloud AI (semantic) → validation report artifact
-- **Artifact System:** Full CRUD artifact store, validation reports + confidence scores displayed in artifact panel
+- **Code Generation:** Full graph-to-Python transpiler — topological execution, imports resolver, naming strategy, code preview + export
+- **Execution Engine:** Docker sandbox with WebSocket streaming, console output panel, 3 run modes (full/selection/quick), execution status per block
+- **Artifact System:** Full CRUD artifact store, validation reports, confidence scores, code preview artifacts, execution summary artifacts
 - **Quota Management:** Per-user token tracking, rate limiter middleware, QuotaBar in toolbar, tier system (Free/Pro/Team/BYOK)
 - **Canvas Features:** Undo/redo (50-entry), auto-save to localStorage, keyboard shortcuts, selection, custom bezier edges, minimap, zoom controls
 - **Dark Theme:** Full Catppuccin Mocha–inspired design token system via Tailwind CSS v4
@@ -157,6 +159,8 @@ See [docs/adr/](docs/adr/) for all Architecture Decision Records:
 | [Phase 1B Guide](docs/Phase_1B_Implementation_Guide.md)       | Phase 1B implementation details          |
 | [Phase 1C Guide](docs/Phase_1C_Implementation_Guide.md)       | Phase 1C implementation details          |
 | [Phase 1C Context](docs/Phase_1C_Context.md)                  | Phase 1C scope & starting state          |
+| [Phase 2A Guide](docs/Phase_2A_Implementation_Guide.md)       | Phase 2A implementation details          |
+| [Phase 2A Context](docs/Phase_2A_Context.md)                  | Phase 2A scope & starting state          |
 
 ## License
 

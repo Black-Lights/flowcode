@@ -29,6 +29,7 @@ import type {
 } from '@flowcode/types';
 import { createEdgeId, createNodeId } from '@flowcode/types';
 
+import { apiPost } from '../../lib/api-client';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { useHistoryStore } from '../../stores/history-store';
 import { useUiStore } from '../../stores/ui-store';
@@ -184,6 +185,7 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   const addEdge = useCanvasStore((s) => s.addEdge);
   const removeEdge = useCanvasStore((s) => s.removeEdge);
   const updateNode = useCanvasStore((s) => s.updateNode);
+  const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const selectNodes = useCanvasStore((s) => s.selectNodes);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
   const restoreNode = useCanvasStore((s) => s.restoreNode);
@@ -226,6 +228,48 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   useEffect(() => {
     setRfEdges(toRfEdges(storeEdges, storeNodes));
   }, [storeEdges, storeNodes]);
+
+  // ---- AI enrichment for dynamic PyPI blocks ----
+  const enrichNodeWithAI = useCallback(
+    async (nodeId: string, moduleName: string, moduleVersion: string) => {
+      try {
+        const result = await apiPost<{
+          ports?: FlowNodeData['ports'];
+          description?: string;
+          confidence?: number;
+        }>('/api/v1/ai/generate-block', {
+          moduleName,
+          moduleVersion,
+        });
+
+        // Only update if AI returned valid ports
+        if (!Array.isArray(result.ports) || result.ports.length === 0) {
+          throw new Error('AI returned no ports');
+        }
+
+        updateNodeData(nodeId, {
+          ports: result.ports,
+          description: result.description ?? moduleName,
+          aiGenerated: true,
+        });
+
+        const confidencePct = String(Math.round((result.confidence ?? 0) * 100));
+        addToast({
+          type: 'success',
+          message: `AI generated ports for ${moduleName} (${confidencePct}% confidence)`,
+          durationMs: 4000,
+        });
+      } catch {
+        // Graceful fallback — keep generic stub, notify user
+        addToast({
+          type: 'info',
+          message: `AI unavailable — ${moduleName} placed with generic ports. Configure an AI provider for auto-generated ports.`,
+          durationMs: 5000,
+        });
+      }
+    },
+    [updateNodeData, addToast],
+  );
 
   // ---- Connection-in-progress state for snap-to-valid-ports ----
   const [connectingFrom, setConnectingFrom] = useState<{
@@ -344,8 +388,15 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
 
       snapshot();
       addNode({ id: nodeId, type: 'block', position: nudgedPosition ?? position, data });
+
+      // --- AI enrichment for dynamic PyPI modules ---
+      const pypiMeta = event.dataTransfer.getData('application/flowcode-pypi');
+      if (pypiMeta) {
+        const { name, version } = JSON.parse(pypiMeta) as { name: string; version: string };
+        void enrichNodeWithAI(nodeId, name, version);
+      }
     },
-    [addNode, restoreNode, screenToFlowPosition, getNodes, snapshot],
+    [addNode, restoreNode, screenToFlowPosition, getNodes, snapshot, enrichNodeWithAI],
   );
 
   const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {

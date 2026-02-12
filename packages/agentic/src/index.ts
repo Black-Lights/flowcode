@@ -1,7 +1,7 @@
 // Agentic layer — ReAct loop, tools, artifacts, knowledge base
 
 // Core
-export { MAX_ITERATIONS, runReActLoop, STEP_TIMEOUT_MS } from './agent';
+export { MAX_ITERATIONS, STEP_TIMEOUT_MS, runReActLoop } from './agent';
 export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
 export { observe } from './observer';
@@ -54,6 +54,8 @@ export { createPlanArtifact } from './artifacts/plan-artifact';
 export { createValidationReport } from './artifacts/validation-report';
 
 // Knowledge
+export { createInMemoryKnowledgeStore, feedExecutionResults } from './knowledge/execution-feed';
+export type { ExecutionPatternType } from './knowledge/execution-feed';
 export { createKnowledgeStore } from './knowledge/knowledge-store';
 export type { KnowledgeEntry, KnowledgeStore } from './knowledge/knowledge-store';
 export { applyPatterns } from './knowledge/pattern-applier';

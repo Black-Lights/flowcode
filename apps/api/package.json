@@ -15,14 +15,19 @@
     "@fastify/cors": "^10.x",
     "@fastify/websocket": "^11.x",
     "@flowcode/ai-client": "workspace:^",
+    "@flowcode/code-gen": "workspace:*",
     "@flowcode/types": "workspace:*",
     "@prisma/client": "^7.3.0",
+    "dockerode": "^4.0.9",
     "fastify": "^5.x",
+    "nanoid": "^5.x",
     "prisma": "^7.3.0",
     "zod": "^3.x"
   },
   "devDependencies": {
     "@flowcode/eslint-config": "workspace:*",
+    "@types/dockerode": "^4.0.1",
+    "@types/ws": "^8.18.1",
     "tsx": "^4.x",
     "typescript": "^5.x",
     "vitest": "^2.x"
