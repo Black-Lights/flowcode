@@ -18,6 +18,7 @@ import { CodeViewer } from '../panels/CodeViewer';
 import { ConsolePanel } from '../panels/ConsolePanel';
 import { ModuleSearch } from '../panels/ModuleSearch';
 import { PropertyEditor } from '../panels/PropertyEditor';
+import { SettingsPage } from '../settings/SettingsPage';
 
 import { CanvasToolbar } from './CanvasToolbar';
 
@@ -54,6 +55,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [rightOpen, setRightOpen] = useState(false);
   const [bottomOpen, setBottomOpen] = useState(true);
   const [activeBottomTab, setActiveBottomTab] = useState<BottomTab>('cache');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const nodes = useCanvasStore((s) => s.nodes);
   const edges = useCanvasStore((s) => s.edges);
@@ -123,13 +125,21 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
     setBottomOpen((v) => !v);
   }, []);
 
+  const handleOpenSettings = useCallback(() => {
+    setSettingsOpen(true);
+  }, []);
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+
   return (
     <div className={`flex h-screen w-screen flex-col bg-surface ${className}`}>
       {/* ---- Toast notifications ---- */}
       <ToastContainer />
 
       {/* ---- Top toolbar ---- */}
-      <CanvasToolbar />
+      <CanvasToolbar onOpenSettings={handleOpenSettings} />
 
       {/* ---- Main area ---- */}
       <div className="flex flex-1 overflow-hidden">
@@ -251,6 +261,13 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
         >
           ▲ Panels
         </button>
+      )}
+
+      {/* ---- Settings Modal Overlay ---- */}
+      {settingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <SettingsPage onClose={handleCloseSettings} />
+        </div>
       )}
     </div>
   );

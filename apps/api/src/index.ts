@@ -102,8 +102,8 @@ async function start(): Promise<void> {
 
   // ── Protected Routes (auth required) ──
   app.addHook('preHandler', async (request, reply) => {
-    // Skip auth for health, auth routes, and PyPI proxy
-    const publicPaths = ['/api/v1/health', '/api/auth/'];
+    // Skip auth for health, auth routes, PyPI proxy, and code gen (stateless transpilation)
+    const publicPaths = ['/api/v1/health', '/api/auth/', '/api/v1/code/', '/api/v1/pypi/'];
     const isPublic = publicPaths.some((p) => request.url.startsWith(p));
 
     if (!isPublic) {
@@ -152,7 +152,8 @@ async function start(): Promise<void> {
   });
   registerFileRoutes(app, fileService);
 
-  // Stub AI service (replaced when real AI is wired)
+  // ── AI Service (BYOK key resolution + server-level fallback) ──
+  const defaultClaudeKey = process.env['FLOWCODE_CLAUDE_API_KEY'];
   const stubAiService = {
     generateBlock(params: unknown) {
       return Promise.resolve({ stub: true, params });
@@ -161,7 +162,11 @@ async function start(): Promise<void> {
       return Promise.resolve({ stub: true, params });
     },
   };
-  registerAiRoutes(app, { aiService: stubAiService });
+  registerAiRoutes(app, {
+    aiService: stubAiService,
+    prisma,
+    defaultClaudeKey,
+  });
 
   await app.listen({ port: PORT, host: '0.0.0.0' });
 }

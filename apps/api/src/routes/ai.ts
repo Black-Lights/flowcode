@@ -2,7 +2,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import { createClaudeProvider } from '@flowcode/ai-client/server';
 import { AIServiceError } from '@flowcode/types';
+
+import type { PrismaClient } from '../generated/prisma/client';
+
+import { getByokKey } from './api-keys';
 
 // ────────────────────────────────────────────────────────────
 //  Request Schemas (Zod validation on all inputs)
@@ -34,6 +39,56 @@ const ValidateConnectionBodySchema = z.object({
 });
 
 // ────────────────────────────────────────────────────────────
+//  BYOK Key Resolution Helper
+// ────────────────────────────────────────────────────────────
+
+const MAX_PROVIDER_CACHE = 50;
+const providerCache = new Map<string, ReturnType<typeof createClaudeProvider>>();
+
+const getOrCreateProvider = (apiKey: string) => {
+  const cached = providerCache.get(apiKey);
+  if (cached) return cached;
+
+  if (providerCache.size >= MAX_PROVIDER_CACHE) {
+    const firstKey = providerCache.keys().next().value as string;
+    providerCache.delete(firstKey);
+  }
+
+  const provider = createClaudeProvider({ apiKey });
+  providerCache.set(apiKey, provider);
+  return provider;
+};
+
+/**
+ * Resolves the Claude API key for the current user.
+ * 1. User's BYOK key from DB
+ * 2. Server-level FLOWCODE_CLAUDE_API_KEY env var
+ * 3. Throws if neither available
+ */
+const resolveApiKey = async (
+  prisma: PrismaClient | null,
+  userId: string | undefined,
+  defaultKey: string | undefined,
+): Promise<string> => {
+  // Try BYOK first
+  if (prisma && userId) {
+    try {
+      const byokKey = await getByokKey(prisma, userId, 'claude');
+      if (byokKey) return byokKey;
+    } catch {
+      // Fall through to server key
+    }
+  }
+
+  if (defaultKey) return defaultKey;
+
+  throw new AIServiceError(
+    'No API key configured. Add your Claude API key in Settings → API Keys, ' +
+      'or set FLOWCODE_CLAUDE_API_KEY on the server.',
+  );
+};
+
+// ────────────────────────────────────────────────────────────
 //  Route Registration
 // ────────────────────────────────────────────────────────────
 
@@ -41,9 +96,10 @@ const ValidateConnectionBodySchema = z.object({
  * Registers AI-related routes.
  *
  * Routes follow backend-api.instructions.md:
- * - Thin handlers: validate → service → respond
+ * - Thin handlers: validate → resolve key → call provider → respond
  * - Response format: `{ success: true, data }` or `{ success: false, error }`
  * - Zod validation on all inputs
+ * - BYOK: resolves user's own API key, falls back to server-level key
  */
 export const registerAiRoutes = (
   app: FastifyInstance,
@@ -52,6 +108,8 @@ export const registerAiRoutes = (
       generateBlock: (params: unknown) => Promise<unknown>;
       validateConnection: (params: unknown) => Promise<unknown>;
     };
+    prisma?: PrismaClient;
+    defaultClaudeKey?: string;
   },
 ): void => {
   // POST /api/v1/ai/generate-block
@@ -65,7 +123,20 @@ export const registerAiRoutes = (
     }
 
     try {
-      const result = await opts.aiService.generateBlock(parsed.data);
+      // Resolve BYOK key → create per-request provider if available
+      const apiKey = await resolveApiKey(
+        opts.prisma ?? null,
+        request.user?.id,
+        opts.defaultClaudeKey,
+      );
+      const provider = getOrCreateProvider(apiKey);
+      const result = await provider.generateBlock({
+        moduleName: parsed.data.moduleName,
+        context: { nodes: [], edges: [] } as unknown as Parameters<
+          typeof provider.generateBlock
+        >[0]['context'],
+        language: 'python',
+      });
       return await reply.send({ success: true, data: result });
     } catch (error: unknown) {
       if (error instanceof AIServiceError) {
@@ -89,7 +160,37 @@ export const registerAiRoutes = (
     }
 
     try {
-      const result = await opts.aiService.validateConnection(parsed.data);
+      const apiKey = await resolveApiKey(
+        opts.prisma ?? null,
+        request.user?.id,
+        opts.defaultClaudeKey,
+      );
+      const provider = getOrCreateProvider(apiKey);
+      const result = await provider.validateConnection({
+        sourcePort: {
+          id: 'source-port',
+          label: parsed.data.sourcePort.label,
+          direction: 'output',
+          dataType: parsed.data.sourcePort.dataType as Parameters<
+            typeof provider.validateConnection
+          >[0]['sourcePort']['dataType'],
+          required: true,
+          description: parsed.data.sourcePort.description,
+        },
+        targetPort: {
+          id: 'target-port',
+          label: parsed.data.targetPort.label,
+          direction: 'input',
+          dataType: parsed.data.targetPort.dataType as Parameters<
+            typeof provider.validateConnection
+          >[0]['targetPort']['dataType'],
+          required: true,
+          description: parsed.data.targetPort.description,
+        },
+        context: { nodes: [], edges: [] } as unknown as Parameters<
+          typeof provider.validateConnection
+        >[0]['context'],
+      });
       return await reply.send({ success: true, data: result });
     } catch (error: unknown) {
       if (error instanceof AIServiceError) {

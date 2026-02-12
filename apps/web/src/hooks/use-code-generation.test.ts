@@ -16,9 +16,10 @@ beforeEach(() => {
  * We test the pure async logic here without React rendering.
  */
 const callGenerateCode = async (graph: unknown) => {
-  const response = await fetch('http://localhost:3001/api/v1/code/generate', {
+  const response = await fetch('/api/v1/code/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify({ graph }),
   });
 
