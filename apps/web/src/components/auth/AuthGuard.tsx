@@ -35,12 +35,12 @@ export const AuthGuard = ({ children, fallback }: AuthGuardProps) => {
           const user: FlowCodeUser = {
             id: session.user.id,
             email: session.user.email,
-            name: session.user.name ?? null,
-            avatarUrl: (raw['image'] as string) ?? null,
-            tier: (raw['tier'] as string) ?? 'free',
-            role: (raw['role'] as string) ?? 'user',
-            createdAt: String(raw['createdAt'] ?? new Date().toISOString()),
-            updatedAt: String(raw['updatedAt'] ?? new Date().toISOString()),
+            name: session.user.name || null,
+            avatarUrl: typeof raw['image'] === 'string' ? raw['image'] : null,
+            tier: typeof raw['tier'] === 'string' ? raw['tier'] : 'free',
+            role: typeof raw['role'] === 'string' ? raw['role'] : 'user',
+            createdAt: typeof raw['createdAt'] === 'string' ? raw['createdAt'] : new Date().toISOString(),
+            updatedAt: typeof raw['updatedAt'] === 'string' ? raw['updatedAt'] : new Date().toISOString(),
           };
           setUser(user);
         } else {

@@ -41,7 +41,7 @@ export const createAuthMiddleware = (auth: AuthInstance) => {
       const headers = new Headers();
       for (const [key, value] of Object.entries(request.headers)) {
         if (value) {
-          headers.append(key, Array.isArray(value) ? value.join(', ') : String(value));
+          headers.append(key, Array.isArray(value) ? value.join(', ') : value);
         }
       }
 
@@ -53,12 +53,13 @@ export const createAuthMiddleware = (auth: AuthInstance) => {
       }
 
       // Attach user to request for downstream handlers
+      const raw = session.user as unknown as Record<string, unknown>;
       request.user = {
         id: session.user.id,
         email: session.user.email,
-        name: session.user.name ?? null,
-        tier: ((session.user as unknown as Record<string, unknown>)['tier'] as string) ?? 'free',
-        role: ((session.user as unknown as Record<string, unknown>)['role'] as string) ?? 'user',
+        name: session.user.name || null,
+        tier: typeof raw['tier'] === 'string' ? raw['tier'] : 'free',
+        role: typeof raw['role'] === 'string' ? raw['role'] : 'user',
       };
     } catch (error: unknown) {
       if (error instanceof AuthenticationError) {
@@ -102,19 +103,20 @@ export const createOptionalAuthMiddleware = (auth: AuthInstance) => {
       const headers = new Headers();
       for (const [key, value] of Object.entries(request.headers)) {
         if (value) {
-          headers.append(key, Array.isArray(value) ? value.join(', ') : String(value));
+          headers.append(key, Array.isArray(value) ? value.join(', ') : value);
         }
       }
 
       const session = await auth.api.getSession({ headers });
 
       if (session?.user) {
+        const raw = session.user as unknown as Record<string, unknown>;
         request.user = {
           id: session.user.id,
           email: session.user.email,
-          name: session.user.name ?? null,
-          tier: ((session.user as unknown as Record<string, unknown>)['tier'] as string) ?? 'free',
-          role: ((session.user as unknown as Record<string, unknown>)['role'] as string) ?? 'user',
+          name: session.user.name || null,
+          tier: typeof raw['tier'] === 'string' ? raw['tier'] : 'free',
+          role: typeof raw['role'] === 'string' ? raw['role'] : 'user',
         };
       }
     } catch {

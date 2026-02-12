@@ -144,7 +144,6 @@ async function start(): Promise<void> {
 }
 
 start().catch((err: unknown) => {
-  // eslint-disable-next-line no-console
   console.error('Failed to start server:', err);
   process.exit(1);
 });

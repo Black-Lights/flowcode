@@ -11,7 +11,7 @@ import { createRateLimiter, createUsageRecorder } from './rate-limiter';
 // ============================================================
 
 const makeMockRequest = (
-  user?: { id: string; tier: string } | undefined,
+  user?: { id: string; tier: string },
 ): unknown => ({
   user: user ?? { id: 'user_test01', tier: 'free' },
   headers: {},

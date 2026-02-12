@@ -1,17 +1,18 @@
 // apps/api/src/middleware/error-handler.test.ts
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  AIServiceError,
-  AuthenticationError,
-  AuthorizationError,
-  ExecutionError,
-  FileValidationError,
-  FlowCodeError,
-  GraphValidationError,
-  QuotaExceededError,
-  StorageQuotaExceededError,
+    AIServiceError,
+    AuthenticationError,
+    AuthorizationError,
+    ExecutionError,
+    FileValidationError,
+    FlowCodeError,
+    GraphValidationError,
+    QuotaExceededError,
+    StorageQuotaExceededError,
 } from '@flowcode/types';
 
 import { createErrorHandler } from './error-handler';

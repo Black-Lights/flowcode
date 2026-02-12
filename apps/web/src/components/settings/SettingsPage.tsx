@@ -94,11 +94,11 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
             <div className="h-2 overflow-hidden rounded-full bg-surface">
               <div
                 className="h-full rounded-full bg-accent transition-all"
-                style={{ width: `${Math.min(usagePercent, 100)}%` }}
+                style={{ width: `${String(Math.min(usagePercent, 100))}%` }}
               />
             </div>
             <p className="text-xs text-muted">
-              {usagePercent}% used this period
+              {String(usagePercent)}% used this period
             </p>
           </div>
         </section>
@@ -106,7 +106,7 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
         {/* Logout */}
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => { void handleLogout(); }}
           className="w-full rounded-lg bg-error/10 px-4 py-3 text-sm font-medium text-error transition-colors hover:bg-error/20"
         >
           Sign Out

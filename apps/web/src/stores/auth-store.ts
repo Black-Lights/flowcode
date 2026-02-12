@@ -34,23 +34,26 @@ export const useAuthStore = create<AuthStore>()(
     isLoading: true,
 
     // Actions
-    setUser: (user) =>
+    setUser: (user) => {
       set((state) => {
         state.user = user;
         state.isAuthenticated = user !== null;
         state.isLoading = false;
-      }),
+      });
+    },
 
-    setLoading: (loading) =>
+    setLoading: (loading) => {
       set((state) => {
         state.isLoading = loading;
-      }),
+      });
+    },
 
-    logout: () =>
+    logout: () => {
       set((state) => {
         state.user = null;
         state.isAuthenticated = false;
         state.isLoading = false;
-      }),
+      });
+    },
   })),
 );

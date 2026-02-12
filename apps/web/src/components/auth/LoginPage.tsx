@@ -64,7 +64,7 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
         <div className="space-y-4">
           <button
             type="button"
-            onClick={handleGitHubLogin}
+            onClick={() => { void handleGitHubLogin(); }}
             disabled={isLoading}
             className="flex w-full items-center justify-center gap-3 rounded-lg bg-surface-elevated px-4 py-3 text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
           >
@@ -76,7 +76,7 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
 
           <button
             type="button"
-            onClick={handleGoogleLogin}
+            onClick={() => { void handleGoogleLogin(); }}
             disabled={isLoading}
             className="flex w-full items-center justify-center gap-3 rounded-lg bg-surface-elevated px-4 py-3 text-primary transition-colors hover:bg-surface-hover disabled:opacity-50"
           >

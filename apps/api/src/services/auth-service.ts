@@ -48,7 +48,7 @@ export const createAuthInstance = (prisma: PrismaClient) => {
         clientId: process.env['FLOWCODE_GITHUB_CLIENT_ID'] ?? '',
         clientSecret: process.env['FLOWCODE_GITHUB_CLIENT_SECRET'] ?? '',
         mapProfileToUser: (profile) => ({
-          name: profile.name ?? profile.login,
+          name: profile.name || profile.login,
           image: profile.avatar_url,
         }),
       },
@@ -56,7 +56,7 @@ export const createAuthInstance = (prisma: PrismaClient) => {
         clientId: process.env['FLOWCODE_GOOGLE_CLIENT_ID'] ?? '',
         clientSecret: process.env['FLOWCODE_GOOGLE_CLIENT_SECRET'] ?? '',
         mapProfileToUser: (profile) => ({
-          name: profile.name ?? profile.given_name,
+          name: profile.name || profile.given_name,
           image: profile.picture,
         }),
       },

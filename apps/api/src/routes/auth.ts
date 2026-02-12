@@ -22,7 +22,7 @@ export const registerAuthRoutes = (app: FastifyInstance, auth: AuthInstance): vo
         const headers = new Headers();
         for (const [key, value] of Object.entries(request.headers)) {
           if (value) {
-            headers.append(key, Array.isArray(value) ? value.join(', ') : String(value));
+            headers.append(key, Array.isArray(value) ? value.join(', ') : value);
           }
         }
 
