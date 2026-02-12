@@ -176,21 +176,27 @@ export const registerApiKeyRoutes = (app: FastifyInstance, prisma: PrismaClient)
       throw new AuthorizationError('Authentication required');
     }
 
-    const keys = await prisma.userApiKey.findMany({
-      where: { userId: request.user.id },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, provider: true, keyHint: true, createdAt: true },
-    });
+    try {
+      const keys = await prisma.userApiKey.findMany({
+        where: { userId: request.user.id },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, provider: true, keyHint: true, createdAt: true },
+      });
 
-    await reply.status(200).send({
-      success: true,
-      data: keys.map((k) => ({
-        id: k.id,
-        provider: k.provider,
-        keyHint: k.keyHint,
-        createdAt: k.createdAt.toISOString(),
-      })),
-    });
+      await reply.status(200).send({
+        success: true,
+        data: keys.map((k) => ({
+          id: k.id,
+          provider: k.provider,
+          keyHint: k.keyHint,
+          createdAt: k.createdAt.toISOString(),
+        })),
+      });
+    } catch {
+      // Database unavailable (e.g. no FLOWCODE_DATABASE_URL configured).
+      // Return empty array so the UI degrades gracefully.
+      await reply.status(200).send({ success: true, data: [] });
+    }
   });
 
   // ── DELETE /api/v1/user/api-keys/:id — Delete an API key ──

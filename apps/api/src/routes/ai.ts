@@ -112,6 +112,20 @@ export const registerAiRoutes = (
     defaultClaudeKey?: string;
   },
 ): void => {
+  // GET /api/v1/ai/status — Lightweight check: is the server-level key configured?
+  // No DB needed, safe to call without a running database.
+  app.get('/api/v1/ai/status', async (_request, reply) => {
+    const hasServerKey = Boolean(opts.defaultClaudeKey);
+    const model = process.env['FLOWCODE_CLAUDE_MODEL'] ?? 'claude-sonnet-4-20250514';
+    await reply.status(200).send({
+      success: true,
+      data: {
+        serverKeyConfigured: hasServerKey,
+        model: hasServerKey ? model : null,
+      },
+    });
+  });
+
   // POST /api/v1/ai/generate-block
   app.post('/api/v1/ai/generate-block', async (request, reply) => {
     const parsed = GenerateBlockBodySchema.safeParse(request.body);

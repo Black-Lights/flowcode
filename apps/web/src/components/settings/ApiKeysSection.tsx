@@ -39,6 +39,8 @@ export const ApiKeysSection = ({ className = '' }: ApiKeysSectionProps) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [serverKeyConfigured, setServerKeyConfigured] = useState<boolean | null>(null);
+  const [serverModel, setServerModel] = useState<string | null>(null);
 
   // Add key form state
   const [provider, setProvider] = useState<string>(PROVIDERS[0]);
@@ -53,7 +55,7 @@ export const ApiKeysSection = ({ className = '' }: ApiKeysSectionProps) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/v1/user/api-keys');
+      const response = await fetch('/api/v1/user/api-keys', { credentials: 'include' });
       if (!response.ok) throw new Error('Failed to load API keys');
       const json: unknown = await response.json();
       const body = json as { data: readonly ApiKeyInfo[] };
@@ -67,6 +69,22 @@ export const ApiKeysSection = ({ className = '' }: ApiKeysSectionProps) => {
 
   useEffect(() => {
     void fetchKeys();
+
+    // Fetch server key status (lightweight, no DB needed)
+    const fetchStatus = async () => {
+      try {
+        const res = await fetch('/api/v1/ai/status', { credentials: 'include' });
+        if (res.ok) {
+          const json: unknown = await res.json();
+          const body = json as { data: { serverKeyConfigured: boolean; model: string | null } };
+          setServerKeyConfigured(body.data.serverKeyConfigured);
+          setServerModel(body.data.model);
+        }
+      } catch {
+        // Server unreachable — ignore
+      }
+    };
+    void fetchStatus();
   }, [fetchKeys]);
 
   // -------------------------------------------------------
@@ -83,6 +101,7 @@ export const ApiKeysSection = ({ className = '' }: ApiKeysSectionProps) => {
       const response = await fetch('/api/v1/user/api-keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ provider, apiKey }),
       });
       if (!response.ok) {
@@ -111,6 +130,7 @@ export const ApiKeysSection = ({ className = '' }: ApiKeysSectionProps) => {
       try {
         const response = await fetch(`/api/v1/user/api-keys/${id}`, {
           method: 'DELETE',
+          credentials: 'include',
         });
         if (!response.ok) throw new Error('Failed to delete API key');
         setDeleteConfirmId(null);
@@ -138,6 +158,35 @@ export const ApiKeysSection = ({ className = '' }: ApiKeysSectionProps) => {
   return (
     <section className={`space-y-3 ${className}`}>
       <h2 className="text-lg font-semibold text-primary">API Keys (BYOK)</h2>
+
+      {/* Server key status banner */}
+      {serverKeyConfigured !== null && (
+        <div
+          className={`rounded-lg px-3 py-2 text-sm ${
+            serverKeyConfigured
+              ? 'bg-emerald-500/10 text-emerald-400'
+              : 'bg-amber-500/10 text-amber-400'
+          }`}
+        >
+          {serverKeyConfigured ? (
+            <>
+              <span className="font-medium">Server key active</span>
+              {serverModel && <span className="text-muted"> — {serverModel}</span>}
+              <span className="block text-xs text-muted mt-0.5">
+                The server has a Claude API key configured via environment variable. AI features
+                work without adding a personal key below.
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium">No server key configured</span>
+              <span className="block text-xs text-muted mt-0.5">
+                Add your own API key below to enable AI features.
+              </span>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Status messages */}
       {error && <div className="rounded-lg bg-error/10 px-3 py-2 text-sm text-error">{error}</div>}
