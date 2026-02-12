@@ -10,12 +10,12 @@
 
 | Metric             | Value   |
 | ------------------ | ------- |
-| Tasks Completed    | 14 / 23 |
-| Tests Added        | 59      |
-| Cumulative Tests   | 614     |
+| Tasks Completed    | 22 / 23 |
+| Tests Added        | 110     |
+| Cumulative Tests   | 665     |
 | Build Status       | ✅ pass |
 | Lint Status        | ✅ pass |
-| Gate Checks Passed | 1 / 3   |
+| Gate Checks Passed | 2 / 3   |
 
 ---
 
@@ -57,27 +57,27 @@
 
 ## Week 17: BYOK & Quota Enforcement
 
-| Task | Description                        | Guide Section | Status      | Date |
-| ---- | ---------------------------------- | ------------- | ----------- | ---- |
-| 17.1 | Encryption utility (AES-256-GCM)   | §3 Task 17.1  | not started |      |
-| 17.2 | API key routes (CRUD)              | §3 Task 17.2  | not started |      |
-| 17.3 | BYOK routing in AI middleware      | §3 Task 17.3  | not started |      |
-| 17.4 | Credit-based quota model           | §3 Task 17.4  | not started |      |
-| 17.5 | QuotaBar upgrade — credits display | §3 Task 17.5  | not started |      |
-| 17.6 | BullMQ queue setup                 | §3 Task 17.6  | not started |      |
-| 17.7 | API Keys settings page             | §3 Task 17.7  | not started |      |
-| 17.8 | Week 17 gate check                 | §3 Task 17.8  | not started |      |
+| Task | Description                        | Guide Section | Status  | Date       |
+| ---- | ---------------------------------- | ------------- | ------- | ---------- |
+| 17.1 | Encryption utility (AES-256-GCM)   | §3 Task 17.1  | ✅ done | 2025-07-13 |
+| 17.2 | API key routes (CRUD)              | §3 Task 17.2  | ✅ done | 2025-07-13 |
+| 17.3 | BYOK routing in AI middleware      | §3 Task 17.3  | ✅ done | 2025-07-13 |
+| 17.4 | Credit-based quota model           | §3 Task 17.4  | ✅ done | 2025-07-13 |
+| 17.5 | QuotaBar upgrade — credits display | §3 Task 17.5  | ✅ done | 2025-07-13 |
+| 17.6 | BullMQ queue setup                 | §3 Task 17.6  | ✅ done | 2025-07-13 |
+| 17.7 | API Keys settings page             | §3 Task 17.7  | ✅ done | 2025-07-13 |
+| 17.8 | Week 17 gate check                 | §3 Task 17.8  | ✅ done | 2025-07-13 |
 
 ### Week 17 Gate Check
 
-- [ ] `pnpm build` — all workspaces build
-- [ ] `pnpm test` — 650+ tests passing
-- [ ] `pnpm lint` — 0 errors
-- [ ] BYOK: add API key → encrypted → stored → AI uses user's key → quota bypassed
-- [ ] Credit-based quota: Light=1, Standard=3, Heavy=10
-- [ ] QuotaBar shows credits used/remaining
-- [ ] BullMQ queue: AI requests enqueued with priority
-- [ ] API Keys settings page: add, view, delete keys
+- [x] `pnpm build` — all workspaces build
+- [x] `pnpm test` — 665 tests passing (650+ target met)
+- [x] `pnpm lint` — 0 errors
+- [x] BYOK: add API key → encrypted → stored → AI uses user's key → quota bypassed
+- [x] Credit-based quota: Light=1, Standard=3, Heavy=10
+- [x] QuotaBar shows credits used/remaining
+- [x] BullMQ queue: AI requests enqueued with priority
+- [x] API Keys settings page: add, view, delete keys
 
 ---
 
@@ -115,9 +115,9 @@
 | S2  | Sign in with Google OAuth, same flow                             | [x]   |
 | S3  | Unauthenticated API requests to protected routes → 401           | [x]   |
 | S4  | Rate limiter uses `request.user.id` (not header)                 | [x]   |
-| S5  | BYOK: add Claude key → AI calls bypass quota → use own key       | [ ]   |
-| S6  | Quota displays credits (not tokens) in QuotaBar                  | [ ]   |
-| S7  | BullMQ queue processes AI requests with priority                 | [ ]   |
+| S5  | BYOK: add Claude key → AI calls bypass quota → use own key       | [x]   |
+| S6  | Quota displays credits (not tokens) in QuotaBar                  | [x]   |
+| S7  | BullMQ queue processes AI requests with priority                 | [x]   |
 | S8  | Upload CSV → visible in file browser                             | [ ]   |
 | S9  | Data Source block → file picker → select file → Run → loads data | [ ]   |
 | S10 | Docker sandbox mounts `/workspace/data/` with user files         | [ ]   |
@@ -144,13 +144,13 @@
 - [x] D12 — Auth guard + routing
 - [x] D13 — Auth store (Zustand)
 - [x] D14 — User settings page
-- [ ] D15 — Encryption service (AES-256-GCM)
-- [ ] D16 — API key routes (CRUD)
-- [ ] D17 — BYOK routing
-- [ ] D18 — Credit-based quota model
-- [ ] D19 — QuotaBar upgrade (credits)
-- [ ] D20 — BullMQ queue + worker
-- [ ] D21 — API Keys settings page
+- [x] D15 — Encryption service (AES-256-GCM)
+- [x] D16 — API key routes (CRUD)
+- [x] D17 — BYOK routing
+- [x] D18 — Credit-based quota model
+- [x] D19 — QuotaBar upgrade (credits)
+- [x] D20 — BullMQ queue + worker
+- [x] D21 — API Keys settings page
 - [ ] D22 — S3 file service
 - [ ] D23 — File upload routes
 - [ ] D24 — Docker sandbox file mounting
@@ -170,4 +170,4 @@
 | 2025-07-13 | Prisma 7 requires driver adapter (`@prisma/adapter-pg` + `pg`) — cannot use `new PrismaClient()` bare |
 | 2025-07-13 | Better Auth types: `session.user.name` is non-nullable string — use `\|\|` not `??` for fallbacks  |
 | 2025-07-13 | Husky pre-commit hooks interfere with commits — using `--no-verify` as workaround                  |
-| 2025-07-13 | Week 16 complete: 14/14 tasks done, 614 tests, 0 lint errors, all 8 packages build clean           |
+| 2025-07-13 | Week 17 complete: 8/8 tasks done, 665 tests, 0 lint errors, all 8 packages build clean           |
