@@ -76,11 +76,24 @@ export const useExecution = (): UseExecutionReturn => {
             body: JSON.stringify({ graph }),
           });
 
-          const result = (await response.json()) as {
+          // Guard against empty / non-JSON responses
+          const text = await response.text();
+          if (!text) {
+            failExecution('Server returned an empty response — is the API running?');
+            return;
+          }
+
+          let result: {
             success: boolean;
             data?: { executionId: string };
             error?: { code: string; message: string };
           };
+          try {
+            result = JSON.parse(text) as typeof result;
+          } catch {
+            failExecution(`Server error (${String(response.status)}): ${text.slice(0, 200)}`);
+            return;
+          }
 
           if (!result.success || !result.data) {
             failExecution(result.error?.message ?? 'Execution failed to start');

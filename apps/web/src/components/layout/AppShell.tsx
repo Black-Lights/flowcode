@@ -7,6 +7,7 @@ import { useCodeGeneration } from '../../hooks/use-code-generation';
 import { useEdgeValidation } from '../../hooks/use-edge-validation';
 import { useExecutionArtifacts } from '../../hooks/use-execution-artifacts';
 import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
+import { useAuthStore } from '../../stores/auth-store';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { useProjectStore } from '../../stores/project-store';
 import { ArtifactPanel } from '../artifacts/ArtifactPanel';
@@ -19,6 +20,7 @@ import { ConsolePanel } from '../panels/ConsolePanel';
 import { ModuleSearch } from '../panels/ModuleSearch';
 import { PropertyEditor } from '../panels/PropertyEditor';
 import { SettingsPage } from '../settings/SettingsPage';
+import { FileBrowser } from '../workspace/FileBrowser';
 
 import { CanvasToolbar } from './CanvasToolbar';
 
@@ -27,6 +29,7 @@ import { CanvasToolbar } from './CanvasToolbar';
 // ============================================================
 
 type BottomTab = 'cache' | 'artifacts' | 'code' | 'console';
+type LeftTab = 'modules' | 'files';
 
 // ============================================================
 //  Props
@@ -55,6 +58,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [rightOpen, setRightOpen] = useState(false);
   const [bottomOpen, setBottomOpen] = useState(true);
   const [activeBottomTab, setActiveBottomTab] = useState<BottomTab>('cache');
+  const [activeLeftTab, setActiveLeftTab] = useState<LeftTab>('modules');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const nodes = useCanvasStore((s) => s.nodes);
@@ -105,6 +109,17 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   // Auto-save to localStorage
   useAutoSave();
 
+  // Restore user-scoped project from localStorage on mount
+  const authUser = useAuthStore((s) => s.user);
+  const setUserId = useProjectStore((s) => s.setUserId);
+  const hasRestoredRef = useRef(false);
+  useEffect(() => {
+    if (!hasRestoredRef.current && authUser?.id) {
+      hasRestoredRef.current = true;
+      setUserId(authUser.id);
+    }
+  }, [authUser, setUserId]);
+
   // Create execution summary artifacts on completion
   useExecutionArtifacts();
 
@@ -143,11 +158,26 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
       {/* ---- Main area ---- */}
       <div className="flex flex-1 overflow-hidden">
-        {/* ---- Left sidebar: Module Search ---- */}
+        {/* ---- Left sidebar: Modules / Files tabs ---- */}
         {leftOpen && (
           <aside className="flex w-64 shrink-0 flex-col border-r border-default bg-surface">
-            <div className="flex items-center justify-between border-b border-default px-3 py-2">
-              <span className="text-xs font-semibold text-secondary">Modules</span>
+            <div className="flex items-center justify-between border-b border-default px-3 py-1">
+              <div className="flex items-center gap-1">
+                {(['modules', 'files'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => { setActiveLeftTab(tab); }}
+                    className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      activeLeftTab === tab
+                        ? 'bg-surface-secondary text-primary'
+                        : 'text-tertiary hover:text-secondary'
+                    }`}
+                  >
+                    {tab === 'modules' ? '📦 Modules' : '📁 Files'}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={handleToggleLeft}
@@ -156,7 +186,8 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
                 ✕
               </button>
             </div>
-            <ModuleSearch className="flex-1" />
+            {activeLeftTab === 'modules' && <ModuleSearch className="flex-1" />}
+            {activeLeftTab === 'files' && <FileBrowser className="flex-1" />}
           </aside>
         )}
 

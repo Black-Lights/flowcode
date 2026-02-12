@@ -2,16 +2,16 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 
 import type {
-  AIAnalysisRequest,
-  AIAnalysisResponse,
-  AIBlockGenRequest,
-  AIBlockGenResponse,
-  AICodeGenRequest,
-  AINLRequest,
-  AIProvider,
-  AIValidationRequest,
-  AIValidationResponse,
-  FlowGraph,
+    AIAnalysisRequest,
+    AIAnalysisResponse,
+    AIBlockGenRequest,
+    AIBlockGenResponse,
+    AICodeGenRequest,
+    AINLRequest,
+    AIProvider,
+    AIValidationRequest,
+    AIValidationResponse,
+    FlowGraph,
 } from '@flowcode/types';
 import { AIServiceError } from '@flowcode/types';
 
@@ -51,7 +51,7 @@ const PortSchema = z.object({
 const ParameterSchema = z.object({
   name: z.string(),
   type: z.enum(['string', 'number', 'boolean', 'select']),
-  default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  default: z.union([z.string(), z.number(), z.boolean()]).nullable().optional(),
   description: z.string().optional(),
   options: z.array(z.string()).optional(),
 });
@@ -93,6 +93,12 @@ export interface TokenUsage {
 
 export interface ClaudeProvider extends AIProvider {
   readonly lastUsage: TokenUsage;
+
+  /**
+   * Sends a raw text prompt to Claude and returns the text response.
+   * Used for tasks that don't need structured JSON output (e.g. code validation).
+   */
+  readonly completeText: (prompt: string, maxTokens?: number) => Promise<string>;
 }
 
 // ────────────────────────────────────────────────────────────
@@ -322,6 +328,31 @@ export const createClaudeProvider = (
 
     generateCode(_req: AICodeGenRequest): Promise<string> {
       return Promise.reject(new AIServiceError('generateCode not implemented — Phase 1C'));
+    },
+
+    async completeText(prompt: string, maxTokens?: number): Promise<string> {
+      const message = await client.messages.create({
+        model: cfg.model,
+        max_tokens: maxTokens ?? cfg.maxTokens,
+        messages: [{ role: 'user' as const, content: prompt }],
+      });
+
+      const usage: TokenUsage = {
+        inputTokens: message.usage.input_tokens,
+        outputTokens: message.usage.output_tokens,
+        cacheReadTokens:
+          (message.usage as unknown as Record<string, number>)['cache_read_input_tokens'] ?? 0,
+      };
+      _lastUsage = usage;
+
+      const textBlock = message.content.find((b) => b.type === 'text');
+      if (!textBlock || !('text' in textBlock)) {
+        throw new AIServiceError('Claude returned no text content', {
+          stopReason: message.stop_reason,
+        });
+      }
+
+      return textBlock.text;
     },
   };
 

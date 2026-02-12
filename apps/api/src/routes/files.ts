@@ -88,6 +88,34 @@ export const registerFileRoutes = (app: FastifyInstance, fileService: FileServic
     return reply.send({ success: true, data: { deleted: true } });
   });
 
+  // ── Rename ─────────────────────────────────────────────
+
+  app.put('/api/v1/files/:id/rename', async (request, reply) => {
+    const user = (request as unknown as { user: AuthenticatedUser }).user;
+    const { id } = request.params as { id: string };
+    const body = request.body as { name?: string } | undefined;
+
+    if (!body?.name || typeof body.name !== 'string' || body.name.trim().length === 0) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Name is required' },
+      });
+    }
+
+    const file = await fileService.rename(user.id, id, body.name.trim());
+    return reply.send({ success: true, data: file });
+  });
+
+  // ── Copy ───────────────────────────────────────────────
+
+  app.post('/api/v1/files/:id/copy', async (request, reply) => {
+    const user = (request as unknown as { user: AuthenticatedUser }).user;
+    const { id } = request.params as { id: string };
+
+    const file = await fileService.copy(user.id, id);
+    return reply.status(201).send({ success: true, data: file });
+  });
+
   // ── Preview ─────────────────────────────────────────────
 
   app.get('/api/v1/files/:id/preview', async (request, reply) => {

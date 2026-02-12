@@ -154,11 +154,13 @@ export const registerAiRoutes = (
       return await reply.send({ success: true, data: result });
     } catch (error: unknown) {
       if (error instanceof AIServiceError) {
+        request.log.error({ err: error }, 'AI generate-block failed');
         return await reply.status(502).send({
           success: false,
           error: { code: error.code, message: error.message },
         });
       }
+      request.log.error({ err: error }, 'AI generate-block unexpected error');
       throw error;
     }
   });

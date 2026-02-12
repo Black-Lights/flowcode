@@ -24,6 +24,7 @@ interface WorkspaceStoreActions {
   readonly setFiles: (files: readonly WorkspaceFile[]) => void;
   readonly addFile: (file: WorkspaceFile) => void;
   readonly removeFile: (fileId: string) => void;
+  readonly updateFile: (file: WorkspaceFile) => void;
   readonly setStorageUsage: (usage: StorageUsage) => void;
   readonly setLoading: (loading: boolean) => void;
   readonly setUploadProgress: (progress: number | null) => void;
@@ -32,6 +33,9 @@ interface WorkspaceStoreActions {
   readonly fetchStorageUsage: () => Promise<void>;
   readonly uploadFile: (file: File) => Promise<void>;
   readonly deleteFile: (fileId: string) => Promise<void>;
+  readonly renameFile: (fileId: string, newName: string) => Promise<void>;
+  readonly copyFile: (fileId: string) => Promise<void>;
+  readonly downloadFile: (fileId: string) => void;
 }
 
 type WorkspaceStore = WorkspaceStoreState & WorkspaceStoreActions;
@@ -65,6 +69,12 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
     removeFile: (fileId) => {
       set((state) => {
         state.files = state.files.filter((f) => f.id !== fileId);
+      });
+    },
+
+    updateFile: (file) => {
+      set((state) => {
+        state.files = state.files.map((f) => (f.id === file.id ? file : f));
       });
     },
 
@@ -183,6 +193,48 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           state.error = err instanceof Error ? err.message : 'Delete failed';
         });
       }
+    },
+
+    renameFile: async (fileId, newName) => {
+      try {
+        const res = await fetch(`/api/v1/files/${fileId}/rename`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newName }),
+        });
+        const body = (await res.json()) as { success: boolean; data: WorkspaceFile; error?: { message: string } };
+        if (body.success) {
+          get().updateFile(body.data);
+        } else {
+          set((state) => { state.error = body.error?.message ?? 'Rename failed'; });
+        }
+      } catch (err: unknown) {
+        set((state) => { state.error = err instanceof Error ? err.message : 'Rename failed'; });
+      }
+    },
+
+    copyFile: async (fileId) => {
+      try {
+        const res = await fetch(`/api/v1/files/${fileId}/copy`, { method: 'POST' });
+        const body = (await res.json()) as { success: boolean; data: WorkspaceFile; error?: { message: string } };
+        if (body.success) {
+          get().addFile(body.data);
+          void get().fetchStorageUsage();
+        } else {
+          set((state) => { state.error = body.error?.message ?? 'Copy failed'; });
+        }
+      } catch (err: unknown) {
+        set((state) => { state.error = err instanceof Error ? err.message : 'Copy failed'; });
+      }
+    },
+
+    downloadFile: (fileId) => {
+      const file = get().files.find((f) => f.id === fileId);
+      const filename = file?.originalName ?? 'download';
+      const a = document.createElement('a');
+      a.href = `/api/v1/files/${fileId}`;
+      a.download = filename;
+      a.click();
     },
   })),
 );

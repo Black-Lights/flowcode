@@ -21,7 +21,7 @@ export const ToastContainer = ({ className = '' }: ToastContainerProps) => {
 
   return (
     <div
-      className={`pointer-events-none fixed right-4 top-14 z-50 flex w-72 flex-col gap-2 ${className}`}
+      className={`pointer-events-none fixed right-6 top-16 z-50 flex w-96 flex-col gap-3 ${className}`}
     >
       {toasts.map((toast) => (
         <div key={toast.id} className="pointer-events-auto">

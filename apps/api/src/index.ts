@@ -4,6 +4,7 @@ import multipart from '@fastify/multipart';
 import websocket from '@fastify/websocket';
 import { PrismaPg } from '@prisma/adapter-pg';
 import Fastify from 'fastify';
+import { nanoid } from 'nanoid';
 import pg from 'pg';
 
 import { PrismaClient } from './generated/prisma/client';
@@ -48,7 +49,19 @@ async function start(): Promise<void> {
   // ── Database ──
   const connectionString =
     process.env['FLOWCODE_DATABASE_URL'] ?? process.env['DATABASE_URL'] ?? '';
+  app.log.info(`Database connection: ${connectionString ? connectionString.replace(/:[^:@]+@/, ':***@') : '(empty)'}`);
   const pool = new pg.Pool({ connectionString });
+
+  // Verify DB connectivity eagerly
+  try {
+    const client = await pool.connect();
+    await client.query('SELECT 1');
+    client.release();
+    app.log.info('Database connection verified');
+  } catch (dbErr: unknown) {
+    app.log.error(dbErr, 'Database connection FAILED');
+  }
+
   const adapter = new PrismaPg(pool);
   const prisma = new PrismaClient({ adapter });
 
@@ -97,6 +110,35 @@ async function start(): Promise<void> {
           });
         }
       },
+      async getCreditUsage(userId) {
+        const record = await prisma.userQuota.findUnique({ where: { userId } });
+        if (!record) return null;
+        return {
+          userId: record.userId,
+          creditsUsed: record.creditsUsed,
+          creditsLimit: record.creditsLimit,
+          tier: record.tier as 'free' | 'pro' | 'team' | 'self-hosted',
+          periodStart: record.periodStart.toISOString(),
+          periodEnd: record.periodEnd.toISOString(),
+        };
+      },
+      async updateCreditUsage(userId, credits) {
+        await prisma.userQuota.upsert({
+          where: { userId },
+          update: { creditsUsed: { increment: credits } },
+          create: {
+            id: nanoid(10),
+            userId,
+            tokensUsed: 0,
+            tokensLimit: 5000,
+            creditsUsed: credits,
+            creditsLimit: 50,
+            tier: 'free',
+            periodStart: new Date(),
+            periodEnd: new Date(Date.now() + 30 * 86_400_000),
+          },
+        });
+      },
     },
   });
 
@@ -129,9 +171,11 @@ async function start(): Promise<void> {
 
   // ── Register routes ──
   registerPypiRoutes(app);
+
+  const defaultClaudeKey = process.env['FLOWCODE_CLAUDE_API_KEY'];
+
   registerCodeGenRoutes(app);
   registerQuotaRoutes(app, quotaService);
-  registerExecutionRoutes(app);
 
   registerApiKeyRoutes(app, prisma);
 
@@ -151,9 +195,9 @@ async function start(): Promise<void> {
     bucket: process.env['FLOWCODE_S3_BUCKET'] ?? 'flowcode-files',
   });
   registerFileRoutes(app, fileService);
+  registerExecutionRoutes(app, fileService);
 
   // ── AI Service (BYOK key resolution + server-level fallback) ──
-  const defaultClaudeKey = process.env['FLOWCODE_CLAUDE_API_KEY'];
   const stubAiService = {
     generateBlock(params: unknown) {
       return Promise.resolve({ stub: true, params });

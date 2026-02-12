@@ -4,6 +4,8 @@ import { immer } from 'zustand/middleware/immer';
 
 import type { FlowCodeUser } from '@flowcode/types';
 
+import { useProjectStore } from './project-store';
+
 // ============================================================
 //  State Interface
 // ============================================================
@@ -49,6 +51,9 @@ export const useAuthStore = create<AuthStore>()(
     },
 
     logout: () => {
+      // Clear user-scoped project state before clearing auth
+      useProjectStore.getState().clearSession();
+
       set((state) => {
         state.user = null;
         state.isAuthenticated = false;

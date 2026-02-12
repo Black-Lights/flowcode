@@ -19,6 +19,8 @@ const createMockFileService = () => ({
   remove: vi.fn(),
   getStorageUsage: vi.fn(),
   getPreview: vi.fn(),
+  rename: vi.fn(),
+  copy: vi.fn(),
 });
 
 const mockUser = { id: 'user_01', tier: 'free' };

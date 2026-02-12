@@ -37,18 +37,31 @@ export const registerAuthRoutes = (app: FastifyInstance, auth: AuthInstance): vo
         const response = await auth.handler(req);
 
         // Forward response to Fastify
-        await reply.status(response.status);
+        const body = response.body ? await response.text() : null;
+
+        reply.status(response.status);
+
+        // Set-Cookie must be forwarded individually — Headers.forEach()
+        // combines multiple Set-Cookie values into one comma-joined string
+        // which browsers cannot parse (causing state_mismatch, lost sessions, etc.)
+        const setCookies = response.headers.getSetCookie();
+        for (const cookie of setCookies) {
+          void reply.header('set-cookie', cookie);
+        }
         response.headers.forEach((value, key) => {
-          void reply.header(key, value);
+          if (key.toLowerCase() !== 'set-cookie') {
+            void reply.header(key, value);
+          }
         });
-        await reply.send(response.body ? await response.text() : null);
+
+        return reply.send(body);
       } catch (error: unknown) {
         request.log.error(error, 'Auth handler error');
         await reply.status(500).send({
           success: false,
           error: {
             code: 'AUTH_FAILURE',
-            message: 'Internal authentication error',
+            message: error instanceof Error ? error.message : 'Internal authentication error',
           },
         });
       }

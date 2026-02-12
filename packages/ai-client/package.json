@@ -16,7 +16,7 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"const fs=require('fs'),p=require('path');fs.readdirSync('src/prompts').filter(f=>f.endsWith('.txt')).forEach(f=>fs.copyFileSync(p.join('src/prompts',f),p.join('dist/prompts',f)))\"",
     "dev": "tsc --watch",
     "type-check": "tsc --noEmit",
     "lint": "eslint src/",

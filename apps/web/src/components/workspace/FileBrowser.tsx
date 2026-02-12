@@ -3,6 +3,7 @@ import { useDropzone } from 'react-dropzone';
 
 import type { FilePreview, WorkspaceFile } from '@flowcode/types';
 
+import { MODULE_INDEX } from '../../data/module-index';
 import { useWorkspaceStore } from '../../stores/workspace-store';
 
 // ============================================================
@@ -56,14 +57,143 @@ interface FileRowProps {
   isSelected: boolean;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, newName: string) => void;
+  onCopy: (id: string) => void;
+  onDownload: (id: string) => void;
 }
 
-const FileRow = ({ file, isSelected, onSelect, onDelete }: FileRowProps) => {
+const FileRow = ({ file, isSelected, onSelect, onDelete, onRename, onCopy, onDownload }: FileRowProps) => {
   const [showConfirm, setShowConfirm] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(file.originalName);
 
   const handleClick = useCallback(() => {
     onSelect(file.id);
   }, [file.id, onSelect]);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  const handleCloseContext = useCallback(() => {
+    setContextMenu(null);
+  }, []);
+
+  const handleRenameStart = useCallback(() => {
+    setRenameDraft(file.originalName);
+    setIsRenaming(true);
+    setContextMenu(null);
+  }, [file.originalName]);
+
+  const handleRenameCommit = useCallback(() => {
+    const trimmed = renameDraft.trim();
+    if (trimmed && trimmed !== file.originalName) {
+      onRename(file.id, trimmed);
+    }
+    setIsRenaming(false);
+  }, [renameDraft, file.id, file.originalName, onRename]);
+
+  const handleRenameKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter') handleRenameCommit();
+      if (e.key === 'Escape') setIsRenaming(false);
+    },
+    [handleRenameCommit],
+  );
+
+  const handleCopy = useCallback(() => {
+    onCopy(file.id);
+    setContextMenu(null);
+  }, [file.id, onCopy]);
+
+  const handleDownload = useCallback(() => {
+    onDownload(file.id);
+    setContextMenu(null);
+  }, [file.id, onDownload]);
+
+  const handleContextDelete = useCallback(() => {
+    setContextMenu(null);
+    setShowConfirm(true);
+  }, []);
+
+  const handleDragStart = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      // Set file data for canvas drop handler
+      event.dataTransfer.setData(
+        'application/flowcode-file',
+        JSON.stringify({
+          fileId: file.id,
+          fileName: file.originalName,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+        }),
+      );
+
+      // Map extension → known module from the index
+      const ext = file.originalName.slice(file.originalName.lastIndexOf('.')).toLowerCase();
+      const moduleMap: Record<string, string> = {
+        '.csv': 'pandas-read-csv',
+        '.xlsx': 'pandas-read-excel',
+        '.json': 'pandas-read-json',
+        '.parquet': 'pandas-read-parquet',
+        '.txt': 'builtin-open',
+        '.pkl': 'pickle-load',
+        '.h5': 'h5py-file',
+        '.npy': 'numpy-load',
+        '.npz': 'numpy-load',
+      };
+      const moduleId = moduleMap[ext];
+      const moduleDef = moduleId ? MODULE_INDEX.find((m) => m.id === moduleId) : undefined;
+      const filePath = `/workspace/data/${file.originalName}`;
+
+      if (moduleDef) {
+        // Use the real module definition with file path pre-filled
+        const enriched = {
+          ...moduleDef,
+          displayName: `${moduleDef.displayName}: ${file.originalName}`,
+          description: `${moduleDef.description} (${file.originalName})`,
+          defaultParameters: (moduleDef.defaultParameters ?? []).map((p) =>
+            p.id === 'filepath' ? { ...p, value: filePath } : p,
+          ),
+        };
+        event.dataTransfer.setData('application/flowcode-module', JSON.stringify(enriched));
+      } else {
+        // Fallback: generic data source block
+        const loader = ext === '.csv' ? 'pandas.read_csv'
+          : ext === '.json' ? 'pandas.read_json'
+          : ext === '.xlsx' ? 'pandas.read_excel'
+          : 'open';
+        event.dataTransfer.setData(
+          'application/flowcode-module',
+          JSON.stringify({
+            name: `data-source-${file.originalName}`,
+            displayName: `Load: ${file.originalName}`,
+            description: `Load workspace file ${file.originalName} using ${loader}`,
+            category: 'data-io',
+            defaultPorts: [
+              {
+                id: 'data_out',
+                label: 'Data',
+                direction: 'output',
+                dataType: 'any',
+                required: false,
+                description: `Data loaded from ${file.originalName}`,
+              },
+            ],
+            defaultParameters: [
+              { id: 'file_path', name: 'file_path', type: 'string', value: filePath, description: 'Path to the workspace file', required: true },
+              { id: 'loader', name: 'loader', type: 'string', value: loader, description: 'Python function to load the file', required: true },
+            ],
+          }),
+        );
+      }
+      event.dataTransfer.effectAllowed = 'move';
+    },
+    [file],
+  );
 
   const handleDeleteClick = useCallback(
     (e: React.MouseEvent) => {
@@ -84,56 +214,91 @@ const FileRow = ({ file, isSelected, onSelect, onDelete }: FileRowProps) => {
   }, []);
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') handleClick();
-      }}
-      className={`group flex items-center gap-2 rounded px-2 py-1.5 text-sm cursor-pointer transition-colors ${
-        isSelected
-          ? 'bg-accent-primary/10 text-primary'
-          : 'text-secondary hover:bg-surface-secondary'
-      }`}
-    >
-      <span className="shrink-0 text-base">{extensionIcon(file.originalName)}</span>
+    <>
+      <div
+        role="button"
+        tabIndex={0}
+        draggable={!isRenaming}
+        onClick={handleClick}
+        onContextMenu={handleContextMenu}
+        onDragStart={handleDragStart}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') handleClick();
+        }}
+        className={`group flex items-center gap-2 rounded px-2 py-1.5 text-sm cursor-grab transition-colors active:cursor-grabbing ${
+          isSelected
+            ? 'bg-accent-primary/10 text-primary'
+            : 'text-secondary hover:bg-surface-secondary'
+        }`}
+      >
+        <span className="shrink-0 text-base">{extensionIcon(file.originalName)}</span>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium">{file.originalName}</span>
-        <span className="text-xs text-tertiary">
-          {formatBytes(file.sizeBytes)} · {formatDate(file.createdAt)}
-        </span>
-      </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {isRenaming ? (
+            <input
+              autoFocus
+              type="text"
+              value={renameDraft}
+              onChange={(e) => { setRenameDraft(e.target.value); }}
+              onBlur={handleRenameCommit}
+              onKeyDown={handleRenameKeyDown}
+              onClick={(e) => { e.stopPropagation(); }}
+              className="rounded border border-accent bg-surface px-1 text-sm text-primary outline-none"
+            />
+          ) : (
+            <span className="truncate text-sm font-medium">{file.originalName}</span>
+          )}
+          <span className="text-xs text-tertiary">
+            {formatBytes(file.sizeBytes)} · {formatDate(file.createdAt)}
+          </span>
+        </div>
 
-      {showConfirm ? (
-        <div className="flex shrink-0 items-center gap-1">
+        {showConfirm ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={handleDeleteClick}
+              className="rounded bg-red-500/20 px-1.5 py-0.5 text-xs text-red-400 hover:bg-red-500/30"
+            >
+              Confirm
+            </button>
+            <button
+              type="button"
+              onClick={handleCancelDelete}
+              className="rounded px-1.5 py-0.5 text-xs text-tertiary hover:bg-surface-secondary"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
           <button
             type="button"
             onClick={handleDeleteClick}
-            className="rounded bg-red-500/20 px-1.5 py-0.5 text-xs text-red-400 hover:bg-red-500/30"
+            className="shrink-0 rounded px-1 py-0.5 text-xs text-tertiary opacity-0 hover:bg-red-500/20 hover:text-red-400 group-hover:opacity-100"
+            aria-label={`Delete ${file.originalName}`}
           >
-            Confirm
+            ✕
           </button>
-          <button
-            type="button"
-            onClick={handleCancelDelete}
-            className="rounded px-1.5 py-0.5 text-xs text-tertiary hover:bg-surface-secondary"
+        )}
+      </div>
+
+      {/* Context menu */}
+      {contextMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={handleCloseContext} onKeyDown={() => {}} role="presentation" />
+          <div
+            className="fixed z-50 min-w-36 rounded-md border border-default bg-surface py-1 shadow-lg"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
           >
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={handleDeleteClick}
-          className="shrink-0 rounded px-1 py-0.5 text-xs text-tertiary opacity-0 hover:bg-red-500/20 hover:text-red-400 group-hover:opacity-100"
-          aria-label={`Delete ${file.originalName}`}
-        >
-          ✕
-        </button>
+            <button type="button" onClick={handleRenameStart} className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary">📝 Rename</button>
+            <button type="button" onClick={handleCopy} className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary">📋 Duplicate</button>
+            <button type="button" onClick={handleDownload} className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary">⬇️ Download</button>
+            <div className="my-1 border-t border-default" />
+            <button type="button" onClick={handleContextDelete} className="w-full px-3 py-1.5 text-left text-xs text-red-400 hover:bg-red-500/10">🗑️ Delete</button>
+          </div>
+        </>
       )}
-    </div>
+    </>
   );
 };
 
@@ -196,7 +361,7 @@ const FilePreviewPanel = ({ preview, isLoading, onClose }: FilePreviewPanelProps
     <div className="flex flex-col border-t border-default">
       <div className="flex items-center justify-between px-3 py-1">
         <span className="text-xs font-medium text-secondary">
-          Preview ({preview.previewType.toUpperCase()}){preview.truncated && ' — truncated'}
+          Preview ({(preview.previewType ?? 'text').toUpperCase()}){preview.truncated && ' — truncated'}
         </span>
         <button
           type="button"
@@ -236,6 +401,9 @@ export const FileBrowser = ({ className = '' }: FileBrowserProps) => {
   const fetchStorageUsage = useWorkspaceStore((s) => s.fetchStorageUsage);
   const uploadFile = useWorkspaceStore((s) => s.uploadFile);
   const deleteFile = useWorkspaceStore((s) => s.deleteFile);
+  const renameFile = useWorkspaceStore((s) => s.renameFile);
+  const copyFile = useWorkspaceStore((s) => s.copyFile);
+  const downloadFile = useWorkspaceStore((s) => s.downloadFile);
   const setError = useWorkspaceStore((s) => s.setError);
 
   // Local state
@@ -306,6 +474,33 @@ export const FileBrowser = ({ className = '' }: FileBrowserProps) => {
     [deleteFile, selectedFileId],
   );
 
+  const handleRename = useCallback(
+    (fileId: string, newName: string) => {
+      void renameFile(fileId, newName);
+    },
+    [renameFile],
+  );
+
+  const handleCopy = useCallback(
+    (fileId: string) => {
+      void copyFile(fileId);
+    },
+    [copyFile],
+  );
+
+  const handleDownload = useCallback(
+    (fileId: string) => {
+      downloadFile(fileId);
+    },
+    [downloadFile],
+  );
+
+  const handleBulkDownload = useCallback(() => {
+    for (const file of files) {
+      downloadFile(file.id);
+    }
+  }, [files, downloadFile]);
+
   const handleClosePreview = useCallback(() => {
     setPreview(null);
   }, []);
@@ -331,15 +526,24 @@ export const FileBrowser = ({ className = '' }: FileBrowserProps) => {
     <div {...getRootProps()} className={`flex flex-col bg-surface ${className}`}>
       <input {...getInputProps()} />
 
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-default px-3 py-2">
-        <span className="text-xs font-semibold text-secondary">Files</span>
+      {/* Header — Upload + Bulk Download actions */}
+      <div className="flex items-center justify-end gap-1 border-b border-default px-3 py-1.5">
+        {files.length > 0 && (
+          <button
+            type="button"
+            onClick={handleBulkDownload}
+            className="rounded bg-surface-secondary px-2 py-0.5 text-xs text-secondary hover:bg-surface-tertiary"
+            title="Download all files"
+          >
+            ⬇️ All
+          </button>
+        )}
         <button
           type="button"
           onClick={handleUploadClick}
           className="rounded bg-accent-primary px-2 py-0.5 text-xs font-medium text-on-accent hover:bg-accent-primary/90"
         >
-          Upload
+          + Upload
         </button>
       </div>
 
@@ -398,6 +602,9 @@ export const FileBrowser = ({ className = '' }: FileBrowserProps) => {
             isSelected={selectedFileId === file.id}
             onSelect={handleSelectFile}
             onDelete={handleDelete}
+            onRename={handleRename}
+            onCopy={handleCopy}
+            onDownload={handleDownload}
           />
         ))}
       </div>

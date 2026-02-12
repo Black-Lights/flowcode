@@ -209,11 +209,16 @@ export const executePipeline = async (
         : ['python', '/workspace/pipeline.py'];
 
     // 4. Create Docker container with resource limits
-    // Bind mounts: workspace code (ro) + optional data files (ro)
+    // Bind mounts: workspace code (ro) + data files (ro) + output dir (rw)
+    const outputDir = join(tempDir, 'output');
+    await mkdir(outputDir, { recursive: true });
+
     const binds = [`${tempDir}:/workspace:ro`];
     if (dataFiles.length > 0) {
       binds.push(`${dataDir}:/workspace/data:ro`);
     }
+    // Output directory mounted read-write so pipelines can write results
+    binds.push(`${outputDir}:/workspace/output:rw`);
 
     container = await docker.createContainer({
       Image: fullConfig.image,

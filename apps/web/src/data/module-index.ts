@@ -74,14 +74,15 @@ const dataIoModules: ModuleDefinition[] = [
       out('df', 'DataFrame', 'dataframe', 'Resulting pandas DataFrame'),
     ],
     defaultParameters: [
+      param('filepath', 'File Path', 'file_picker', true, 'Select workspace file or enter path', ''),
       param('encoding', 'Encoding', 'select', false, 'File encoding', 'utf-8', [
         'utf-8',
         'latin-1',
         'ascii',
         'utf-16',
       ]),
-      param('skip-rows', 'Skip Rows', 'number', false, 'Number of rows to skip at start', 0),
-      param('na-values', 'NA Values', 'string', false, 'Additional strings to recognize as NA', ''),
+      { ...param('skip-rows', 'Skip Rows', 'number', false, 'Number of rows to skip at start', 0), pythonName: 'skiprows' },
+      { ...param('na-values', 'NA Values', 'string', false, 'Additional strings to recognize as NA', ''), pythonName: 'na_values' },
     ],
     tags: ['csv', 'read', 'import', 'file', 'pandas'],
     popularity: 1,
@@ -98,6 +99,9 @@ const dataIoModules: ModuleDefinition[] = [
       inp('sheet-name', 'Sheet Name', 'string', false, 'Name or index of the sheet to read'),
       out('df', 'DataFrame', 'dataframe', 'Resulting pandas DataFrame'),
     ],
+    defaultParameters: [
+      param('filepath', 'File Path', 'file_picker', true, 'Select workspace file or enter path', ''),
+    ],
     tags: ['excel', 'xlsx', 'read', 'import', 'pandas'],
     popularity: 5,
   },
@@ -112,6 +116,9 @@ const dataIoModules: ModuleDefinition[] = [
       inp('filepath', 'Path / URL', 'string', true, 'Path, URL, or JSON string'),
       inp('orient', 'Orient', 'string', false, 'Expected JSON format (split, records, …)'),
       out('df', 'DataFrame', 'dataframe', 'Resulting pandas DataFrame'),
+    ],
+    defaultParameters: [
+      param('filepath', 'File Path', 'file_picker', true, 'Select workspace file or enter path', ''),
     ],
     tags: ['json', 'read', 'import', 'pandas'],
     popularity: 12,
@@ -140,11 +147,11 @@ const dataIoModules: ModuleDefinition[] = [
     description: 'Write a DataFrame to a CSV file.',
     defaultPorts: [
       inp('df', 'DataFrame', 'dataframe', true, 'DataFrame to write'),
-      inp('filepath', 'File Path', 'string', true, 'Output file path'),
-      inp('index', 'Write Index', 'boolean', false, 'Whether to include row index'),
       out('filepath-out', 'File Path', 'file', 'Path to the written file'),
     ],
     defaultParameters: [
+      param('filepath', 'Output Path', 'file_picker', true, 'Output file path', '/workspace/output/result.csv'),
+      param('index', 'Write Index', 'boolean', false, 'Whether to include row index', false),
       param('encoding', 'Encoding', 'select', false, 'File encoding', 'utf-8', [
         'utf-8',
         'latin-1',

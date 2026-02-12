@@ -2,20 +2,20 @@
 // S3-compatible file storage for user workspaces
 
 import {
-  DeleteObjectCommand,
-  GetObjectCommand,
-  PutObjectCommand,
-  type S3Client,
+    DeleteObjectCommand,
+    GetObjectCommand,
+    PutObjectCommand,
+    type S3Client,
 } from '@aws-sdk/client-s3';
 import { nanoid } from 'nanoid';
 
 import type { StorageUsage, WorkspaceFile } from '@flowcode/types';
 import {
-  ALLOWED_EXTENSIONS,
-  FileValidationError,
-  MAX_UPLOAD_SIZE_BYTES,
-  STORAGE_QUOTA,
-  StorageQuotaExceededError,
+    ALLOWED_EXTENSIONS,
+    FileValidationError,
+    MAX_UPLOAD_SIZE_BYTES,
+    STORAGE_QUOTA,
+    StorageQuotaExceededError,
 } from '@flowcode/types';
 
 import type { PrismaClient } from '../generated/prisma/client';
@@ -44,6 +44,8 @@ export interface FileService {
   ) => Promise<{ data: Buffer; file: WorkspaceFile }>;
   readonly remove: (userId: string, fileId: string) => Promise<void>;
   readonly list: (userId: string) => Promise<readonly WorkspaceFile[]>;
+  readonly rename: (userId: string, fileId: string, newName: string) => Promise<WorkspaceFile>;
+  readonly copy: (userId: string, fileId: string) => Promise<WorkspaceFile>;
   readonly getStorageUsage: (userId: string, tier: string) => Promise<StorageUsage>;
   readonly getPreview: (
     userId: string,
@@ -208,6 +210,79 @@ export const createFileService = (deps: FileServiceDeps): FileService => {
       return files.map(toWorkspaceFile);
     },
 
+    async rename(userId, fileId, newName) {
+      const file = await prisma.workspaceFile.findFirst({
+        where: { id: fileId, userId },
+      });
+      if (!file) {
+        throw new FileValidationError('File not found', { fileId });
+      }
+
+      // Copy object to new S3 key, delete old key
+      const newS3Key = `${userId}/${fileId}/${newName}`;
+      const oldData = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: file.s3Key }));
+      const chunks: Uint8Array[] = [];
+      if (oldData.Body) {
+        for await (const chunk of oldData.Body as AsyncIterable<Uint8Array>) {
+          chunks.push(chunk);
+        }
+      }
+      await s3.send(
+        new PutObjectCommand({ Bucket: bucket, Key: newS3Key, Body: Buffer.concat(chunks), ContentType: file.mimeType }),
+      );
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: file.s3Key }));
+
+      const updated = await prisma.workspaceFile.update({
+        where: { id: fileId },
+        data: { filename: newName, originalName: newName, s3Key: newS3Key },
+      });
+      return toWorkspaceFile(updated);
+    },
+
+    async copy(userId, fileId) {
+      const file = await prisma.workspaceFile.findFirst({
+        where: { id: fileId, userId },
+      });
+      if (!file) {
+        throw new FileValidationError('File not found', { fileId });
+      }
+
+      // Download the original file
+      const response = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: file.s3Key }));
+      const chunks: Uint8Array[] = [];
+      if (response.Body) {
+        for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
+          chunks.push(chunk);
+        }
+      }
+      const data = Buffer.concat(chunks);
+
+      // Generate new file entry
+      const ext = file.originalName.slice(file.originalName.lastIndexOf('.'));
+      const baseName = file.originalName.slice(0, file.originalName.lastIndexOf('.'));
+      const copyName = `${baseName} (copy)${ext}`;
+      const newFileId = nanoid(10);
+      const newS3Key = `${userId}/${newFileId}/${copyName}`;
+
+      await s3.send(
+        new PutObjectCommand({ Bucket: bucket, Key: newS3Key, Body: data, ContentType: file.mimeType }),
+      );
+
+      const record = await prisma.workspaceFile.create({
+        data: {
+          id: newFileId,
+          userId,
+          filename: copyName,
+          originalName: copyName,
+          mimeType: file.mimeType,
+          sizeBytes: data.length,
+          s3Key: newS3Key,
+        },
+      });
+
+      return toWorkspaceFile(record);
+    },
+
     async getStorageUsage(userId, tier) {
       const agg = await prisma.workspaceFile.aggregate({
         where: { userId },
@@ -238,6 +313,8 @@ export const createFileService = (deps: FileServiceDeps): FileService => {
         const columns = lines[0]?.split(',').map((c) => c.trim().replace(/^"|"$/g, '')) ?? null;
         const previewLines = lines.slice(0, 101).join('\n');
         return {
+          fileId,
+          previewType: 'csv' as const,
           content: previewLines,
           totalRows: lines.length - 1, // minus header
           columns,
@@ -251,6 +328,8 @@ export const createFileService = (deps: FileServiceDeps): FileService => {
           const parsed = JSON.parse(text) as unknown;
           const pretty = JSON.stringify(parsed, null, 2);
           return {
+            fileId,
+            previewType: 'json' as const,
             content: pretty.slice(0, 10_240),
             totalRows: Array.isArray(parsed) ? parsed.length : null,
             columns: null,
@@ -258,6 +337,8 @@ export const createFileService = (deps: FileServiceDeps): FileService => {
           };
         } catch {
           return {
+            fileId,
+            previewType: 'json' as const,
             content: text.slice(0, 10_240),
             totalRows: null,
             columns: null,
@@ -268,6 +349,8 @@ export const createFileService = (deps: FileServiceDeps): FileService => {
 
       // Text fallback
       return {
+        fileId,
+        previewType: 'text' as const,
         content: text.slice(0, 10_240),
         totalRows: null,
         columns: null,
