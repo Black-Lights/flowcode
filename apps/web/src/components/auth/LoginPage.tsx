@@ -1,7 +1,17 @@
 // apps/web/src/components/auth/LoginPage.tsx
+import { nanoid } from 'nanoid';
 import { useCallback, useState } from 'react';
 
+import type { FlowCodeUser } from '@flowcode/types';
+
 import { authClient } from '../../lib/auth-client';
+import { useAuthStore } from '../../stores/auth-store';
+
+// ============================================================
+//  Constants
+// ============================================================
+
+const IS_DEV = import.meta.env.DEV;
 
 // ============================================================
 //  Props
@@ -18,6 +28,7 @@ interface LoginPageProps {
 export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const setUser = useAuthStore((s) => s.setUser);
 
   const handleGitHubLogin = useCallback(async () => {
     setIsLoading(true);
@@ -44,6 +55,22 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
       setIsLoading(false);
     }
   }, [onLoginSuccess]);
+
+  const handleDevLogin = useCallback(() => {
+    const now = new Date().toISOString();
+    const devUser: FlowCodeUser = {
+      id: nanoid(10),
+      email: 'dev@flowcode.local',
+      name: 'Dev User',
+      avatarUrl: null,
+      tier: 'pro',
+      role: 'admin',
+      createdAt: now,
+      updatedAt: now,
+    };
+    setUser(devUser);
+    onLoginSuccess?.();
+  }, [setUser, onLoginSuccess]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
@@ -88,6 +115,32 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
             </svg>
             Continue with Google
           </button>
+
+          {IS_DEV && (
+            <>
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-xs">
+                  <span className="bg-surface px-2 text-muted">
+                    Development Only
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDevLogin}
+                className="flex w-full items-center justify-center gap-3 rounded-lg border border-dashed border-warning/50 bg-warning/5 px-4 py-3 text-warning transition-colors hover:bg-warning/10"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M16 18l2-2-2-2M8 18l-2-2 2-2M14.5 4l-5 16" />
+                </svg>
+                Continue as Dev User
+              </button>
+            </>
+          )}
         </div>
 
         <p className="text-center text-xs text-muted">
