@@ -29,7 +29,17 @@ export const AuthGuard = ({ children, fallback }: AuthGuardProps) => {
     const checkSession = async () => {
       setLoading(true);
       try {
-        const { data: session } = await authClient.getSession();
+        // Race the session check against a timeout so the UI never gets stuck
+        const SESSION_TIMEOUT_MS = 5_000;
+        const timeout = new Promise<never>((_, reject) => {
+          setTimeout(() => { reject(new Error('Session check timed out')); }, SESSION_TIMEOUT_MS);
+        });
+
+        const { data: session } = await Promise.race([
+          authClient.getSession(),
+          timeout,
+        ]);
+
         if (session?.user) {
           const raw = session.user as unknown as Record<string, unknown>;
           const user: FlowCodeUser = {
@@ -47,6 +57,7 @@ export const AuthGuard = ({ children, fallback }: AuthGuardProps) => {
           setUser(null);
         }
       } catch {
+        // Backend unreachable or timeout — show login page
         setUser(null);
       }
     };
