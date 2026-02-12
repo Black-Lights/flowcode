@@ -61,6 +61,8 @@ interface ProjectActions {
   createNewProject: () => void;
   /** Save current project to localStorage (Ctrl+S / Save button). */
   saveProject: () => void;
+  /** Save a copy of the current project with a new name (Save As). */
+  saveAsProject: (newName: string) => void;
   /** Load a specific saved project by its ID (Open). */
   loadProject: (projectId: string) => boolean;
   /** Delete a saved project from localStorage. */
@@ -192,6 +194,22 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
       } catch {
         // localStorage quota exceeded
       }
+    },
+
+    saveAsProject: (newName) => {
+      const { userId } = get();
+      if (!userId) return;
+
+      // Create a new project ID, copy current canvas data under the new name
+      const newId = nanoid(10);
+      set((draft) => {
+        draft.projectId = newId;
+        draft.projectName = newName;
+        draft.isDirty = true;
+      });
+
+      // Now save with the new identity
+      get().saveProject();
     },
 
     loadProject: (targetProjectId) => {

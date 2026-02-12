@@ -33,6 +33,7 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
   const projectName = useProjectStore((s) => s.projectName);
   const setProjectName = useProjectStore((s) => s.setProjectName);
   const saveToLocal = useProjectStore((s) => s.saveToLocal);
+  const saveAsProject = useProjectStore((s) => s.saveAsProject);
   const { handleUndo, handleRedo } = useUndoRedo();
   const { isRunning, runPipeline, stopPipeline } = useExecution();
   const [exportOpen, setExportOpen] = useState(false);
@@ -74,12 +75,21 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
   const createNewProject = useProjectStore((s) => s.createNewProject);
 
   const handleNew = useCallback(() => {
+    // Auto-save current work before creating new
+    saveToLocal();
     createNewProject();
-  }, [createNewProject]);
+  }, [saveToLocal, createNewProject]);
 
   const handleSave = useCallback(() => {
     saveToLocal();
   }, [saveToLocal]);
+
+  const handleSaveAs = useCallback(() => {
+    const newName = window.prompt('Save project as:', `${projectName} (copy)`);
+    if (newName?.trim()) {
+      saveAsProject(newName.trim());
+    }
+  }, [projectName, saveAsProject]);
 
   const handleRunClick = useCallback(() => {
     if (isRunning) {
@@ -145,6 +155,14 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
           className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary"
         >
           Save
+        </button>
+        <button
+          type="button"
+          onClick={handleSaveAs}
+          className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary"
+          title="Save a copy with a new name"
+        >
+          Save As
         </button>
         {isDirty && <span className="text-xs text-warning">●</span>}
         {lastSavedAt && (

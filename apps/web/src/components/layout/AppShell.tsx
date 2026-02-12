@@ -21,6 +21,7 @@ import { ModuleSearch } from '../panels/ModuleSearch';
 import { PropertyEditor } from '../panels/PropertyEditor';
 import { SettingsPage } from '../settings/SettingsPage';
 import { FileBrowser } from '../workspace/FileBrowser';
+import { ProjectList } from '../workspace/ProjectList';
 
 import { CanvasToolbar } from './CanvasToolbar';
 
@@ -187,7 +188,16 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
               </button>
             </div>
             {activeLeftTab === 'modules' && <ModuleSearch className="flex-1" />}
-            {activeLeftTab === 'files' && <FileBrowser className="flex-1" />}
+            {activeLeftTab === 'files' && (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <ProjectList className="shrink-0 max-h-64 overflow-y-auto" />
+                <div className="border-t border-default" />
+                <div className="flex items-center px-3 py-1">
+                  <span className="text-xs font-semibold text-secondary">Data Files</span>
+                </div>
+                <FileBrowser className="flex-1 overflow-hidden" />
+              </div>
+            )}
           </aside>
         )}
 

@@ -109,8 +109,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         state.error = null;
       });
       try {
-        const res = await fetch('/api/v1/files');
-        const body = (await res.json()) as { success: boolean; data: WorkspaceFile[] };
+        const res = await fetch('/api/v1/files', { credentials: 'include' });
+        if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
+        const text = await res.text();
+        if (!text) throw new Error('Empty response');
+        const body = JSON.parse(text) as { success: boolean; data: WorkspaceFile[] };
         if (body.success) {
           set((state) => {
             state.files = body.data;
@@ -129,8 +132,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
     fetchStorageUsage: async () => {
       try {
-        const res = await fetch('/api/v1/files/storage');
-        const body = (await res.json()) as { success: boolean; data: StorageUsage };
+        const res = await fetch('/api/v1/files/storage', { credentials: 'include' });
+        if (!res.ok) return;
+        const text = await res.text();
+        if (!text) return;
+        const body = JSON.parse(text) as { success: boolean; data: StorageUsage };
         if (body.success) {
           set((state) => {
             state.storageUsage = body.data;
