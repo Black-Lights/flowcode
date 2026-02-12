@@ -2,6 +2,8 @@ import { useCallback } from 'react';
 
 import type { Parameter } from '@flowcode/types';
 
+import { FilePicker } from '../canvas/FilePicker';
+
 // ============================================================
 //  Props
 // ============================================================
@@ -159,6 +161,7 @@ export const ParameterField = ({ parameter, onChange }: ParameterFieldProps) => 
       {parameter.type === 'boolean' && <BooleanField parameter={parameter} onChange={onChange} />}
       {parameter.type === 'select' && <SelectField parameter={parameter} onChange={onChange} />}
       {parameter.type === 'code' && <CodeField parameter={parameter} onChange={onChange} />}
+      {parameter.type === 'file_picker' && <FilePicker parameter={parameter} onChange={onChange} />}
 
       {parameter.description && <p className="text-xs text-tertiary">{parameter.description}</p>}
     </div>

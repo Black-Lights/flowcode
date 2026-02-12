@@ -1,4 +1,6 @@
+import { S3Client } from '@aws-sdk/client-s3';
 import cors from '@fastify/cors';
+import multipart from '@fastify/multipart';
 import websocket from '@fastify/websocket';
 import { PrismaPg } from '@prisma/adapter-pg';
 import Fastify from 'fastify';
@@ -13,9 +15,11 @@ import { registerApiKeyRoutes } from './routes/api-keys';
 import { registerAuthRoutes } from './routes/auth';
 import { registerCodeGenRoutes } from './routes/code-gen';
 import { registerExecutionRoutes } from './routes/execution';
+import { registerFileRoutes } from './routes/files';
 import { registerPypiRoutes } from './routes/pypi-routes';
 import { registerQuotaRoutes } from './routes/quota-routes';
 import { createAuthInstance } from './services/auth-service';
+import { createFileService } from './services/file-service';
 import { createQuotaService } from './services/quota-service';
 
 const PORT = Number(process.env.FLOWCODE_API_PORT) || 3001;
@@ -39,6 +43,7 @@ async function start(): Promise<void> {
   });
 
   await app.register(websocket);
+  await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 } });
 
   // ── Database ──
   const connectionString =
@@ -129,7 +134,23 @@ async function start(): Promise<void> {
   registerExecutionRoutes(app);
 
   registerApiKeyRoutes(app, prisma);
-  // TODO(week-18): registerFileRoutes(app, fileService)
+
+  // ── File Service (S3 + Prisma) ──
+  const s3 = new S3Client({
+    region: process.env['FLOWCODE_S3_REGION'] ?? 'us-east-1',
+    ...(process.env['FLOWCODE_S3_ENDPOINT']
+      ? {
+          endpoint: process.env['FLOWCODE_S3_ENDPOINT'],
+          forcePathStyle: true,
+        }
+      : {}),
+  });
+  const fileService = createFileService({
+    prisma,
+    s3,
+    bucket: process.env['FLOWCODE_S3_BUCKET'] ?? 'flowcode-files',
+  });
+  registerFileRoutes(app, fileService);
 
   // Stub AI service (replaced when real AI is wired)
   const stubAiService = {

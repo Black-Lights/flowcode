@@ -984,10 +984,46 @@ const visualizationModules: ModuleDefinition[] = [
 ];
 
 // ============================================================
+//  Data Source (Workspace / URL)
+// ============================================================
+
+const dataSourceModules: ModuleDefinition[] = [
+  {
+    id: 'flowcode-data-source',
+    name: 'flowcode.data_source',
+    displayName: 'Data Source',
+    packageName: 'pandas',
+    category: 'data-io',
+    description: 'Load a file from your workspace or a URL reference.',
+    defaultPorts: [
+      inp('file_path', 'File Path', 'string', true, 'Path to workspace file or URL'),
+      out('data', 'Data', 'dataframe', 'Loaded data as a DataFrame'),
+    ],
+    defaultParameters: [
+      param('source_type', 'Source Type', 'select', true, 'Where to load data from', 'workspace', [
+        'workspace',
+        'url',
+      ]),
+      param('file', 'File', 'file_picker', false, 'Select workspace file', ''),
+      param('url', 'URL', 'string', false, 'URL to download from', ''),
+      param('format', 'Format', 'select', false, 'File format', 'csv', [
+        'csv',
+        'json',
+        'parquet',
+        'xlsx',
+      ]),
+    ],
+    tags: ['data', 'source', 'file', 'upload', 'workspace', 'url', 'load', 'import'],
+    popularity: 1,
+  },
+];
+
+// ============================================================
 //  Combined index
 // ============================================================
 
 export const MODULE_INDEX: readonly ModuleDefinition[] = [
+  ...dataSourceModules,
   ...dataIoModules,
   ...dataTransformModules,
   ...dataCleanModules,

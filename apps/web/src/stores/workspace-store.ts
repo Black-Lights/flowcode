@@ -1,0 +1,188 @@
+// apps/web/src/stores/workspace-store.ts
+import { create } from 'zustand';
+import { immer } from 'zustand/middleware/immer';
+
+import type { StorageUsage, WorkspaceFile } from '@flowcode/types';
+
+// ============================================================
+//  State Interface
+// ============================================================
+
+interface WorkspaceStoreState {
+  readonly files: readonly WorkspaceFile[];
+  readonly storageUsage: StorageUsage | null;
+  readonly isLoading: boolean;
+  readonly uploadProgress: number | null;
+  readonly error: string | null;
+}
+
+// ============================================================
+//  Actions Interface
+// ============================================================
+
+interface WorkspaceStoreActions {
+  readonly setFiles: (files: readonly WorkspaceFile[]) => void;
+  readonly addFile: (file: WorkspaceFile) => void;
+  readonly removeFile: (fileId: string) => void;
+  readonly setStorageUsage: (usage: StorageUsage) => void;
+  readonly setLoading: (loading: boolean) => void;
+  readonly setUploadProgress: (progress: number | null) => void;
+  readonly setError: (error: string | null) => void;
+  readonly fetchFiles: () => Promise<void>;
+  readonly fetchStorageUsage: () => Promise<void>;
+  readonly uploadFile: (file: File) => Promise<void>;
+  readonly deleteFile: (fileId: string) => Promise<void>;
+}
+
+type WorkspaceStore = WorkspaceStoreState & WorkspaceStoreActions;
+
+// ============================================================
+//  Store
+// ============================================================
+
+export const useWorkspaceStore = create<WorkspaceStore>()(
+  immer((set, get) => ({
+    // State
+    files: [],
+    storageUsage: null,
+    isLoading: false,
+    uploadProgress: null,
+    error: null,
+
+    // Setters
+    setFiles: (files) => {
+      set((state) => {
+        state.files = [...files];
+      });
+    },
+
+    addFile: (file) => {
+      set((state) => {
+        state.files = [file, ...state.files];
+      });
+    },
+
+    removeFile: (fileId) => {
+      set((state) => {
+        state.files = state.files.filter((f) => f.id !== fileId);
+      });
+    },
+
+    setStorageUsage: (usage) => {
+      set((state) => {
+        state.storageUsage = usage;
+      });
+    },
+
+    setLoading: (loading) => {
+      set((state) => {
+        state.isLoading = loading;
+      });
+    },
+
+    setUploadProgress: (progress) => {
+      set((state) => {
+        state.uploadProgress = progress;
+      });
+    },
+
+    setError: (error) => {
+      set((state) => {
+        state.error = error;
+      });
+    },
+
+    // Async actions
+    fetchFiles: async () => {
+      set((state) => {
+        state.isLoading = true;
+        state.error = null;
+      });
+      try {
+        const res = await fetch('/api/v1/files');
+        const body = (await res.json()) as { success: boolean; data: WorkspaceFile[] };
+        if (body.success) {
+          set((state) => {
+            state.files = body.data;
+          });
+        }
+      } catch (err: unknown) {
+        set((state) => {
+          state.error = err instanceof Error ? err.message : 'Failed to fetch files';
+        });
+      } finally {
+        set((state) => {
+          state.isLoading = false;
+        });
+      }
+    },
+
+    fetchStorageUsage: async () => {
+      try {
+        const res = await fetch('/api/v1/files/storage');
+        const body = (await res.json()) as { success: boolean; data: StorageUsage };
+        if (body.success) {
+          set((state) => {
+            state.storageUsage = body.data;
+          });
+        }
+      } catch {
+        // Non-critical — silently ignore
+      }
+    },
+
+    uploadFile: async (file) => {
+      set((state) => {
+        state.uploadProgress = 0;
+        state.error = null;
+      });
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const res = await fetch('/api/v1/files/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const body = (await res.json()) as {
+          success: boolean;
+          data: WorkspaceFile;
+          error?: { message: string };
+        };
+
+        if (body.success) {
+          get().addFile(body.data);
+          void get().fetchStorageUsage();
+        } else {
+          set((state) => {
+            state.error = body.error?.message ?? 'Upload failed';
+          });
+        }
+      } catch (err: unknown) {
+        set((state) => {
+          state.error = err instanceof Error ? err.message : 'Upload failed';
+        });
+      } finally {
+        set((state) => {
+          state.uploadProgress = null;
+        });
+      }
+    },
+
+    deleteFile: async (fileId) => {
+      try {
+        const res = await fetch(`/api/v1/files/${fileId}`, { method: 'DELETE' });
+        const body = (await res.json()) as { success: boolean };
+        if (body.success) {
+          get().removeFile(fileId);
+          void get().fetchStorageUsage();
+        }
+      } catch (err: unknown) {
+        set((state) => {
+          state.error = err instanceof Error ? err.message : 'Delete failed';
+        });
+      }
+    },
+  })),
+);

@@ -11,7 +11,7 @@
 // Framework-agnostic: no Fastify objects.
 
 import type { EventEmitter } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -140,12 +140,21 @@ export const stopExecution = async (executionId: string): Promise<boolean> => {
 // ============================================================
 
 /**
+ * A file to mount into the sandbox's /workspace/data/ directory.
+ */
+export interface DataFile {
+  readonly filename: string;
+  readonly data: Buffer;
+}
+
+/**
  * Executes a Python pipeline inside a Docker container.
  *
  * @param code         The Python source code to execute.
  * @param requirements Array of pip package names the pipeline needs.
  * @param emitter      EventEmitter for streaming output events.
  * @param config       Optional execution configuration overrides.
+ * @param dataFiles    Optional workspace data files to mount at /workspace/data/
  * @returns            ExecutionResult with status and timing.
  */
 export const executePipeline = async (
@@ -153,6 +162,7 @@ export const executePipeline = async (
   requirements: readonly string[],
   emitter: EventEmitter,
   config: Partial<ExecutionConfig> = {},
+  dataFiles: readonly DataFile[] = [],
 ): Promise<ExecutionResult> => {
   const fullConfig = { ...DEFAULT_CONFIG, ...config };
   const executionId = nanoid(10);
@@ -162,6 +172,15 @@ export const executePipeline = async (
   const tempDir = await mkdtemp(join(tmpdir(), 'flowcode-'));
   const scriptPath = join(tempDir, 'pipeline.py');
   await writeFile(scriptPath, code, 'utf-8');
+
+  // 1b. Write data files to a data/ subdirectory for mounting
+  const dataDir = join(tempDir, 'data');
+  if (dataFiles.length > 0) {
+    await mkdir(dataDir, { recursive: true });
+    for (const df of dataFiles) {
+      await writeFile(join(dataDir, df.filename), df.data);
+    }
+  }
 
   // 2. Determine missing packages (not pre-installed in sandbox image)
   const missingPackages = requirements.filter(
@@ -190,11 +209,17 @@ export const executePipeline = async (
         : ['python', '/workspace/pipeline.py'];
 
     // 4. Create Docker container with resource limits
+    // Bind mounts: workspace code (ro) + optional data files (ro)
+    const binds = [`${tempDir}:/workspace:ro`];
+    if (dataFiles.length > 0) {
+      binds.push(`${dataDir}:/workspace/data:ro`);
+    }
+
     container = await docker.createContainer({
       Image: fullConfig.image,
       Cmd: cmd,
       HostConfig: {
-        Binds: [`${tempDir}:/workspace:ro`],
+        Binds: binds,
         Memory: fullConfig.memoryMb * 1024 * 1024,
         NanoCpus: Math.floor((fullConfig.cpuQuota / 100) * 1e9),
         NetworkMode: 'none', // No network access for security
