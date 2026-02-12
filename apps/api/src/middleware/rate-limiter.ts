@@ -23,9 +23,9 @@ export const createRateLimiter = (deps: {
   readonly quotaService: Pick<QuotaService, 'checkQuota'>;
 }): ((request: FastifyRequest, reply: FastifyReply) => Promise<void>) => {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    // Extract user from headers (placeholder — auth is Phase 3B)
-    const userId = (request.headers['x-user-id'] as string | undefined) ?? 'anonymous';
-    const tier = (request.headers['x-user-tier'] as string | undefined) ?? 'free';
+    // Extract user from auth middleware (attached in Phase 2A)
+    const userId = request.user?.id ?? 'anonymous';
+    const tier = request.user?.tier ?? 'free';
 
     try {
       await deps.quotaService.checkQuota(userId, tier);
@@ -63,7 +63,7 @@ export const createUsageRecorder = (deps: {
   readonly quotaService: Pick<QuotaService, 'recordUsage'>;
 }): ((request: FastifyRequest) => Promise<void>) => {
   return async (request: FastifyRequest): Promise<void> => {
-    const userId = (request.headers['x-user-id'] as string | undefined) ?? 'anonymous';
+    const userId = request.user?.id ?? 'anonymous';
 
     // AI route handlers store tokensUsed on the request context
     const tokensUsed = (request as unknown as Record<string, unknown>).tokensUsed;

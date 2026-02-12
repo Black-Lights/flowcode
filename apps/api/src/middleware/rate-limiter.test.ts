@@ -10,12 +10,11 @@ import { createRateLimiter, createUsageRecorder } from './rate-limiter';
 //  Helpers
 // ============================================================
 
-const makeMockRequest = (headers: Record<string, string> = {}): unknown => ({
-  headers: {
-    'x-user-id': 'user_test01',
-    'x-user-tier': 'free',
-    ...headers,
-  },
+const makeMockRequest = (
+  user?: { id: string; tier: string } | undefined,
+): unknown => ({
+  user: user ?? { id: 'user_test01', tier: 'free' },
+  headers: {},
 });
 
 const makeMockReply = () => {
@@ -71,18 +70,17 @@ describe('createRateLimiter', () => {
     );
   });
 
-  it('should use anonymous user when no x-user-id header', async () => {
+  it('should use anonymous user when no user on request', async () => {
     const quotaService = {
       checkQuota: vi.fn().mockResolvedValue({ tokensUsed: 0, tokensLimit: 5_000 }),
     };
     const limiter = createRateLimiter({ quotaService });
-    const request = makeMockRequest({ 'x-user-id': '' });
+    const request = { headers: {} };
     const reply = makeMockReply();
 
     await limiter(request as never, reply as never);
 
-    // Empty string is falsy, falls back to 'anonymous'
-    expect(quotaService.checkQuota).toHaveBeenCalled();
+    expect(quotaService.checkQuota).toHaveBeenCalledWith('anonymous', 'free');
   });
 
   it('should rethrow non-quota errors', async () => {
@@ -96,12 +94,12 @@ describe('createRateLimiter', () => {
     await expect(limiter(request as never, reply as never)).rejects.toThrow('DB connection failed');
   });
 
-  it('should default to free tier when no x-user-tier header', async () => {
+  it('should default to free tier when user has no tier', async () => {
     const quotaService = {
       checkQuota: vi.fn().mockResolvedValue({ tokensUsed: 0, tokensLimit: 5_000 }),
     };
     const limiter = createRateLimiter({ quotaService });
-    const request = { headers: { 'x-user-id': 'user_abc' } };
+    const request = { user: { id: 'user_abc' }, headers: {} };
     const reply = makeMockReply();
 
     await limiter(request as never, reply as never);
@@ -117,7 +115,7 @@ describe('createUsageRecorder', () => {
     };
     const recorder = createUsageRecorder({ quotaService });
     const request = {
-      headers: { 'x-user-id': 'user_test01' },
+      user: { id: 'user_test01', tier: 'free' },
       tokensUsed: 250,
     };
 
@@ -132,7 +130,7 @@ describe('createUsageRecorder', () => {
     };
     const recorder = createUsageRecorder({ quotaService });
     const request = {
-      headers: { 'x-user-id': 'user_test01' },
+      user: { id: 'user_test01', tier: 'free' },
       tokensUsed: 0,
     };
 
@@ -147,7 +145,7 @@ describe('createUsageRecorder', () => {
     };
     const recorder = createUsageRecorder({ quotaService });
     const request = {
-      headers: { 'x-user-id': 'user_test01' },
+      user: { id: 'user_test01', tier: 'free' },
     };
 
     await recorder(request as never);
