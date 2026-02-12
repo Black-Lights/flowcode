@@ -1,8 +1,8 @@
 // apps/api/src/services/quota-service.ts
 // Framework-agnostic — no Fastify objects
 
-import type { QuotaTier, QuotaUsage } from '@flowcode/types';
-import { QuotaExceededError } from '@flowcode/types';
+import type { CreditCategory, CreditUsage, QuotaTier, QuotaUsage } from '@flowcode/types';
+import { CREDIT_WEIGHTS, MONTHLY_CREDIT_LIMITS, QuotaExceededError } from '@flowcode/types';
 
 // ============================================================
 //  Tier Limits (from Dev Pipeline §8)
@@ -29,6 +29,8 @@ export interface QuotaServiceDeps {
     getQuotaUsage: (userId: string) => Promise<QuotaUsage | null>;
     updateQuotaUsage: (userId: string, tokensUsed: number) => Promise<void>;
     resetQuotaIfExpired: (userId: string) => Promise<void>;
+    getCreditUsage?: (userId: string) => Promise<CreditUsage | null>;
+    updateCreditUsage?: (userId: string, credits: number) => Promise<void>;
   };
   /** Optional Redis for caching (falls back to DB). */
   readonly cache?: {
@@ -45,6 +47,9 @@ export interface QuotaService {
   checkQuota: (userId: string, tier: string) => Promise<QuotaUsage>;
   recordUsage: (userId: string, tokensConsumed: number) => Promise<void>;
   getUsage: (userId: string) => Promise<QuotaUsage>;
+  checkCredits: (userId: string, tier: string, category: CreditCategory) => Promise<CreditUsage>;
+  recordCredits: (userId: string, category: CreditCategory) => Promise<void>;
+  getCreditUsage: (userId: string, tier: string) => Promise<CreditUsage>;
 }
 
 // ============================================================
@@ -144,6 +149,99 @@ export const createQuotaService = (deps: QuotaServiceDeps): QuotaService => {
           periodEnd: new Date(Date.now() + 86_400_000).toISOString(),
         }
       );
+    },
+
+    // ============================================================
+    //  Credit-Based Methods (Phase 2A — Week 17)
+    // ============================================================
+
+    /**
+     * Checks if a user has enough credits for an AI operation.
+     * @param userId - The user to check
+     * @param tier - The user's subscription tier
+     * @param category - The credit category (light/standard/heavy)
+     * @returns Current credit usage
+     * @throws QuotaExceededError if credits are exhausted
+     */
+    async checkCredits(
+      userId: string,
+      tier: string,
+      category: CreditCategory,
+    ): Promise<CreditUsage> {
+      await deps.db.resetQuotaIfExpired(userId);
+      const creditLimit = MONTHLY_CREDIT_LIMITS[tier] ?? MONTHLY_CREDIT_LIMITS.free ?? 50;
+      const weight = CREDIT_WEIGHTS[category];
+
+      if (deps.db.getCreditUsage) {
+        const usage = await deps.db.getCreditUsage(userId);
+        if (usage) {
+          if (usage.creditsUsed + weight > usage.creditsLimit) {
+            throw new QuotaExceededError(usage.creditsUsed, usage.creditsLimit, usage.periodEnd);
+          }
+          return usage;
+        }
+      }
+
+      const defaultUsage: CreditUsage = {
+        userId,
+        creditsUsed: 0,
+        creditsLimit: creditLimit,
+        tier: tier as QuotaTier,
+        periodStart: new Date().toISOString(),
+        periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      };
+
+      if (defaultUsage.creditsUsed + weight > defaultUsage.creditsLimit) {
+        throw new QuotaExceededError(
+          defaultUsage.creditsUsed,
+          defaultUsage.creditsLimit,
+          defaultUsage.periodEnd,
+        );
+      }
+
+      return defaultUsage;
+    },
+
+    /**
+     * Records credit usage after an AI operation completes.
+     * @param userId - The user to record for
+     * @param category - The credit category consumed
+     */
+    async recordCredits(userId: string, category: CreditCategory): Promise<void> {
+      const weight = CREDIT_WEIGHTS[category];
+      if (deps.db.updateCreditUsage) {
+        await deps.db.updateCreditUsage(userId, weight);
+      }
+
+      // Invalidate cache
+      if (deps.cache) {
+        await deps.cache.set(`credits:${userId}`, '', 0);
+      }
+    },
+
+    /**
+     * Gets current credit usage for display in the UI.
+     * @param userId - The user to query
+     * @param tier - The user's subscription tier
+     * @returns Current credit usage
+     */
+    async getCreditUsage(userId: string, tier: string): Promise<CreditUsage> {
+      await deps.db.resetQuotaIfExpired(userId);
+      const creditLimit = MONTHLY_CREDIT_LIMITS[tier] ?? MONTHLY_CREDIT_LIMITS.free ?? 50;
+
+      if (deps.db.getCreditUsage) {
+        const usage = await deps.db.getCreditUsage(userId);
+        if (usage) return usage;
+      }
+
+      return {
+        userId,
+        creditsUsed: 0,
+        creditsLimit: creditLimit,
+        tier: tier as QuotaTier,
+        periodStart: new Date().toISOString(),
+        periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      };
     },
   };
 };

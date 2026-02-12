@@ -9,6 +9,7 @@ import { createAuthMiddleware } from './middleware/auth';
 import { createErrorHandler } from './middleware/error-handler';
 import { createRateLimiter, createUsageRecorder } from './middleware/rate-limiter';
 import { registerAiRoutes } from './routes/ai';
+import { registerApiKeyRoutes } from './routes/api-keys';
 import { registerAuthRoutes } from './routes/auth';
 import { registerCodeGenRoutes } from './routes/code-gen';
 import { registerExecutionRoutes } from './routes/execution';
@@ -40,7 +41,8 @@ async function start(): Promise<void> {
   await app.register(websocket);
 
   // ── Database ──
-  const connectionString = process.env['FLOWCODE_DATABASE_URL'] ?? process.env['DATABASE_URL'] ?? '';
+  const connectionString =
+    process.env['FLOWCODE_DATABASE_URL'] ?? process.env['DATABASE_URL'] ?? '';
   const pool = new pg.Pool({ connectionString });
   const adapter = new PrismaPg(pool);
   const prisma = new PrismaClient({ adapter });
@@ -105,7 +107,7 @@ async function start(): Promise<void> {
   });
 
   // ── Rate limiter (AI routes only) ──
-  const rateLimiter = createRateLimiter({ quotaService });
+  const rateLimiter = createRateLimiter({ quotaService, prisma });
   const usageRecorder = createUsageRecorder({ quotaService });
 
   app.addHook('preHandler', async (request, reply) => {
@@ -126,7 +128,7 @@ async function start(): Promise<void> {
   registerQuotaRoutes(app, quotaService);
   registerExecutionRoutes(app);
 
-  // TODO(week-17): registerApiKeyRoutes(app, prisma)
+  registerApiKeyRoutes(app, prisma);
   // TODO(week-18): registerFileRoutes(app, fileService)
 
   // Stub AI service (replaced when real AI is wired)

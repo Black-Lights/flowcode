@@ -10,9 +10,7 @@ import { createRateLimiter, createUsageRecorder } from './rate-limiter';
 //  Helpers
 // ============================================================
 
-const makeMockRequest = (
-  user?: { id: string; tier: string },
-): unknown => ({
+const makeMockRequest = (user?: { id: string; tier: string }): unknown => ({
   user: user ?? { id: 'user_test01', tier: 'free' },
   headers: {},
 });
@@ -105,6 +103,56 @@ describe('createRateLimiter', () => {
     await limiter(request as never, reply as never);
 
     expect(quotaService.checkQuota).toHaveBeenCalledWith('user_abc', 'free');
+  });
+
+  it('should bypass quota when BYOK key exists', async () => {
+    const quotaService = {
+      checkQuota: vi.fn().mockResolvedValue({ tokensUsed: 0, tokensLimit: 5_000 }),
+    };
+    const mockPrisma = {
+      userApiKey: {
+        findUnique: vi.fn().mockResolvedValue({
+          encryptedKey: 'enc',
+          iv: 'iv',
+          authTag: 'tag',
+        }),
+      },
+    };
+
+    // Mock the getByokKey import to return a key
+    vi.spyOn(await import('../routes/api-keys'), 'getByokKey').mockResolvedValue('sk-ant-byok-key');
+
+    const limiter = createRateLimiter({ quotaService, prisma: mockPrisma as never });
+    const request = makeMockRequest({ id: 'user_byok', tier: 'pro' });
+    (request as Record<string, unknown>).body = { provider: 'claude' };
+    const reply = makeMockReply();
+
+    await limiter(request as never, reply as never);
+
+    // Quota should NOT be checked — BYOK bypasses it
+    expect(quotaService.checkQuota).not.toHaveBeenCalled();
+    // Key should be attached to request
+    expect((request as Record<string, unknown>).byokApiKey).toBe('sk-ant-byok-key');
+
+    vi.restoreAllMocks();
+  });
+
+  it('should fall through to quota check when no BYOK key', async () => {
+    const quotaService = {
+      checkQuota: vi.fn().mockResolvedValue({ tokensUsed: 100, tokensLimit: 5_000 }),
+    };
+
+    vi.spyOn(await import('../routes/api-keys'), 'getByokKey').mockResolvedValue(null);
+
+    const limiter = createRateLimiter({ quotaService, prisma: {} as never });
+    const request = makeMockRequest({ id: 'user_no_byok', tier: 'free' });
+    (request as Record<string, unknown>).body = { provider: 'claude' };
+    const reply = makeMockReply();
+
+    await limiter(request as never, reply as never);
+
+    expect(quotaService.checkQuota).toHaveBeenCalledWith('user_no_byok', 'free');
+    vi.restoreAllMocks();
   });
 });
 

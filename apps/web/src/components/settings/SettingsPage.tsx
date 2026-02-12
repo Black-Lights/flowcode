@@ -5,6 +5,8 @@ import { authClient } from '../../lib/auth-client';
 import { useAuthStore } from '../../stores/auth-store';
 import { useQuotaStore } from '../../stores/quota-store';
 
+import { ApiKeysSection } from './ApiKeysSection';
+
 // ============================================================
 //  Props
 // ============================================================
@@ -20,8 +22,8 @@ interface SettingsPageProps {
 export const SettingsPage = ({ onClose }: SettingsPageProps) => {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
-  const tokensUsed = useQuotaStore((s) => s.tokensUsed);
-  const tokensLimit = useQuotaStore((s) => s.tokensLimit);
+  const creditsUsed = useQuotaStore((s) => s.creditsUsed);
+  const creditsLimit = useQuotaStore((s) => s.creditsLimit);
   const tier = useQuotaStore((s) => s.tier);
 
   const handleLogout = useCallback(async () => {
@@ -37,7 +39,7 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
     return null;
   }
 
-  const usagePercent = tokensLimit > 0 ? Math.round((tokensUsed / tokensLimit) * 100) : 0;
+  const usagePercent = creditsLimit > 0 ? Math.round((creditsUsed / creditsLimit) * 100) : 0;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
@@ -50,7 +52,13 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
             onClick={onClose}
             className="text-secondary transition-colors hover:text-primary"
           >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
               <path d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
@@ -86,9 +94,9 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
           <h2 className="text-lg font-semibold text-primary">Usage</h2>
           <div className="space-y-2 rounded-lg bg-surface-elevated p-4">
             <div className="flex justify-between text-sm">
-              <span className="text-secondary">AI Tokens</span>
+              <span className="text-secondary">AI Credits</span>
               <span className="text-primary">
-                {tokensUsed.toLocaleString()} / {tokensLimit.toLocaleString()}
+                {creditsUsed} / {creditsLimit}
               </span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-surface">
@@ -97,16 +105,19 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
                 style={{ width: `${String(Math.min(usagePercent, 100))}%` }}
               />
             </div>
-            <p className="text-xs text-muted">
-              {String(usagePercent)}% used this period
-            </p>
+            <p className="text-xs text-muted">{String(usagePercent)}% used this period</p>
           </div>
         </section>
+
+        {/* API Keys (BYOK) */}
+        <ApiKeysSection />
 
         {/* Logout */}
         <button
           type="button"
-          onClick={() => { void handleLogout(); }}
+          onClick={() => {
+            void handleLogout();
+          }}
           className="w-full rounded-lg bg-error/10 px-4 py-3 text-sm font-medium text-error transition-colors hover:bg-error/20"
         >
           Sign Out
