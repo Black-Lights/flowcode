@@ -6,7 +6,7 @@ export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
 export { observe } from './observer';
 export type { Observation } from './observer';
-export { createPlan } from './planner';
+export { createAIPlan, createPlan, createRuleBasedPlan } from './planner';
 export type { AgentPlan, PlanStep } from './planner';
 export { AI_TIER, selectTier } from './router';
 export type { AiTier } from './router';

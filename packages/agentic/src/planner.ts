@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid';
 
-import type { AgentContext, Tool } from '@flowcode/types';
+import { NL_PLANNER_PROMPT, PlannerResponseSchema } from '@flowcode/ai-client';
+import type { AgentContext, AIProvider, Tool } from '@flowcode/types';
 
 // ============================================================
 //  Plan Step & Agent Plan
@@ -22,34 +23,30 @@ export interface AgentPlan {
   readonly steps: PlanStep[];
   readonly reasoning: string;
   readonly createdAt: string;
+  readonly estimatedCredits: number;
+  readonly estimatedBlocks: number;
+  readonly estimatedConnections: number;
 }
 
 // ============================================================
-//  Rule-Based Planner (Phase 1B)
+//  Rule-Based Planner (preserved from Phase 1B)
 // ============================================================
 
 /**
- * Creates an execution plan for a given goal.
- *
- * For Phase 1B, planning is deterministic (rule-based):
- * - "generate block for X" → [create_block(X)]
- * - "validate connection X→Y" → [validate_connection(X, Y)]
- * - "fix connection X→Y" → [suggest_fix(X, Y)]
- *
- * Phase 2A upgrades this to use the AI for NL→plan conversion.
+ * Attempts to create a plan using deterministic pattern matching.
+ * Returns an empty-steps plan when no rule matches.
  */
-export const createPlan = (
+export const createRuleBasedPlan = (
   goal: string,
   context: AgentContext,
   availableTools: Tool[],
-): Promise<AgentPlan> => {
+): AgentPlan => {
   const toolNames = new Set(availableTools.map((t) => t.name));
   const steps: PlanStep[] = [];
 
   const goalLower = goal.toLowerCase();
 
   if (goalLower.includes('generate block') || goalLower.includes('create block')) {
-    // Extract module name from goal
     const moduleMatch =
       goal.match(/for\s+["']?([^"']+?)["']?\s*$/i) ?? goal.match(/block\s+["']?([^"']+?)["']?/i);
     const moduleName = moduleMatch?.[1]?.trim() ?? '';
@@ -91,7 +88,7 @@ export const createPlan = (
     }
   }
 
-  return Promise.resolve({
+  return {
     id: nanoid(10),
     goal,
     steps,
@@ -100,5 +97,104 @@ export const createPlan = (
         ? `Identified ${String(steps.length)} step(s) to achieve: ${goal}`
         : `No applicable tools found for goal: ${goal}`,
     createdAt: new Date().toISOString(),
+    estimatedCredits: 0,
+    estimatedBlocks: steps.filter((s) => s.toolName === 'create_block').length,
+    estimatedConnections: steps.filter((s) => s.toolName === 'connect_ports').length,
+  };
+};
+
+// ============================================================
+//  AI-Powered Planner (Phase 2B)
+// ============================================================
+
+/**
+ * Interpolates placeholders in a template string using `{key}` syntax.
+ */
+const interpolate = (template: string, vars: Record<string, string>): string =>
+  template.replace(/\{(\w+)\}/g, (_match: string, key: string): string => vars[key] ?? '');
+
+/**
+ * Calls the AIProvider to generate a structured plan from NL input.
+ * The response is validated against `PlannerResponseSchema` before conversion.
+ */
+export const createAIPlan = async (
+  goal: string,
+  context: AgentContext,
+  availableTools: Tool[],
+  aiProvider: AIProvider,
+): Promise<AgentPlan> => {
+  const toolList = JSON.stringify(
+    availableTools.map((t) => ({ name: t.name, description: t.description })),
+  );
+
+  const systemMessage = interpolate(NL_PLANNER_PROMPT.systemMessage, {
+    toolList,
+    workspaceFiles: '[]',
+    knowledgePatterns: '[]',
   });
+
+  const userMessage = interpolate(NL_PLANNER_PROMPT.userTemplate, {
+    userInput: goal,
+  });
+
+  const graph = await aiProvider.generatePipeline({
+    prompt: `${systemMessage}\n\n${userMessage}`,
+    context: context.graph,
+  });
+
+  // The AIProvider.generatePipeline returns a FlowGraph, but we need to
+  // extract the plan structure from the response metadata.
+  // For NL planning, we use the raw JSON response which is validated by Zod.
+  // This cast handles the fact that generatePipeline may return plan data
+  // when called with the planner prompt.
+  const rawResponse: unknown = graph;
+  const parsed = PlannerResponseSchema.parse(rawResponse);
+
+  return {
+    id: nanoid(10),
+    goal: parsed.goal,
+    steps: parsed.steps.map((step, index) => ({
+      id: nanoid(10),
+      toolName: step.toolName,
+      input: step.input,
+      description: step.description,
+      order: index,
+    })),
+    reasoning: parsed.reasoning,
+    createdAt: new Date().toISOString(),
+    estimatedCredits: parsed.estimatedCredits,
+    estimatedBlocks: parsed.estimatedBlocks,
+    estimatedConnections: parsed.estimatedConnections,
+  };
+};
+
+// ============================================================
+//  Main Entry Point — Hybrid Planner
+// ============================================================
+
+/**
+ * Creates an execution plan for a given goal.
+ *
+ * Routing:
+ * 1. Try rule-based patterns first (instant, 0 credits)
+ * 2. If no rule matches AND an AI provider is available, use AI planner
+ * 3. Otherwise return the empty rule-based plan
+ */
+export const createPlan = async (
+  goal: string,
+  context: AgentContext,
+  availableTools: Tool[],
+  aiProvider?: AIProvider,
+): Promise<AgentPlan> => {
+  // 1. Try rule-based patterns (instant, free)
+  const rulePlan = createRuleBasedPlan(goal, context, availableTools);
+  if (rulePlan.steps.length > 0) return rulePlan;
+
+  // 2. Fall back to AI planner if available
+  if (aiProvider) {
+    return createAIPlan(goal, context, availableTools, aiProvider);
+  }
+
+  // 3. No AI available — return empty plan
+  return rulePlan;
 };
