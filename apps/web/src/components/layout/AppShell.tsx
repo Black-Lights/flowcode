@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { FlowGraph } from '@flowcode/types';
 
+import { useAgentErrors } from '../../hooks/use-agent-errors';
 import { useAutoSave } from '../../hooks/use-auto-save';
 import { useCodeGeneration } from '../../hooks/use-code-generation';
 import { useEdgeValidation } from '../../hooks/use-edge-validation';
@@ -179,6 +180,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
   // Create execution summary artifacts on completion
   useExecutionArtifacts();
+
+  // Surface agent errors as toast notifications
+  useAgentErrors();
 
   // Auto-open right panel when a node is selected
   useEffect(() => {

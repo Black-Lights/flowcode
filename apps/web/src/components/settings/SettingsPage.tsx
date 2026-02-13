@@ -6,6 +6,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { useQuotaStore } from '../../stores/quota-store';
 
 import { ApiKeysSection } from './ApiKeysSection';
+import { AutonomySection } from './AutonomySection';
 
 // ============================================================
 //  Props
@@ -111,6 +112,9 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
 
         {/* API Keys (BYOK) */}
         <ApiKeysSection />
+
+        {/* Autonomy Settings */}
+        <AutonomySection />
 
         {/* Logout */}
         <button

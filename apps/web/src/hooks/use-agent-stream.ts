@@ -12,6 +12,9 @@ import { WS_MESSAGE_TYPE } from '@flowcode/types';
 import { useAgentStore } from '../stores/agent-store';
 import { useArtifactStore } from '../stores/artifact-store';
 import { useCanvasStore } from '../stores/canvas-store';
+import { useUiStore } from '../stores/ui-store';
+
+import { AGENT_ERROR_MESSAGES } from './use-agent-errors';
 
 // ============================================================
 //  Payload type narrowing
@@ -71,6 +74,7 @@ export const useAgentStream = (sessionId: string | null) => {
   const addStreamedBlock = useAgentStore((s) => s.addStreamedBlock);
   const endSession = useAgentStore((s) => s.endSession);
   const createArtifact = useArtifactStore((s) => s.createArtifact);
+  const addToast = useUiStore((s) => s.addToast);
 
   // ── Auto-layout position calculator ──────────────────────
   const getNextPosition = useCallback(() => {
@@ -134,6 +138,16 @@ export const useAgentStream = (sessionId: string | null) => {
         case WS_MESSAGE_TYPE.AGENT_COMPLETE: {
           const result = payload as AgentCompletePayload;
           setExecutionStatus(result.success ? 'completed' : 'failed');
+
+          // Surface quota exceeded as a dedicated toast
+          if (!result.success && result.error?.includes('QUOTA_EXCEEDED')) {
+            addToast({
+              type: 'error',
+              message: AGENT_ERROR_MESSAGES.QUOTA_EXCEEDED,
+              durationMs: 10_000,
+            });
+          }
+
           endSession();
           break;
         }
@@ -148,6 +162,7 @@ export const useAgentStream = (sessionId: string | null) => {
       addStreamedBlock,
       endSession,
       createArtifact,
+      addToast,
       getNextPosition,
     ],
   );
@@ -184,12 +199,22 @@ export const useAgentStream = (sessionId: string | null) => {
     });
     ws.addEventListener('error', () => {
       setExecutionStatus('failed');
+      addToast({
+        type: 'error',
+        message: AGENT_ERROR_MESSAGES.WS_DISCONNECTED,
+        durationMs: 6_000,
+      });
     });
     ws.addEventListener('close', () => {
       // Only mark failed if not already completed
       const currentStatus = useAgentStore.getState().executionStatus;
       if (currentStatus === 'running') {
         setExecutionStatus('failed');
+        addToast({
+          type: 'warning',
+          message: AGENT_ERROR_MESSAGES.WS_DISCONNECTED,
+          durationMs: 6_000,
+        });
       }
     });
 
@@ -200,7 +225,7 @@ export const useAgentStream = (sessionId: string | null) => {
       ws.close();
       wsRef.current = null;
     };
-  }, [sessionId, handleMessage, setExecutionStatus]);
+  }, [sessionId, handleMessage, setExecutionStatus, addToast]);
 
   return { sendMessage, approvePlan, cancelSession };
 };
