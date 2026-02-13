@@ -1,12 +1,12 @@
 import { nanoid } from 'nanoid';
 
+import type { PatchOperation } from '@flowcode/ai-client';
 import {
   NL_PLANNER_PROMPT,
   NL_REFINEMENT_PROMPT,
   PlannerResponseSchema,
   RefinementResponseSchema,
 } from '@flowcode/ai-client';
-import type { PatchOperation } from '@flowcode/ai-client';
 import type { AgentContext, AIProvider, FlowGraph, Tool, WorkspaceFile } from '@flowcode/types';
 
 // ============================================================

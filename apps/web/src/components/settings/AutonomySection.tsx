@@ -1,8 +1,8 @@
 // apps/web/src/components/settings/AutonomySection.tsx
 import { useCallback } from 'react';
 
-import { AUTONOMY_LEVEL, useAgentStore } from '../../stores/agent-store';
 import type { AutonomyLevel } from '../../stores/agent-store';
+import { AUTONOMY_LEVEL, useAgentStore } from '../../stores/agent-store';
 
 // ============================================================
 //  Level metadata

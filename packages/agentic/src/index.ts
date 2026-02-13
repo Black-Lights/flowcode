@@ -71,9 +71,9 @@ export { createValidationReport } from './artifacts/validation-report';
 export { createInMemoryKnowledgeStore, feedExecutionResults } from './knowledge/execution-feed';
 export type { ExecutionPatternType } from './knowledge/execution-feed';
 export {
-  createKnowledgeStore,
   KNOWLEDGE_PATTERN_TYPE,
   createKnowledgeEntry,
+  createKnowledgeStore,
 } from './knowledge/knowledge-store';
 export type {
   KnowledgeEntry,

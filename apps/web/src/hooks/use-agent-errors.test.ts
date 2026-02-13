@@ -2,7 +2,7 @@
 //
 // Tests for the agent error bridge — validateAgentInput, messages, constants.
 
-import { describe, expect, it, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { useAgentStore } from '../stores/agent-store';
 import { useUiStore } from '../stores/ui-store';

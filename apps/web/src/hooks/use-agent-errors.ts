@@ -6,8 +6,8 @@
 
 import { useEffect, useRef } from 'react';
 
-import { useAgentStore } from '../stores/agent-store';
 import type { ExecutionStatus } from '../stores/agent-store';
+import { useAgentStore } from '../stores/agent-store';
 import { useUiStore } from '../stores/ui-store';
 
 // ============================================================

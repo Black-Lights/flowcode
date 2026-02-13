@@ -2,7 +2,7 @@
 //
 // Tests for AutonomySection — autonomy level selection + persistence.
 
-import { describe, expect, it, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AUTONOMY_LEVEL, useAgentStore } from '../../stores/agent-store';
 

@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import type { AgentContext, Tool } from '@flowcode/types';
 
-import { createKnowledgeStore } from '../knowledge/knowledge-store';
 import type { KnowledgeStore } from '../knowledge/knowledge-store';
+import { createKnowledgeStore } from '../knowledge/knowledge-store';
 
 // ============================================================
 //  Schemas

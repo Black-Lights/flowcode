@@ -6,8 +6,8 @@
 
 import { useCallback, useState } from 'react';
 
-import { WORKFLOW_CATEGORY, WORKFLOW_TEMPLATES } from '../../data/workflow-templates';
 import type { WorkflowCategory, WorkflowTemplate } from '../../data/workflow-templates';
+import { WORKFLOW_CATEGORY, WORKFLOW_TEMPLATES } from '../../data/workflow-templates';
 
 // ============================================================
 //  Props
