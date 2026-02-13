@@ -62,7 +62,15 @@ interface FileRowProps {
   onDownload: (id: string) => void;
 }
 
-const FileRow = ({ file, isSelected, onSelect, onDelete, onRename, onCopy, onDownload }: FileRowProps) => {
+const FileRow = ({
+  file,
+  isSelected,
+  onSelect,
+  onDelete,
+  onRename,
+  onCopy,
+  onDownload,
+}: FileRowProps) => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [isRenaming, setIsRenaming] = useState(false);
@@ -162,10 +170,14 @@ const FileRow = ({ file, isSelected, onSelect, onDelete, onRename, onCopy, onDow
         event.dataTransfer.setData('application/flowcode-module', JSON.stringify(enriched));
       } else {
         // Fallback: generic data source block
-        const loader = ext === '.csv' ? 'pandas.read_csv'
-          : ext === '.json' ? 'pandas.read_json'
-          : ext === '.xlsx' ? 'pandas.read_excel'
-          : 'open';
+        const loader =
+          ext === '.csv'
+            ? 'pandas.read_csv'
+            : ext === '.json'
+              ? 'pandas.read_json'
+              : ext === '.xlsx'
+                ? 'pandas.read_excel'
+                : 'open';
         event.dataTransfer.setData(
           'application/flowcode-module',
           JSON.stringify({
@@ -184,8 +196,22 @@ const FileRow = ({ file, isSelected, onSelect, onDelete, onRename, onCopy, onDow
               },
             ],
             defaultParameters: [
-              { id: 'file_path', name: 'file_path', type: 'string', value: filePath, description: 'Path to the workspace file', required: true },
-              { id: 'loader', name: 'loader', type: 'string', value: loader, description: 'Python function to load the file', required: true },
+              {
+                id: 'file_path',
+                name: 'file_path',
+                type: 'string',
+                value: filePath,
+                description: 'Path to the workspace file',
+                required: true,
+              },
+              {
+                id: 'loader',
+                name: 'loader',
+                type: 'string',
+                value: loader,
+                description: 'Python function to load the file',
+                required: true,
+              },
             ],
           }),
         );
@@ -239,10 +265,14 @@ const FileRow = ({ file, isSelected, onSelect, onDelete, onRename, onCopy, onDow
               autoFocus
               type="text"
               value={renameDraft}
-              onChange={(e) => { setRenameDraft(e.target.value); }}
+              onChange={(e) => {
+                setRenameDraft(e.target.value);
+              }}
               onBlur={handleRenameCommit}
               onKeyDown={handleRenameKeyDown}
-              onClick={(e) => { e.stopPropagation(); }}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
               className="rounded border border-accent bg-surface px-1 text-sm text-primary outline-none"
             />
           ) : (
@@ -285,16 +315,45 @@ const FileRow = ({ file, isSelected, onSelect, onDelete, onRename, onCopy, onDow
       {/* Context menu */}
       {contextMenu && (
         <>
-          <div className="fixed inset-0 z-40" onClick={handleCloseContext} onKeyDown={() => {}} role="presentation" />
+          <div
+            className="fixed inset-0 z-40"
+            onClick={handleCloseContext}
+            onKeyDown={() => {}}
+            role="presentation"
+          />
           <div
             className="fixed z-50 min-w-36 rounded-md border border-default bg-surface py-1 shadow-lg"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
-            <button type="button" onClick={handleRenameStart} className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary">📝 Rename</button>
-            <button type="button" onClick={handleCopy} className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary">📋 Duplicate</button>
-            <button type="button" onClick={handleDownload} className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary">⬇️ Download</button>
+            <button
+              type="button"
+              onClick={handleRenameStart}
+              className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
+            >
+              📝 Rename
+            </button>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
+            >
+              📋 Duplicate
+            </button>
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
+            >
+              ⬇️ Download
+            </button>
             <div className="my-1 border-t border-default" />
-            <button type="button" onClick={handleContextDelete} className="w-full px-3 py-1.5 text-left text-xs text-red-400 hover:bg-red-500/10">🗑️ Delete</button>
+            <button
+              type="button"
+              onClick={handleContextDelete}
+              className="w-full px-3 py-1.5 text-left text-xs text-red-400 hover:bg-red-500/10"
+            >
+              🗑️ Delete
+            </button>
           </div>
         </>
       )}
@@ -361,7 +420,7 @@ const FilePreviewPanel = ({ preview, isLoading, onClose }: FilePreviewPanelProps
     <div className="flex flex-col border-t border-default">
       <div className="flex items-center justify-between px-3 py-1">
         <span className="text-xs font-medium text-secondary">
-          Preview ({(preview.previewType ?? 'text').toUpperCase()}){preview.truncated && ' — truncated'}
+          Preview ({preview.previewType.toUpperCase()}){preview.truncated && ' — truncated'}
         </span>
         <button
           type="button"
@@ -532,10 +591,10 @@ export const FileBrowser = ({ className = '' }: FileBrowserProps) => {
           <button
             type="button"
             onClick={handleBulkDownload}
-            className="rounded bg-surface-secondary px-2 py-0.5 text-xs text-secondary hover:bg-surface-tertiary"
+            className="rounded bg-accent-primary px-2 py-0.5 text-xs font-medium text-on-accent hover:bg-accent-primary/90"
             title="Download all files"
           >
-            ⬇️ All
+            ↓ All
           </button>
         )}
         <button
