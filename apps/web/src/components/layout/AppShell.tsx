@@ -12,7 +12,10 @@ import { useAgentStore } from '../../stores/agent-store';
 import { useAuthStore } from '../../stores/auth-store';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { useProjectStore } from '../../stores/project-store';
+import { AgentProgressOverlay } from '../agent/AgentProgressOverlay';
 import { CommandBar } from '../agent/CommandBar';
+import { PipelinePreview } from '../agent/PipelinePreview';
+import { PlanApprovalCard } from '../agent/PlanApprovalCard';
 import { ArtifactPanel } from '../artifacts/ArtifactPanel';
 import { CanvasView } from '../canvas/CanvasView';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -69,6 +72,14 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const edges = useCanvasStore((s) => s.edges);
   const projectId = useProjectStore((s) => s.projectId);
   const projectName = useProjectStore((s) => s.projectName);
+
+  // ── Agent store selectors ─────────────────────────────
+  const agentPlan = useAgentStore((s) => s.plan);
+  const agentAutonomy = useAgentStore((s) => s.autonomyLevel);
+  const agentCompletedStepIds = useAgentStore((s) => s.completedSteps);
+  const agentCurrentStepId = useAgentStore((s) => s.currentStepId);
+  const agentStreamedBlocks = useAgentStore((s) => s.streamedBlocks);
+  const agentPlanStatus = useAgentStore((s) => s.planStatus);
 
   // ── Resizable panel hooks ──────────────────────────────
   const {
@@ -194,13 +205,55 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
     setSettingsOpen(false);
   }, []);
 
+  // ── Agent plan callbacks ───────────────────────────────
+  const handleApprovePlan = useCallback(() => {
+    useAgentStore.getState().approvePlan();
+  }, []);
+
+  const handleModifyPlan = useCallback(() => {
+    useAgentStore.getState().setPlanStatus('generating');
+  }, []);
+
+  const handleCancelPlan = useCallback(() => {
+    useAgentStore.getState().reset();
+  }, []);
+
   return (
     <div className={`flex h-screen w-screen flex-col bg-surface ${className}`}>
       {/* ---- Toast notifications ---- */}
       <ToastContainer />
 
       {/* ---- AI Command Bar (floating overlay, Ctrl+K) ---- */}
-      <CommandBar onSubmit={(input) => { useAgentStore.getState().startSession(input); }} />
+      <CommandBar
+        onSubmit={(input) => {
+          useAgentStore.getState().startSession(input);
+        }}
+      />
+
+      {/* ---- Agent: Plan approval card (floating, shows when plan exists) ---- */}
+      {agentPlan && (agentPlanStatus === 'pending-approval' || agentPlanStatus === 'approved') && (
+        <div className="fixed right-8 top-20 z-40 w-80">
+          <PlanApprovalCard
+            plan={agentPlan}
+            autonomyLevel={agentAutonomy}
+            completedStepIds={agentCompletedStepIds}
+            currentStepId={agentCurrentStepId}
+            onApprove={handleApprovePlan}
+            onModify={handleModifyPlan}
+            onCancel={handleCancelPlan}
+          />
+        </div>
+      )}
+
+      {/* ---- Agent: Progress overlay (fixed bottom center, self-hides) ---- */}
+      <AgentProgressOverlay
+        steps={agentPlan?.steps ?? []}
+        completedStepIds={agentCompletedStepIds}
+        currentStepId={agentCurrentStepId}
+      />
+
+      {/* ---- Agent: Pipeline preview bar (fixed bottom, shows on completion) ---- */}
+      <PipelinePreview streamedBlocks={agentStreamedBlocks} />
 
       {/* ---- Top toolbar ---- */}
       <CanvasToolbar onOpenSettings={handleOpenSettings} />
