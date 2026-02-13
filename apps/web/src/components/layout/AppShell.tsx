@@ -8,9 +8,11 @@ import { useEdgeValidation } from '../../hooks/use-edge-validation';
 import { useExecutionArtifacts } from '../../hooks/use-execution-artifacts';
 import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
 import { useResizeHandle } from '../../hooks/use-resize-handle';
+import { useAgentStore } from '../../stores/agent-store';
 import { useAuthStore } from '../../stores/auth-store';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { useProjectStore } from '../../stores/project-store';
+import { CommandBar } from '../agent/CommandBar';
 import { ArtifactPanel } from '../artifacts/ArtifactPanel';
 import { CanvasView } from '../canvas/CanvasView';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -196,6 +198,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
     <div className={`flex h-screen w-screen flex-col bg-surface ${className}`}>
       {/* ---- Toast notifications ---- */}
       <ToastContainer />
+
+      {/* ---- AI Command Bar (floating overlay, Ctrl+K) ---- */}
+      <CommandBar onSubmit={(input) => { useAgentStore.getState().startSession(input); }} />
 
       {/* ---- Top toolbar ---- */}
       <CanvasToolbar onOpenSettings={handleOpenSettings} />

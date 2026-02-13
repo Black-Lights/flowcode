@@ -6,6 +6,7 @@ import { useCanvasStore } from '../../stores/canvas-store';
 import { RUN_MODE } from '../../stores/execution-store';
 import { useHistoryStore } from '../../stores/history-store';
 import { useProjectStore } from '../../stores/project-store';
+import { AgentButton } from '../agent/AgentButton';
 import { ExportDialog } from '../dialogs/ExportDialog';
 
 import { QuotaBar } from './QuotaBar';
@@ -226,6 +227,7 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
         >
           Export
         </button>
+        <AgentButton />
         <QuotaBar />
         {onOpenSettings && (
           <button
