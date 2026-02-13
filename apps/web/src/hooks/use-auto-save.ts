@@ -10,7 +10,7 @@ import { useProjectStore } from '../stores/project-store';
 export const useAutoSave = (delayMs = 5000): void => {
   const isDirty = useProjectStore((s) => s.isDirty);
   const autoSaveEnabled = useProjectStore((s) => s.autoSaveEnabled);
-  const saveToLocal = useProjectStore((s) => s.saveToLocal);
+  const saveProject = useProjectStore((s) => s.saveProject);
   const markDirty = useProjectStore((s) => s.markDirty);
 
   // Track canvas changes → mark project dirty
@@ -27,23 +27,23 @@ export const useAutoSave = (delayMs = 5000): void => {
     if (!isDirty || !autoSaveEnabled) return;
 
     const timer = setTimeout(() => {
-      saveToLocal();
+      saveProject();
     }, delayMs);
 
     return () => {
       clearTimeout(timer);
     };
-  }, [isDirty, autoSaveEnabled, saveToLocal, delayMs]);
+  }, [isDirty, autoSaveEnabled, saveProject, delayMs]);
 
   // Force save on Ctrl+S (dispatched from keyboard shortcuts hook)
   useEffect(() => {
     const handleForceSave = () => {
-      saveToLocal();
+      saveProject();
     };
 
     window.addEventListener('flowcode:force-save', handleForceSave);
     return () => {
       window.removeEventListener('flowcode:force-save', handleForceSave);
     };
-  }, [saveToLocal]);
+  }, [saveProject]);
 };

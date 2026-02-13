@@ -1,9 +1,8 @@
 // Service: Creates a CodeValidatorAIProvider from a Claude API key.
 // Returns null if no key is configured (AI validation disabled).
 
-import type { CodeValidatorAIProvider } from '@flowcode/code-gen';
-
 import { createClaudeProvider } from '@flowcode/ai-client/server';
+import type { CodeValidatorAIProvider } from '@flowcode/code-gen';
 
 /**
  * Creates the AI provider adapter for code validation.

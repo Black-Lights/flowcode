@@ -54,10 +54,10 @@ export const registerAuthRoutes = (app: FastifyInstance, auth: AuthInstance): vo
           }
         });
 
-        return reply.send(body);
+        return await reply.send(body);
       } catch (error: unknown) {
         request.log.error(error, 'Auth handler error');
-        await reply.status(500).send({
+        return await reply.status(500).send({
           success: false,
           error: {
             code: 'AUTH_FAILURE',

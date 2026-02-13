@@ -36,15 +36,15 @@ export const Toast = ({ id, type, message, durationMs }: ToastProps) => {
 
   // Slide-in on mount
   useEffect(() => {
-    const raf = requestAnimationFrame(() => setVisible(true));
-    return () => cancelAnimationFrame(raf);
+    const raf = requestAnimationFrame(() => { setVisible(true); });
+    return () => { cancelAnimationFrame(raf); };
   }, []);
 
   // Auto-dismiss after durationMs
   useEffect(() => {
     timerRef.current = setTimeout(() => {
       setVisible(false);
-      setTimeout(() => removeToast(id), 200);
+      setTimeout(() => { removeToast(id); }, 200);
     }, durationMs);
 
     return () => {
@@ -55,7 +55,7 @@ export const Toast = ({ id, type, message, durationMs }: ToastProps) => {
   const handleDismiss = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     setVisible(false);
-    setTimeout(() => removeToast(id), 200);
+    setTimeout(() => { removeToast(id); }, 200);
   }, [id, removeToast]);
 
   const colors = TOAST_COLORS[type];
