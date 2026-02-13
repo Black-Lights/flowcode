@@ -5,8 +5,8 @@
 
 import { useMemo } from 'react';
 
-import { useAgentStore } from '../../stores/agent-store';
 import type { AgentPlanStep } from '../../stores/agent-store';
+import { useAgentStore } from '../../stores/agent-store';
 
 // ============================================================
 //  Props

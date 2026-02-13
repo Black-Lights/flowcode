@@ -2,8 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EXECUTION_STATUS, PLAN_STATUS, useAgentStore } from '../../stores/agent-store';
 import type { AgentPlan } from '../../stores/agent-store';
+import { EXECUTION_STATUS, PLAN_STATUS, useAgentStore } from '../../stores/agent-store';
 
 // ============================================================
 //  Helpers

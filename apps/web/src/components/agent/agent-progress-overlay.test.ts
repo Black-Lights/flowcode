@@ -3,10 +3,10 @@
 // Tests for AgentProgressOverlay — validates status rendering,
 // progress calculations, and state-dependent visibility.
 
-import { describe, expect, it, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { EXECUTION_STATUS, useAgentStore } from '../../stores/agent-store';
 import type { AgentPlanStep } from '../../stores/agent-store';
+import { EXECUTION_STATUS, useAgentStore } from '../../stores/agent-store';
 
 // ============================================================
 //  Helpers — test the store-driven logic (not DOM rendering)

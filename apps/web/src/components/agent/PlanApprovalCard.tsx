@@ -2,8 +2,8 @@
 
 import { useCallback, useMemo } from 'react';
 
-import { AUTONOMY_LEVEL, useAgentStore } from '../../stores/agent-store';
 import type { AgentPlan, AutonomyLevel } from '../../stores/agent-store';
+import { AUTONOMY_LEVEL, useAgentStore } from '../../stores/agent-store';
 
 import { PlanStepList } from './PlanStepList';
 
