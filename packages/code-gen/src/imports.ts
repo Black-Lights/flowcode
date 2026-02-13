@@ -98,6 +98,17 @@ export const parseImport = (moduleName: string): PythonImport => {
     return alias ? { module: mod, alias } : { module: mod };
   }
 
+  // Instance method call: "pandas.DataFrame.merge" → just import pandas as pd
+  // Detect class names (PascalCase segments like DataFrame, Series, Figure)
+  const hasClassSegment = parts.some(
+    (p, i) => i > 0 && i < parts.length - 1 && /^[A-Z]/.test(p),
+  );
+  if (hasClassSegment) {
+    const topLevel = parts[0]!;
+    const alias = STANDARD_ALIASES[topLevel];
+    return alias ? { module: topLevel, alias } : { module: topLevel };
+  }
+
   // Multi-segment: check if the parent module has a standard alias
   // e.g., "matplotlib.pyplot.plot" → parent is "matplotlib.pyplot" → alias "plt"
   const name = parts[parts.length - 1]!;

@@ -191,7 +191,6 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
   const restoreNode = useCanvasStore((s) => s.restoreNode);
   const addToast = useUiStore((s) => s.addToast);
   const canvasLocked = useUiStore((s) => s.canvasLocked);
-  const toggleCanvasLock = useUiStore((s) => s.toggleCanvasLock);
   const pushSnapshot = useHistoryStore((s) => s.pushSnapshot);
   const { screenToFlowPosition, getNodes } = useReactFlow();
   const { zoom } = useViewport();
@@ -222,7 +221,15 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
       skipNextNodeSync.current = false;
       return;
     }
-    setRfNodes(toRfNodes(storeNodes));
+    // Preserve React Flow's `selected` state so that property edits
+    // (which update store nodes) don't accidentally deselect the node.
+    setRfNodes((prev) => {
+      const selectedSet = new Set(prev.filter((n) => n.selected).map((n) => n.id));
+      return toRfNodes(storeNodes).map((n) => ({
+        ...n,
+        selected: selectedSet.has(n.id),
+      }));
+    });
   }, [storeNodes]);
 
   useEffect(() => {
@@ -528,18 +535,6 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
         <Panel position="bottom-center">
           <div className="flex items-center gap-2 rounded-md border border-default bg-surface px-2 py-1 shadow-sm">
             <span className="text-xs text-secondary">{Math.round(zoom * 100)}%</span>
-            <button
-              type="button"
-              onClick={toggleCanvasLock}
-              className={`rounded px-1.5 py-0.5 text-xs ${
-                canvasLocked
-                  ? 'bg-warning/20 text-warning'
-                  : 'bg-surface-secondary text-tertiary hover:text-secondary'
-              }`}
-              title={canvasLocked ? 'Unlock canvas' : 'Lock canvas'}
-            >
-              {canvasLocked ? '🔒' : '🔓'}
-            </button>
           </div>
         </Panel>
       </ReactFlow>

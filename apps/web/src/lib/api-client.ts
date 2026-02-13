@@ -1,10 +1,7 @@
 // apps/web/src/lib/api-client.ts
 //
 // Lightweight fetch wrapper for FlowCode API calls.
-
-const BASE_URL =
-  (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ??
-  'http://localhost:3001';
+// Uses relative paths so requests go through the Vite dev proxy (/api → localhost:3001).
 
 /** Standard FlowCode API response shape. */
 interface ApiResponse<T> {
@@ -20,7 +17,7 @@ interface ApiResponse<T> {
  * @throws Error if the response indicates failure
  */
 export async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`);
+  const res = await fetch(path, { credentials: 'include' });
   const json: unknown = await res.json();
   const body = json as ApiResponse<T>;
   if (!body.success || !body.data) {
@@ -37,10 +34,11 @@ export async function apiGet<T>(path: string): Promise<T> {
  * @throws Error if the response indicates failure
  */
 export async function apiPost<T>(path: string, payload: unknown): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    credentials: 'include',
   });
   const json: unknown = await res.json();
   const body = json as ApiResponse<T>;

@@ -19,11 +19,26 @@ export const registerQuotaRoutes = (app: FastifyInstance, quotaService: QuotaSer
    * Returns: { success: true, data: QuotaUsage }
    */
   app.get('/api/v1/quota', async (request: FastifyRequest, reply: FastifyReply) => {
-    const userId = (request.headers['x-user-id'] as string | undefined) ?? 'anonymous';
+    const userId = request.user?.id ?? (request.headers['x-user-id'] as string | undefined) ?? 'anonymous';
+    const tier = (request.user?.tier as string | undefined) ?? 'free';
 
     try {
       const usage = await quotaService.getUsage(userId);
-      return await reply.send({ success: true, data: usage });
+      let credits: { creditsUsed: number; creditsLimit: number };
+      try {
+        credits = await quotaService.getCreditUsage(userId, tier);
+      } catch {
+        // Fall back to defaults if credit lookup fails
+        credits = { creditsUsed: 0, creditsLimit: 50 };
+      }
+      return await reply.send({
+        success: true,
+        data: {
+          ...usage,
+          creditsUsed: credits.creditsUsed,
+          creditsLimit: credits.creditsLimit,
+        },
+      });
     } catch {
       return await reply.status(500).send({
         success: false,

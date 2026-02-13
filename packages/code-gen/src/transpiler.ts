@@ -247,33 +247,61 @@ const generateNodeCode = (
   const inputPorts = ports.filter((p) => p.direction === 'input');
   const inputMap = edgeLookup.get(node.id) ?? new Map<string, string>();
 
+  // Detect instance method calls (e.g. pandas.DataFrame.to_csv, pandas.DataFrame.merge)
+  const isMethodCall = /\.DataFrame\.|\.Series\./i.test(moduleName);
+  const methodName = isMethodCall ? moduleName.split('.').pop()! : null;
+
   // Build parameter string from node parameters
-  const paramParts: string[] = [];
+  const inputArgs: string[] = [];
 
   // First, add connected input ports as positional/keyword args
   for (const port of inputPorts) {
     const connectedVar = inputMap.get(port.id);
     if (connectedVar) {
-      paramParts.push(connectedVar);
+      inputArgs.push(connectedVar);
     } else if (port.required && port.defaultValue !== undefined) {
-      paramParts.push(formatPythonValue(port.defaultValue));
+      inputArgs.push(formatPythonValue(port.defaultValue));
     }
   }
 
-  // Then add configured parameters as keyword args
+  // Then add configured parameters — 'filepath' as positional, rest as keyword
+  const positionalParamArgs: string[] = [];
+  const paramArgs: string[] = [];
   for (const param of parameters) {
     if (param.value !== undefined && param.value !== null && param.value !== '') {
-      paramParts.push(`${param.name}=${formatPythonValue(param.value)}`);
+      if (param.id === 'filepath') {
+        // filepath is always the first positional argument (not named)
+        positionalParamArgs.push(formatPythonValue(param.value));
+      } else {
+        // Use explicit pythonName if provided, otherwise convert kebab-case → snake_case
+        const pyName = (param as { pythonName?: string }).pythonName ?? param.id.replace(/-/g, '_');
+        paramArgs.push(`${pyName}=${formatPythonValue(param.value)}`);
+      }
     }
   }
-
-  // Determine the callable expression
-  const callable = resolveCallable(moduleName);
-  const argsStr = paramParts.join(', ');
 
   // Generate comment with node label
   const comment = `# ${node.data.label} (${moduleName})`;
-  const statement = `${varName} = ${callable}(${argsStr})`;
+
+  let statement: string;
+  if (isMethodCall && methodName && inputArgs.length > 0) {
+    // Instance method: first input is the object, rest are method args
+    const objectVar = inputArgs[0]!;
+    const restArgs = [...inputArgs.slice(1), ...positionalParamArgs, ...paramArgs].join(', ');
+    statement = `${varName} = ${objectVar}.${methodName}(${restArgs})`;
+  } else if (isMethodCall && methodName) {
+    // Instance method but no connected self-object — fall back to module-level call
+    // e.g. pandas.DataFrame.merge → pd.merge(...)
+    const topLevel = moduleName.split('.')[0]!;
+    const prefix = ALIASES[topLevel] ?? topLevel;
+    const argsStr = [...inputArgs, ...positionalParamArgs, ...paramArgs].join(', ');
+    statement = `${varName} = ${prefix}.${methodName}(${argsStr})`;
+  } else {
+    // Module-level function: all args are passed to the callable
+    const callable = resolveCallable(moduleName);
+    const argsStr = [...inputArgs, ...positionalParamArgs, ...paramArgs].join(', ');
+    statement = `${varName} = ${callable}(${argsStr})`;
+  }
 
   return { code: `${comment}\n${statement}` };
 };

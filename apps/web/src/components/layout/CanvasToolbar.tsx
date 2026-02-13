@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useExecution } from '../../hooks/use-execution';
 import { useUndoRedo } from '../../hooks/use-undo-redo';
@@ -17,33 +17,79 @@ import { QuotaBar } from './QuotaBar';
 
 interface CanvasToolbarProps {
   className?: string;
+  onOpenSettings?: () => void;
 }
 
 // ============================================================
 //  CanvasToolbar Component
 // ============================================================
 
-export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
-  const resetGraph = useCanvasStore((s) => s.resetGraph);
+export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarProps) => {
   const nodes = useCanvasStore((s) => s.nodes);
   const canUndo = useHistoryStore((s) => s.canUndo);
   const canRedo = useHistoryStore((s) => s.canRedo);
   const isDirty = useProjectStore((s) => s.isDirty);
   const lastSavedAt = useProjectStore((s) => s.lastSavedAt);
   const projectName = useProjectStore((s) => s.projectName);
+  const setProjectName = useProjectStore((s) => s.setProjectName);
   const saveToLocal = useProjectStore((s) => s.saveToLocal);
+  const saveAsProject = useProjectStore((s) => s.saveAsProject);
   const { handleUndo, handleRedo } = useUndoRedo();
   const { isRunning, runPipeline, stopPipeline } = useExecution();
-  const [runMenuOpen, setRunMenuOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(projectName);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const handleNameClick = useCallback(() => {
+    setNameDraft(projectName);
+    setEditingName(true);
+  }, [projectName]);
+
+  const handleNameCommit = useCallback(() => {
+    const trimmed = nameDraft.trim();
+    if (trimmed && trimmed !== projectName) {
+      setProjectName(trimmed);
+    }
+    setEditingName(false);
+  }, [nameDraft, projectName, setProjectName]);
+
+  const handleNameKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        handleNameCommit();
+      } else if (e.key === 'Escape') {
+        setEditingName(false);
+      }
+    },
+    [handleNameCommit],
+  );
+
+  useEffect(() => {
+    if (editingName && nameInputRef.current) {
+      nameInputRef.current.focus();
+      nameInputRef.current.select();
+    }
+  }, [editingName]);
+
+  const createNewProject = useProjectStore((s) => s.createNewProject);
 
   const handleNew = useCallback(() => {
-    resetGraph();
-  }, [resetGraph]);
+    // Auto-save current work before creating new
+    saveToLocal();
+    createNewProject();
+  }, [saveToLocal, createNewProject]);
 
   const handleSave = useCallback(() => {
     saveToLocal();
   }, [saveToLocal]);
+
+  const handleSaveAs = useCallback(() => {
+    const newName = window.prompt('Save project as:', `${projectName} (copy)`);
+    if (newName?.trim()) {
+      saveAsProject(newName.trim());
+    }
+  }, [projectName, saveAsProject]);
 
   const handleRunClick = useCallback(() => {
     if (isRunning) {
@@ -54,16 +100,11 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
   }, [isRunning, runPipeline, stopPipeline]);
 
   const handleRunMode = useCallback(
-    (mode: RunMode) => {
-      setRunMenuOpen(false);
-      runPipeline(mode);
+    (_mode: RunMode) => {
+      runPipeline(RUN_MODE.ALL);
     },
     [runPipeline],
   );
-
-  const handleToggleRunMenu = useCallback(() => {
-    setRunMenuOpen((prev) => !prev);
-  }, []);
 
   const handleExportOpen = useCallback(() => {
     setExportOpen(true);
@@ -80,7 +121,27 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
       {/* Left: project-level actions */}
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold text-primary">FlowCode</span>
-        <span className="text-xs text-secondary">{projectName}</span>
+        {editingName ? (
+          <input
+            ref={nameInputRef}
+            type="text"
+            value={nameDraft}
+            onChange={(e) => { setNameDraft(e.target.value); }}
+            onBlur={handleNameCommit}
+            onKeyDown={handleNameKeyDown}
+            className="rounded border border-accent bg-surface px-1 text-xs text-primary outline-none"
+            style={{ width: `${Math.max(nameDraft.length, 8)}ch` }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={handleNameClick}
+            className="cursor-text rounded px-1 text-xs text-secondary hover:bg-surface-secondary hover:text-primary"
+            title="Click to rename pipeline"
+          >
+            {projectName}
+          </button>
+        )}
         <button
           type="button"
           onClick={handleNew}
@@ -94,6 +155,14 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
           className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary"
         >
           Save
+        </button>
+        <button
+          type="button"
+          onClick={handleSaveAs}
+          className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary"
+          title="Save a copy with a new name"
+        >
+          Save As
         </button>
         {isDirty && <span className="text-xs text-warning">●</span>}
         {lastSavedAt && (
@@ -134,10 +203,10 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
               type="button"
               onClick={handleRunClick}
               disabled={nodes.length === 0 && !isRunning}
-              className={`flex items-center gap-1 rounded-l-md px-3 py-1.5 text-xs font-medium text-white transition-colors disabled:opacity-50 ${
+              className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium text-white transition-colors disabled:opacity-50 ${
                 isRunning ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
               }`}
-              title={isRunning ? 'Stop execution' : 'Run All'}
+              title={isRunning ? 'Stop execution' : 'Run pipeline'}
             >
               {isRunning ? (
                 <>
@@ -155,51 +224,7 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
                 </>
               )}
             </button>
-            {!isRunning && (
-              <button
-                type="button"
-                onClick={handleToggleRunMenu}
-                disabled={nodes.length === 0}
-                className="flex items-center rounded-r-md border-l border-green-700 bg-green-600 px-2 text-xs text-white hover:bg-green-700 disabled:opacity-50"
-                aria-label="Run mode options"
-              >
-                <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M7 10l5 5 5-5z" />
-                </svg>
-              </button>
-            )}
           </div>
-          {runMenuOpen && !isRunning && (
-            <div className="absolute right-0 top-full z-50 mt-1 w-40 rounded-md border border-default bg-surface shadow-lg">
-              <button
-                type="button"
-                onClick={() => {
-                  handleRunMode(RUN_MODE.ALL);
-                }}
-                className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
-              >
-                ▶ Run All
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleRunMode(RUN_MODE.SELECTED);
-                }}
-                className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
-              >
-                ▶ Run Selected
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleRunMode(RUN_MODE.FROM_HERE);
-                }}
-                className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
-              >
-                ▶ Run From Here
-              </button>
-            </div>
-          )}
         </div>
         <button
           type="button"
@@ -210,6 +235,19 @@ export const CanvasToolbar = ({ className = '' }: CanvasToolbarProps) => {
           Export
         </button>
         <QuotaBar />
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="rounded-md bg-surface-secondary p-1.5 text-secondary hover:bg-surface-tertiary hover:text-primary"
+            title="Settings"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* Export Dialog */}

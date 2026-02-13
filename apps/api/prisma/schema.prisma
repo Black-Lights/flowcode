@@ -1,5 +1,5 @@
-// FlowCode — Prisma Schema
-// PostgreSQL database for projects, quotas, and knowledge patterns
+// FlowCode — Prisma Schema (Phase 2A)
+// PostgreSQL database
 
 generator client {
   provider = "prisma-client"
@@ -11,11 +11,88 @@ datasource db {
 }
 
 // ============================================================
+//  User — FlowCode user account
+// ============================================================
+
+model User {
+  id            String   @id
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  name          String?
+  image         String?
+  tier          String   @default("free")
+  role          String   @default("user")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  projects  Project[]
+  quota     UserQuota?
+  apiKeys   UserApiKey[]
+  knowledge KnowledgePattern[]
+  files     WorkspaceFile[]
+  sessions  Session[]
+  accounts  Account[]
+}
+
+// ============================================================
+//  Better Auth — Session (managed by Better Auth)
+// ============================================================
+
+model Session {
+  id        String   @id
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+//  Better Auth — Account (OAuth accounts, managed by Better Auth)
+// ============================================================
+
+model Account {
+  id                    String    @id
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  idToken               String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+//  Better Auth — Verification (email/token verification)
+// ============================================================
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ============================================================
 //  Project — user pipeline graphs
 // ============================================================
 
 model Project {
-  id          String   @id @default(cuid())
+  id          String   @id
   name        String
   description String   @default("")
   language    String   @default("python")
@@ -23,34 +100,81 @@ model Project {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   userId      String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // ============================================================
-//  Quota — per-user AI token tracking (Phase 1B, schema ready now)
+//  UserQuota — per-user AI credit tracking
 // ============================================================
 
 model UserQuota {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  tokensUsed  Int      @default(0)
-  tokensLimit Int      @default(5000)
-  periodStart DateTime @default(now())
-  periodEnd   DateTime
-  tier        String   @default("free")
+  id           String   @id
+  userId       String   @unique
+  creditsUsed  Int      @default(0)
+  creditsLimit Int      @default(50)
+  tokensUsed   Int      @default(0)
+  tokensLimit  Int      @default(5000)
+  periodStart  DateTime @default(now())
+  periodEnd    DateTime
+  tier         String   @default("free")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // ============================================================
-//  Knowledge Base — user patterns (Phase 2A, schema ready now)
+//  UserApiKey — BYOK encrypted API keys
+// ============================================================
+
+model UserApiKey {
+  id           String   @id
+  userId       String
+  provider     String
+  encryptedKey String
+  keyHint      String
+  iv           String
+  authTag      String
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}
+
+// ============================================================
+//  WorkspaceFile — user uploaded files
+// ============================================================
+
+model WorkspaceFile {
+  id           String   @id
+  userId       String
+  filename     String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  s3Key        String   @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ============================================================
+//  KnowledgePattern — user behavior patterns
 // ============================================================
 
 model KnowledgePattern {
-  id          String   @id @default(cuid())
+  id          String   @id
   userId      String
-  patternType String   // 'block-cooccurrence', 'parameter-preference', 'connection-pattern', 'error-resolution'
+  patternType String
   patternData Json
   frequency   Int      @default(1)
   lastUsedAt  DateTime @default(now())
   createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, patternType])
   @@index([userId, lastUsedAt])

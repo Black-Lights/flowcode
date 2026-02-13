@@ -2,8 +2,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import type { QuotaUsage } from '@flowcode/types';
-import { QuotaExceededError } from '@flowcode/types';
+import type { CreditUsage, QuotaUsage } from '@flowcode/types';
+import { MONTHLY_CREDIT_LIMITS, QuotaExceededError } from '@flowcode/types';
 
 import { createQuotaService, TIER_LIMITS } from './quota-service';
 
@@ -18,6 +18,8 @@ const createMockDeps = (usage: QuotaUsage | null = null) => ({
     getQuotaUsage: vi.fn().mockResolvedValue(usage),
     updateQuotaUsage: vi.fn().mockResolvedValue(undefined),
     resetQuotaIfExpired: vi.fn().mockResolvedValue(undefined),
+    getCreditUsage: vi.fn().mockResolvedValue(null),
+    updateCreditUsage: vi.fn().mockResolvedValue(undefined),
   },
   cache: {
     get: vi.fn().mockResolvedValue(null),
@@ -201,6 +203,135 @@ describe('QuotaService', () => {
       expect(TIER_LIMITS.pro).toBe(50_000);
       expect(TIER_LIMITS.team).toBe(200_000);
       expect(TIER_LIMITS['self-hosted']).toBe(Infinity);
+    });
+  });
+
+  // ============================================================
+  //  Credit-Based Methods (Week 17)
+  // ============================================================
+
+  describe('checkCredits', () => {
+    it('should allow when credits are within limit', async () => {
+      const creditUsage: CreditUsage = {
+        userId: USER_ID,
+        creditsUsed: 10,
+        creditsLimit: 50,
+        tier: 'free',
+        periodStart: new Date().toISOString(),
+        periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      };
+      const deps = createMockDeps();
+      deps.db.getCreditUsage = vi.fn().mockResolvedValue(creditUsage);
+      const service = createQuotaService(deps);
+
+      const result = await service.checkCredits(USER_ID, 'free', 'standard');
+      expect(result.creditsUsed).toBe(10);
+      expect(result.creditsLimit).toBe(50);
+    });
+
+    it('should throw QuotaExceededError when credits would exceed limit', async () => {
+      const creditUsage: CreditUsage = {
+        userId: USER_ID,
+        creditsUsed: 49,
+        creditsLimit: 50,
+        tier: 'free',
+        periodStart: new Date().toISOString(),
+        periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      };
+      const deps = createMockDeps();
+      deps.db.getCreditUsage = vi.fn().mockResolvedValue(creditUsage);
+      const service = createQuotaService(deps);
+
+      // standard = 3 credits, 49 + 3 = 52 > 50
+      await expect(service.checkCredits(USER_ID, 'free', 'standard')).rejects.toThrow(
+        QuotaExceededError,
+      );
+    });
+
+    it('should allow heavy operation when enough credits remain', async () => {
+      const creditUsage: CreditUsage = {
+        userId: USER_ID,
+        creditsUsed: 30,
+        creditsLimit: 50,
+        tier: 'free',
+        periodStart: new Date().toISOString(),
+        periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      };
+      const deps = createMockDeps();
+      deps.db.getCreditUsage = vi.fn().mockResolvedValue(creditUsage);
+      const service = createQuotaService(deps);
+
+      // heavy = 10 credits, 30 + 10 = 40 <= 50
+      const result = await service.checkCredits(USER_ID, 'free', 'heavy');
+      expect(result.creditsUsed).toBe(30);
+    });
+
+    it('should return default usage when no credit record exists', async () => {
+      const deps = createMockDeps();
+      deps.db.getCreditUsage = vi.fn().mockResolvedValue(null);
+      const service = createQuotaService(deps);
+
+      const result = await service.checkCredits(USER_ID, 'pro', 'light');
+      expect(result.creditsUsed).toBe(0);
+      expect(result.creditsLimit).toBe(500);
+    });
+  });
+
+  describe('recordCredits', () => {
+    it('should call updateCreditUsage with correct weight', async () => {
+      const deps = createMockDeps();
+      deps.db.updateCreditUsage = vi.fn().mockResolvedValue(undefined);
+      const service = createQuotaService(deps);
+
+      await service.recordCredits(USER_ID, 'standard');
+      expect(deps.db.updateCreditUsage).toHaveBeenCalledWith(USER_ID, 3);
+    });
+
+    it('should record heavy credits (10 weight)', async () => {
+      const deps = createMockDeps();
+      deps.db.updateCreditUsage = vi.fn().mockResolvedValue(undefined);
+      const service = createQuotaService(deps);
+
+      await service.recordCredits(USER_ID, 'heavy');
+      expect(deps.db.updateCreditUsage).toHaveBeenCalledWith(USER_ID, 10);
+    });
+  });
+
+  describe('getCreditUsage', () => {
+    it('should return existing credit usage', async () => {
+      const creditUsage: CreditUsage = {
+        userId: USER_ID,
+        creditsUsed: 25,
+        creditsLimit: 50,
+        tier: 'free',
+        periodStart: new Date().toISOString(),
+        periodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      };
+      const deps = createMockDeps();
+      deps.db.getCreditUsage = vi.fn().mockResolvedValue(creditUsage);
+      const service = createQuotaService(deps);
+
+      const result = await service.getCreditUsage(USER_ID, 'free');
+      expect(result.creditsUsed).toBe(25);
+    });
+
+    it('should return defaults when no record exists', async () => {
+      const deps = createMockDeps();
+      deps.db.getCreditUsage = vi.fn().mockResolvedValue(null);
+      const service = createQuotaService(deps);
+
+      const result = await service.getCreditUsage(USER_ID, 'pro');
+      expect(result.creditsUsed).toBe(0);
+      expect(result.creditsLimit).toBe(500);
+    });
+  });
+
+  describe('MONTHLY_CREDIT_LIMITS', () => {
+    it('should have correct credit limits for all tiers', () => {
+      expect(MONTHLY_CREDIT_LIMITS.free).toBe(50);
+      expect(MONTHLY_CREDIT_LIMITS.pro).toBe(500);
+      expect(MONTHLY_CREDIT_LIMITS.team).toBe(500);
+      expect(MONTHLY_CREDIT_LIMITS['self-hosted']).toBe(Infinity);
     });
   });
 });

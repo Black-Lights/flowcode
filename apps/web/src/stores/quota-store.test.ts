@@ -12,6 +12,8 @@ const resetStore = () => {
   useQuotaStore.setState({
     tokensUsed: 0,
     tokensLimit: 5_000,
+    creditsUsed: 0,
+    creditsLimit: 50,
     tier: 'free',
     periodEnd: '',
     loading: false,
@@ -34,6 +36,8 @@ describe('useQuotaStore', () => {
 
     expect(state.tokensUsed).toBe(0);
     expect(state.tokensLimit).toBe(5_000);
+    expect(state.creditsUsed).toBe(0);
+    expect(state.creditsLimit).toBe(50);
     expect(state.tier).toBe('free');
     expect(state.loading).toBe(false);
     expect(state.error).toBeNull();
@@ -121,6 +125,80 @@ describe('useQuotaStore', () => {
     await useQuotaStore.getState().fetchQuota();
 
     expect(useQuotaStore.getState().error).toBe('Network error');
+    expect(useQuotaStore.getState().loading).toBe(false);
+  });
+
+  // ============================================================
+  //  Credit-based (Week 17)
+  // ============================================================
+
+  it('should record credit usage optimistically', () => {
+    useQuotaStore.getState().recordCreditUsage(3);
+
+    expect(useQuotaStore.getState().creditsUsed).toBe(3);
+  });
+
+  it('should accumulate credit usage', () => {
+    useQuotaStore.getState().recordCreditUsage(1);
+    useQuotaStore.getState().recordCreditUsage(10);
+
+    expect(useQuotaStore.getState().creditsUsed).toBe(11);
+  });
+
+  it('should update credits from fetchQuota when server includes them', async () => {
+    const mockData = {
+      tokensUsed: 100,
+      tokensLimit: 5_000,
+      creditsUsed: 37,
+      creditsLimit: 50,
+      tier: 'free',
+      periodEnd: '2026-03-01T00:00:00.000Z',
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ data: mockData }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await useQuotaStore.getState().fetchQuota();
+
+    const state = useQuotaStore.getState();
+    expect(state.creditsUsed).toBe(37);
+    expect(state.creditsLimit).toBe(50);
+  });
+
+  it('should fetch credits from dedicated endpoint', async () => {
+    const mockData = {
+      creditsUsed: 42,
+      creditsLimit: 500,
+      tier: 'pro',
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ data: mockData }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await useQuotaStore.getState().fetchCredits();
+
+    const state = useQuotaStore.getState();
+    expect(state.creditsUsed).toBe(42);
+    expect(state.creditsLimit).toBe(500);
+    expect(state.tier).toBe('pro');
+    expect(state.loading).toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/quota/credits');
+  });
+
+  it('should set error on failed fetchCredits', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      json: () => Promise.resolve({}),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await useQuotaStore.getState().fetchCredits();
+
+    expect(useQuotaStore.getState().error).toBe('Failed to fetch credits');
     expect(useQuotaStore.getState().loading).toBe(false);
   });
 });

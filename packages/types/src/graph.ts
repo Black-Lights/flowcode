@@ -123,7 +123,9 @@ export interface Port {
 export interface Parameter {
   id: string;
   name: string;
-  type: 'string' | 'number' | 'boolean' | 'select' | 'code';
+  /** Actual Python kwarg name. Falls back to id (kebab→snake) if omitted. */
+  pythonName?: string;
+  type: 'string' | 'number' | 'boolean' | 'select' | 'code' | 'file_picker';
   value: unknown;
   options?: string[];
   description: string;
@@ -209,7 +211,8 @@ export const PortSchema = z.object({
 export const ParameterSchema = z.object({
   id: z.string(),
   name: z.string(),
-  type: z.enum(['string', 'number', 'boolean', 'select', 'code']),
+  pythonName: z.string().optional(),
+  type: z.enum(['string', 'number', 'boolean', 'select', 'code', 'file_picker']),
   value: z.unknown(),
   options: z.array(z.string()).optional(),
   description: z.string(),

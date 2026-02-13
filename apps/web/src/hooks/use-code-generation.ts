@@ -44,12 +44,10 @@ export const useCodeGeneration = () => {
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
     try {
-      const apiUrl =
-        (import.meta.env.VITE_FLOWCODE_API_URL as string | undefined) ?? 'http://localhost:3001';
-
-      const response = await fetch(`${apiUrl}/api/v1/code/generate`, {
+      const response = await fetch('/api/v1/code/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ graph }),
       });
 
@@ -88,5 +86,15 @@ export const useCodeGeneration = () => {
     }
   }, []);
 
-  return { ...state, generateCode } as const;
+  const clearCode = useCallback(() => {
+    setState({
+      code: '',
+      blockMappings: [],
+      requirements: [],
+      isLoading: false,
+      error: null,
+    });
+  }, []);
+
+  return { ...state, generateCode, clearCode } as const;
 };

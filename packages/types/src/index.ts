@@ -14,6 +14,12 @@ export * from './ai/provider';
 export * from './api/contracts';
 export * from './api/quota';
 
+// Auth types (Phase 2A)
+export * from './api/auth';
+
+// File/workspace types (Phase 2A)
+export * from './api/files';
+
 // Tool interface
 export * from './tools';
 

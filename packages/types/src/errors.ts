@@ -60,3 +60,42 @@ export class QuotaExceededError extends FlowCodeError {
     this.name = 'QuotaExceededError';
   }
 }
+
+/** Thrown when a request lacks valid authentication. */
+export class AuthenticationError extends FlowCodeError {
+  constructor(message: string = 'Authentication required', context?: Record<string, unknown>) {
+    super(message, 'AUTHENTICATION_ERROR', context);
+    this.name = 'AuthenticationError';
+  }
+}
+
+/** Thrown when an authenticated user lacks permission. */
+export class AuthorizationError extends FlowCodeError {
+  constructor(message: string = 'Insufficient permissions', context?: Record<string, unknown>) {
+    super(message, 'AUTHORIZATION_ERROR', context);
+    this.name = 'AuthorizationError';
+  }
+}
+
+/** Thrown when a user exceeds their file storage quota. */
+export class StorageQuotaExceededError extends FlowCodeError {
+  constructor(
+    public readonly bytesUsed: number,
+    public readonly bytesLimit: number,
+  ) {
+    super(
+      `Storage quota exceeded: ${String(Math.round(bytesUsed / 1024 / 1024))}MB / ${String(Math.round(bytesLimit / 1024 / 1024))}MB used.`,
+      'STORAGE_QUOTA_EXCEEDED',
+      { bytesUsed, bytesLimit },
+    );
+    this.name = 'StorageQuotaExceededError';
+  }
+}
+
+/** Thrown when an uploaded file fails validation. */
+export class FileValidationError extends FlowCodeError {
+  constructor(message: string, context?: Record<string, unknown>) {
+    super(message, 'FILE_VALIDATION_ERROR', context);
+    this.name = 'FileValidationError';
+  }
+}

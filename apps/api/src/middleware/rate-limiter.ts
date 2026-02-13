@@ -4,7 +4,26 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { QuotaExceededError } from '@flowcode/types';
 
+import type { PrismaClient } from '../generated/prisma/client';
+import { getByokKey } from '../routes/api-keys';
 import type { QuotaService } from '../services/quota-service';
+
+// ============================================================
+//  BYOK Provider Detection
+// ============================================================
+
+/**
+ * Extracts the AI provider from the request body or route.
+ * @param request - The Fastify request
+ * @returns Provider name or undefined
+ */
+const getRequestedProvider = (request: FastifyRequest): string | undefined => {
+  const body = request.body as Record<string, unknown> | undefined;
+  if (body && typeof body['provider'] === 'string') return body['provider'];
+
+  // Fallback: default to 'claude' for now
+  return 'claude';
+};
 
 // ============================================================
 //  Rate Limiter — pre-handler hook
@@ -14,18 +33,35 @@ import type { QuotaService } from '../services/quota-service';
  * Creates a Fastify preHandler that checks user quota before AI operations.
  * Applied ONLY to `/api/v1/ai/*` routes.
  *
- * Flow: extract user → checkQuota → allow or 429.
+ * If the user has a BYOK key for the requested provider, quota is bypassed
+ * and the decrypted key is attached to the request for downstream use.
  *
- * @param deps - Requires a QuotaService instance
+ * Flow: extract user → check BYOK → (bypass or checkQuota) → allow or 429.
+ *
+ * @param deps - Requires a QuotaService instance and optionally Prisma for BYOK
  * @returns Fastify preHandler hook
  */
 export const createRateLimiter = (deps: {
   readonly quotaService: Pick<QuotaService, 'checkQuota'>;
+  readonly prisma?: PrismaClient;
 }): ((request: FastifyRequest, reply: FastifyReply) => Promise<void>) => {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    // Extract user from headers (placeholder — auth is Phase 3B)
-    const userId = (request.headers['x-user-id'] as string | undefined) ?? 'anonymous';
-    const tier = (request.headers['x-user-tier'] as string | undefined) ?? 'free';
+    // Extract user from auth middleware (attached in Phase 2A)
+    const userId = request.user?.id ?? 'anonymous';
+    const tier = request.user?.tier ?? 'free';
+
+    // ── BYOK Check: if user has their own key, skip quota ──
+    if (deps.prisma && userId !== 'anonymous') {
+      const provider = getRequestedProvider(request);
+      if (provider) {
+        const byokKey = await getByokKey(deps.prisma, userId, provider);
+        if (byokKey) {
+          // Attach decrypted key for AI service to use
+          (request as unknown as Record<string, unknown>).byokApiKey = byokKey;
+          return; // Skip quota check — user pays their own provider
+        }
+      }
+    }
 
     try {
       await deps.quotaService.checkQuota(userId, tier);
@@ -63,7 +99,7 @@ export const createUsageRecorder = (deps: {
   readonly quotaService: Pick<QuotaService, 'recordUsage'>;
 }): ((request: FastifyRequest) => Promise<void>) => {
   return async (request: FastifyRequest): Promise<void> => {
-    const userId = (request.headers['x-user-id'] as string | undefined) ?? 'anonymous';
+    const userId = request.user?.id ?? 'anonymous';
 
     // AI route handlers store tokensUsed on the request context
     const tokensUsed = (request as unknown as Record<string, unknown>).tokensUsed;

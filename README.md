@@ -104,22 +104,22 @@ See [docs/adr/](docs/adr/) for all Architecture Decision Records:
 
 ## Project Status
 
-### Current Stats (after Phase 1C)
+### Current Stats (after Phase 2A)
 
-| Metric                 | Value                                                                                                                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| React Components       | 25+ across 5 directories                                                                                                                       |
-| Custom Hooks           | 8 (useAutoSave, useCodeGeneration, useEdgeValidation, useExecution, useExecutionArtifacts, useKeyboardShortcuts, useModuleSearch, useUndoRedo) |
-| Zustand Stores         | 7 (canvas, history, project, ui, artifact, quota, execution)                                                                                   |
-| Graph Engine Functions | 11 exported (validate, traverse, compile)                                                                                                      |
-| AI Client              | Claude provider, model router, response cache, 3 prompt templates                                                                              |
-| Agentic Layer          | ReAct loop + tool registry + 7 real tools                                                                                                      |
-| Code-Gen               | Full graph-to-Python transpiler, imports resolver, naming strategy                                                                             |
-| API Routes             | 11 (health, AI gen/validate, quota, PyPI, code-gen/export, execution start/stop/stream/status)                                                 |
-| Module Index           | 50 curated + dynamic PyPI discovery                                                                                                            |
-| Test Cases             | 555 (all passing)                                                                                                                              |
-| Turbo Build Tasks      | 13/13 passing                                                                                                                                  |
-| Lint Errors            | 0                                                                                                                                              |
+| Metric                 | Value                                                                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React Components       | 30+ across 8 directories                                                                                                                                                   |
+| Custom Hooks           | 12+ (useAutoSave, useAuth, useCodeGeneration, useEdgeValidation, useExecution, useExecutionArtifacts, useKeyboardShortcuts, useModuleSearch, useResizeHandle, useUndoRedo) |
+| Zustand Stores         | 9 (canvas, history, project, ui, artifact, quota, execution, auth, workspace)                                                                                              |
+| Graph Engine Functions | 11 exported (validate, traverse, compile)                                                                                                                                  |
+| AI Client              | Claude provider, model router, response cache, 3 prompt templates                                                                                                          |
+| Agentic Layer          | ReAct loop + tool registry + 7 real tools + 5 stubs (Phase 2B)                                                                                                             |
+| Code-Gen               | Full graph-to-Python transpiler, imports resolver, naming strategy                                                                                                         |
+| API Routes             | 22+ (health, AI, auth, api-keys, quota, files, PyPI, code-gen/export, execution)                                                                                           |
+| Module Index           | 50 curated + dynamic PyPI discovery                                                                                                                                        |
+| Test Cases             | 712 (all passing)                                                                                                                                                          |
+| Turbo Build Tasks      | All passing                                                                                                                                                                |
+| Lint Errors            | 0                                                                                                                                                                          |
 
 ### Phase Roadmap
 
@@ -129,14 +129,19 @@ See [docs/adr/](docs/adr/) for all Architecture Decision Records:
 | 1A    | Core Canvas & Block System              | ✅ Complete | `v0.2.0` |
 | 1B    | AI Integration with Agentic Loop        | ✅ Complete | `v0.3.0` |
 | 1C    | Code Generation & Execution             | ✅ Complete | `v0.4.0` |
-| 2A    | Authentication, Workspace & File System | 🔜 Next     |          |
-| 2B    | Agentic NL Pipeline Builder             | Planned     |          |
+| 2A    | Authentication, Workspace & File System | ✅ Complete | `v0.5.0` |
+| 2B    | Agentic NL Pipeline Builder             | 🔜 Next     |          |
+| 2C    | Advanced Export + Pipeline Health       | Planned     |          |
 | 3A    | Desktop Companion (Tauri)               | Planned     |          |
 | 3B    | Collaboration & MCP                     | Planned     |          |
 | 3C    | VS Code Extension                       | Planned     |          |
 
-### What Works Today (after Phase 1C)
+### What Works Today (after Phase 2A)
 
+- **Authentication:** GitHub + Google OAuth via Better Auth, session management, protected routes, auth guard
+- **BYOK (Bring Your Own Key):** Encrypted API key storage (AES-256-GCM), auto-routing, quota bypass for own keys
+- **Workspace Files:** S3/MinIO file storage, upload/download/preview, Docker sandbox mounting, Data Source blocks, file picker
+- **Credit-Based Quota:** Request-based credits (Light=1, Standard=3, Heavy=10), BullMQ priority queues, QuotaBar
 - **Visual Pipeline Building:** Drag modules from a searchable library onto the canvas, connect them with type-validated edges, configure parameters in the property editor
 - **AI Block Generation:** Search any Python module → static index (instant) or PyPI discovery (AI-generated) → block with typed ports and confidence badges
 - **ReAct Agentic Loop:** Generic agentic loop with planner, executor, observer — max 10 iterations, 5s per step, 7 real tools
@@ -144,7 +149,8 @@ See [docs/adr/](docs/adr/) for all Architecture Decision Records:
 - **Code Generation:** Full graph-to-Python transpiler — topological execution, imports resolver, naming strategy, code preview + export
 - **Execution Engine:** Docker sandbox with WebSocket streaming, console output panel, 3 run modes (full/selection/quick), execution status per block
 - **Artifact System:** Full CRUD artifact store, validation reports, confidence scores, code preview artifacts, execution summary artifacts
-- **Quota Management:** Per-user token tracking, rate limiter middleware, QuotaBar in toolbar, tier system (Free/Pro/Team/BYOK)
+- **Per-Project Persistence:** .fc files save/restore full session state (canvas, execution output, artifacts)
+- **Resizable Panels:** Drag-to-resize left sidebar, right sidebar, and bottom panel
 - **Canvas Features:** Undo/redo (50-entry), auto-save to localStorage, keyboard shortcuts, selection, custom bezier edges, minimap, zoom controls
 - **Dark Theme:** Full Catppuccin Mocha–inspired design token system via Tailwind CSS v4
 
@@ -161,6 +167,9 @@ See [docs/adr/](docs/adr/) for all Architecture Decision Records:
 | [Phase 1C Context](docs/Phase_1C_Context.md)                  | Phase 1C scope & starting state          |
 | [Phase 2A Guide](docs/Phase_2A_Implementation_Guide.md)       | Phase 2A implementation details          |
 | [Phase 2A Context](docs/Phase_2A_Context.md)                  | Phase 2A scope & starting state          |
+| [Phase 2B Guide](docs/Phase_2B_Implementation_Guide.md)       | Phase 2B implementation details          |
+| [Phase 2B Context](docs/Phase_2B_Context.md)                  | Phase 2B scope & starting state          |
+| [Phase 2B Progress](docs/Phase_2B_Progress.md)                | Phase 2B task-by-task progress tracker   |
 
 ## License
 

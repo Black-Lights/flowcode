@@ -32,7 +32,14 @@ const createMockReply = () => ({
 describe('registerQuotaRoutes', () => {
   it('should register GET /api/v1/quota route', () => {
     const app = createMockApp();
-    const quotaService = { getUsage: vi.fn(), checkQuota: vi.fn(), recordUsage: vi.fn() };
+    const quotaService = {
+      getUsage: vi.fn(),
+      checkQuota: vi.fn(),
+      recordUsage: vi.fn(),
+      checkCredits: vi.fn(),
+      recordCredits: vi.fn(),
+      getCreditUsage: vi.fn(),
+    };
 
     registerQuotaRoutes(app as never, quotaService);
 
@@ -53,6 +60,9 @@ describe('registerQuotaRoutes', () => {
       getUsage: vi.fn().mockResolvedValue(usage),
       checkQuota: vi.fn(),
       recordUsage: vi.fn(),
+      checkCredits: vi.fn(),
+      recordCredits: vi.fn(),
+      getCreditUsage: vi.fn(),
     };
 
     registerQuotaRoutes(app as never, quotaService);
@@ -74,6 +84,9 @@ describe('registerQuotaRoutes', () => {
       getUsage: vi.fn().mockResolvedValue({ tokensUsed: 0 }),
       checkQuota: vi.fn(),
       recordUsage: vi.fn(),
+      checkCredits: vi.fn(),
+      recordCredits: vi.fn(),
+      getCreditUsage: vi.fn(),
     };
 
     registerQuotaRoutes(app as never, quotaService);
@@ -94,6 +107,9 @@ describe('registerQuotaRoutes', () => {
       getUsage: vi.fn().mockRejectedValue(new Error('DB down')),
       checkQuota: vi.fn(),
       recordUsage: vi.fn(),
+      checkCredits: vi.fn(),
+      recordCredits: vi.fn(),
+      getCreditUsage: vi.fn(),
     };
 
     registerQuotaRoutes(app as never, quotaService);

@@ -23,25 +23,25 @@ interface QuotaBarProps {
 // ============================================================
 
 export const QuotaBar = ({ className = '' }: QuotaBarProps) => {
-  const tokensUsed = useQuotaStore((s) => s.tokensUsed);
-  const tokensLimit = useQuotaStore((s) => s.tokensLimit);
+  const creditsUsed = useQuotaStore((s) => s.creditsUsed);
+  const creditsLimit = useQuotaStore((s) => s.creditsLimit);
   const tier = useQuotaStore((s) => s.tier);
   const error = useQuotaStore((s) => s.error);
-  const fetchQuota = useQuotaStore((s) => s.fetchQuota);
+  const fetchCredits = useQuotaStore((s) => s.fetchCredits);
 
   const handleRetry = useCallback(() => {
-    void fetchQuota();
-  }, [fetchQuota]);
+    void fetchCredits();
+  }, [fetchCredits]);
 
   useEffect(() => {
-    void fetchQuota();
+    void fetchCredits();
     const interval = setInterval(() => {
-      void fetchQuota();
+      void fetchCredits();
     }, REFRESH_INTERVAL_MS);
     return () => {
       clearInterval(interval);
     };
-  }, [fetchQuota]);
+  }, [fetchCredits]);
 
   // Error state — show retry button
   if (error) {
@@ -55,16 +55,18 @@ export const QuotaBar = ({ className = '' }: QuotaBarProps) => {
     );
   }
 
-  const percentage = tokensLimit > 0 ? Math.min((tokensUsed / tokensLimit) * 100, 100) : 0;
+  const percentage = creditsLimit > 0 ? Math.min((creditsUsed / creditsLimit) * 100, 100) : 0;
   const isNearLimit = percentage >= NEAR_LIMIT_THRESHOLD;
   const isOverLimit = percentage >= OVER_LIMIT_THRESHOLD;
 
   const barColor = isOverLimit ? 'bg-red-500' : isNearLimit ? 'bg-amber-400' : 'bg-emerald-500';
 
+  const tierLabel = tier.charAt(0).toUpperCase() + tier.slice(1);
+
   return (
-    <div className={`flex items-center gap-2 text-xs ${className}`} title={`${tier} tier`}>
+    <div className={`flex items-center gap-2 text-xs ${className}`} title={`${tierLabel} tier`}>
       <span className="text-secondary">
-        {tokensUsed.toLocaleString()}/{tokensLimit.toLocaleString()}
+        {creditsUsed} / {creditsLimit} credits used ({tierLabel})
       </span>
       <div className="h-1.5 w-20 rounded-full bg-surface-secondary">
         <div
@@ -72,6 +74,16 @@ export const QuotaBar = ({ className = '' }: QuotaBarProps) => {
           style={{ width: `${String(percentage)}%` }}
         />
       </div>
+      {isNearLimit && !isOverLimit && (
+        <a href="/settings" className="text-accent-primary hover:underline">
+          Upgrade →
+        </a>
+      )}
+      {isOverLimit && (
+        <a href="/settings" className="text-red-400 hover:underline">
+          Upgrade →
+        </a>
+      )}
     </div>
   );
 };

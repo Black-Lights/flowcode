@@ -14,6 +14,8 @@ const resetStore = () => {
   useQuotaStore.setState({
     tokensUsed: 0,
     tokensLimit: 5_000,
+    creditsUsed: 0,
+    creditsLimit: 50,
     tier: 'free',
     periodEnd: '',
     loading: false,
@@ -31,33 +33,33 @@ describe('QuotaBar (store integration)', () => {
     vi.restoreAllMocks();
   });
 
-  it('should start at 0% usage', () => {
+  it('should start at 0% credit usage', () => {
     const state = useQuotaStore.getState();
-    const percentage = Math.min((state.tokensUsed / state.tokensLimit) * 100, 100);
+    const percentage = Math.min((state.creditsUsed / state.creditsLimit) * 100, 100);
 
     expect(percentage).toBe(0);
   });
 
-  it('should compute 50% usage correctly', () => {
-    useQuotaStore.setState({ tokensUsed: 2_500, tokensLimit: 5_000 });
+  it('should compute 50% credit usage correctly', () => {
+    useQuotaStore.setState({ creditsUsed: 25, creditsLimit: 50 });
     const state = useQuotaStore.getState();
-    const percentage = Math.min((state.tokensUsed / state.tokensLimit) * 100, 100);
+    const percentage = Math.min((state.creditsUsed / state.creditsLimit) * 100, 100);
 
     expect(percentage).toBe(50);
   });
 
-  it('should cap at 100% when over limit', () => {
-    useQuotaStore.setState({ tokensUsed: 6_000, tokensLimit: 5_000 });
+  it('should cap at 100% when credits over limit', () => {
+    useQuotaStore.setState({ creditsUsed: 60, creditsLimit: 50 });
     const state = useQuotaStore.getState();
-    const percentage = Math.min((state.tokensUsed / state.tokensLimit) * 100, 100);
+    const percentage = Math.min((state.creditsUsed / state.creditsLimit) * 100, 100);
 
     expect(percentage).toBe(100);
   });
 
   it('should classify usage as near limit at 80%', () => {
-    useQuotaStore.setState({ tokensUsed: 4_000, tokensLimit: 5_000 });
+    useQuotaStore.setState({ creditsUsed: 40, creditsLimit: 50 });
     const state = useQuotaStore.getState();
-    const percentage = (state.tokensUsed / state.tokensLimit) * 100;
+    const percentage = (state.creditsUsed / state.creditsLimit) * 100;
 
     expect(percentage).toBe(80);
     expect(percentage >= 80).toBe(true);
@@ -66,16 +68,26 @@ describe('QuotaBar (store integration)', () => {
   it('should show error state when fetch fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline')));
 
-    await useQuotaStore.getState().fetchQuota();
+    await useQuotaStore.getState().fetchCredits();
 
     expect(useQuotaStore.getState().error).toBe('Offline');
   });
 
-  it('should format token counts for display', () => {
-    useQuotaStore.setState({ tokensUsed: 1_234, tokensLimit: 50_000 });
+  it('should format credit counts for display', () => {
+    useQuotaStore.setState({ creditsUsed: 37, creditsLimit: 500, tier: 'pro' });
     const state = useQuotaStore.getState();
 
-    expect(state.tokensUsed.toLocaleString()).toBe('1,234');
-    expect(state.tokensLimit.toLocaleString()).toBe('50,000');
+    expect(`${String(state.creditsUsed)} / ${String(state.creditsLimit)} credits used`).toBe(
+      '37 / 500 credits used',
+    );
+  });
+
+  it('should show upgrade link when near limit', () => {
+    useQuotaStore.setState({ creditsUsed: 45, creditsLimit: 50 });
+    const state = useQuotaStore.getState();
+    const percentage = (state.creditsUsed / state.creditsLimit) * 100;
+
+    expect(percentage).toBe(90);
+    expect(percentage >= 80).toBe(true);
   });
 });

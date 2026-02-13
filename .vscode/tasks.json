@@ -1,0 +1,33 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Start API Server",
+			"type": "shell",
+			"command": "cd apps/api && node --env-file=../../.env --import=tsx src/index.ts",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Start Vite Dev",
+			"type": "shell",
+			"command": "cd apps/web && npx vite --port 5173",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Start Vite Dev",
+			"type": "shell",
+			"command": "cd apps/web && npx vite --port 5173",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Vite Dev Server",
+			"type": "shell",
+			"command": "cd apps/web && npx vite --port 5173",
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

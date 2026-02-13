@@ -42,10 +42,6 @@ export const useExecution = (): UseExecutionReturn => {
 
   const wsRef = useRef<WebSocket | null>(null);
 
-  const getApiUrl = useCallback((): string => {
-    return (import.meta.env.VITE_FLOWCODE_API_URL as string | undefined) ?? 'http://localhost:3001';
-  }, []);
-
   const runPipeline = useCallback(
     (mode: RunMode) => {
       if (isRunning) return;
@@ -70,22 +66,34 @@ export const useExecution = (): UseExecutionReturn => {
       // Determine which node IDs are in scope
       const nodeIds = mode === 'selected' ? selectedNodeIds : nodes.map((n) => n.id);
 
-      const apiUrl = getApiUrl();
-
       // POST to start execution
       void (async () => {
         try {
-          const response = await fetch(`${apiUrl}/api/v1/execute`, {
+          const response = await fetch('/api/v1/execute', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({ graph }),
           });
 
-          const result = (await response.json()) as {
+          // Guard against empty / non-JSON responses
+          const text = await response.text();
+          if (!text) {
+            failExecution('Server returned an empty response — is the API running?');
+            return;
+          }
+
+          let result: {
             success: boolean;
             data?: { executionId: string };
             error?: { code: string; message: string };
           };
+          try {
+            result = JSON.parse(text) as typeof result;
+          } catch {
+            failExecution(`Server error (${String(response.status)}): ${text.slice(0, 200)}`);
+            return;
+          }
 
           if (!result.success || !result.data) {
             failExecution(result.error?.message ?? 'Execution failed to start');
@@ -96,8 +104,8 @@ export const useExecution = (): UseExecutionReturn => {
           startExecution(executionId, mode, nodeIds);
 
           // Connect WebSocket for streaming output
-          const wsUrl = apiUrl.replace(/^http/, 'ws');
-          const ws = new WebSocket(`${wsUrl}/api/v1/execute/stream?executionId=${executionId}`);
+          const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+          const ws = new WebSocket(`${wsProto}://${window.location.host}/api/v1/execute/stream?executionId=${executionId}`);
           wsRef.current = ws;
 
           ws.onmessage = (event) => {
@@ -143,7 +151,6 @@ export const useExecution = (): UseExecutionReturn => {
       selectedNodeIds,
       projectId,
       projectName,
-      getApiUrl,
       startExecution,
       appendOutput,
       completeExecution,
@@ -156,8 +163,6 @@ export const useExecution = (): UseExecutionReturn => {
     const executionId = useExecutionStore.getState().executionId;
     if (!executionId) return;
 
-    const apiUrl = getApiUrl();
-
     // Close WebSocket
     if (wsRef.current) {
       wsRef.current.close();
@@ -165,14 +170,15 @@ export const useExecution = (): UseExecutionReturn => {
     }
 
     // POST to stop execution
-    void fetch(`${apiUrl}/api/v1/execute/stop`, {
+    void fetch('/api/v1/execute/stop', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ executionId }),
     });
 
     stopExecution();
-  }, [isRunning, getApiUrl, stopExecution]);
+  }, [isRunning, stopExecution]);
 
   return { isRunning, runPipeline, stopPipeline };
 };
