@@ -3,10 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useExecution } from '../../hooks/use-execution';
 import { useUndoRedo } from '../../hooks/use-undo-redo';
 import { useCanvasStore } from '../../stores/canvas-store';
-import type { RunMode } from '../../stores/execution-store';
 import { RUN_MODE } from '../../stores/execution-store';
 import { useHistoryStore } from '../../stores/history-store';
 import { useProjectStore } from '../../stores/project-store';
+import { AgentButton } from '../agent/AgentButton';
 import { ExportDialog } from '../dialogs/ExportDialog';
 
 import { QuotaBar } from './QuotaBar';
@@ -32,7 +32,7 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
   const lastSavedAt = useProjectStore((s) => s.lastSavedAt);
   const projectName = useProjectStore((s) => s.projectName);
   const setProjectName = useProjectStore((s) => s.setProjectName);
-  const saveToLocal = useProjectStore((s) => s.saveToLocal);
+  const saveProject = useProjectStore((s) => s.saveProject);
   const saveAsProject = useProjectStore((s) => s.saveAsProject);
   const { handleUndo, handleRedo } = useUndoRedo();
   const { isRunning, runPipeline, stopPipeline } = useExecution();
@@ -76,13 +76,13 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
 
   const handleNew = useCallback(() => {
     // Auto-save current work before creating new
-    saveToLocal();
+    saveProject();
     createNewProject();
-  }, [saveToLocal, createNewProject]);
+  }, [saveProject, createNewProject]);
 
   const handleSave = useCallback(() => {
-    saveToLocal();
-  }, [saveToLocal]);
+    saveProject();
+  }, [saveProject]);
 
   const handleSaveAs = useCallback(() => {
     const newName = window.prompt('Save project as:', `${projectName} (copy)`);
@@ -98,13 +98,6 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
       runPipeline(RUN_MODE.ALL);
     }
   }, [isRunning, runPipeline, stopPipeline]);
-
-  const handleRunMode = useCallback(
-    (_mode: RunMode) => {
-      runPipeline(RUN_MODE.ALL);
-    },
-    [runPipeline],
-  );
 
   const handleExportOpen = useCallback(() => {
     setExportOpen(true);
@@ -130,7 +123,7 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
             onBlur={handleNameCommit}
             onKeyDown={handleNameKeyDown}
             className="rounded border border-accent bg-surface px-1 text-xs text-primary outline-none"
-            style={{ width: `${Math.max(nameDraft.length, 8)}ch` }}
+            style={{ width: `${String(Math.max(nameDraft.length, 8))}ch` }}
           />
         ) : (
           <button
@@ -234,6 +227,7 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
         >
           Export
         </button>
+        <AgentButton />
         <QuotaBar />
         {onOpenSettings && (
           <button

@@ -93,7 +93,7 @@ export const parseImport = (moduleName: string): PythonImport => {
 
   if (parts.length === 1) {
     // Top-level module: "pandas" → import pandas as pd
-    const mod = parts[0]!;
+    const mod = parts[0] ?? moduleName;
     const alias = STANDARD_ALIASES[mod];
     return alias ? { module: mod, alias } : { module: mod };
   }
@@ -104,14 +104,14 @@ export const parseImport = (moduleName: string): PythonImport => {
     (p, i) => i > 0 && i < parts.length - 1 && /^[A-Z]/.test(p),
   );
   if (hasClassSegment) {
-    const topLevel = parts[0]!;
+    const topLevel = parts[0] ?? moduleName;
     const alias = STANDARD_ALIASES[topLevel];
     return alias ? { module: topLevel, alias } : { module: topLevel };
   }
 
   // Multi-segment: check if the parent module has a standard alias
   // e.g., "matplotlib.pyplot.plot" → parent is "matplotlib.pyplot" → alias "plt"
-  const name = parts[parts.length - 1]!;
+  const name = parts[parts.length - 1] ?? '';
   const parentModule = parts.slice(0, -1).join('.');
 
   if (STANDARD_ALIASES[parentModule]) {

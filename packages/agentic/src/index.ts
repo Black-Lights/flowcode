@@ -4,12 +4,19 @@
 export { MAX_ITERATIONS, STEP_TIMEOUT_MS, runReActLoop } from './agent';
 export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
-export { observe } from './observer';
+export { observe, observeAI, observeRuleBased } from './observer';
 export type { Observation } from './observer';
-export { createPlan } from './planner';
+export { createAIPlan, createPlan, createRuleBasedPlan } from './planner';
 export type { AgentPlan, PlanStep } from './planner';
-export { AI_TIER, selectTier } from './router';
-export type { AiTier } from './router';
+export {
+  AI_TASK_TYPE,
+  AI_TIER,
+  isCloudOnly,
+  isMediumComplexity,
+  isRuleBasedTask,
+  selectTier,
+} from './router';
+export type { AiTaskType, AiTier, RouterContext } from './router';
 
 // Tool registry
 export * from './tools/tool-registry';
@@ -27,7 +34,8 @@ export { generateCodeTool } from './tools/generate-code';
 export { knowledgeBaseTool } from './tools/knowledge-base';
 export { predictDataShapeTool } from './tools/predict-data-shape';
 export { removeBlockTool } from './tools/remove-block';
-export { searchModulesTool } from './tools/search-modules';
+export { createSearchModulesTool, searchModulesTool } from './tools/search-modules';
+export type { SearchModulesDeps } from './tools/search-modules';
 export {
   createSuggestFixTool,
   suggestFixInputSchema,

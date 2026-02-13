@@ -95,7 +95,7 @@ export const useQuotaStore = create<QuotaState & QuotaActions>()(
         state.error = null;
       });
       try {
-        const response = await fetch('/api/v1/quota', { credentials: 'include' });
+        const response = await fetch('/api/v1/quota/credits');
         if (!response.ok) throw new Error('Failed to fetch credits');
         const json: unknown = await response.json();
         const body = json as {

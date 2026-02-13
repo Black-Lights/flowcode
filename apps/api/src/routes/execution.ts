@@ -280,7 +280,7 @@ export const registerExecutionRoutes = (
     for (const buffered of execution.buffer) {
       if (buffered.event === 'output') onOutput(buffered.data as ExecutionOutputEvent);
       else if (buffered.event === 'error') onError(buffered.data as ExecutionErrorEvent);
-      else if (buffered.event === 'complete') onComplete(buffered.data as ExecutionCompleteEvent);
+      else onComplete(buffered.data as ExecutionCompleteEvent);
     }
     execution.buffer.length = 0;
 

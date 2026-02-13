@@ -140,7 +140,7 @@ export const createCodeValidator = (
       const responseText = await Promise.race([
         provider.complete(prompt),
         new Promise<never>((_resolve, reject) => {
-          setTimeout(() => reject(new Error('AI validation timed out')), timeoutMs);
+          setTimeout(() => { reject(new Error('AI validation timed out')); }, timeoutMs);
         }),
       ]);
 
@@ -156,9 +156,12 @@ export const createCodeValidator = (
         fixedCode?: string | null;
       };
 
+      const validSeverities = new Set(['error', 'warning', 'info']);
       const issues: CodeValidationIssue[] = (parsed.issues ?? []).map((i) => ({
         line: i.line,
-        severity: (i.severity as 'error' | 'warning' | 'info') ?? 'warning',
+        severity: validSeverities.has(i.severity)
+          ? (i.severity as 'error' | 'warning' | 'info')
+          : 'warning',
         message: i.message,
         fix: i.fix,
       }));

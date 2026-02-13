@@ -266,7 +266,7 @@ describe('transpileGraph', () => {
     const result = transpileGraph(makeGraph([n1, n2], [makeEdge('n1', 'n2')]));
     expect(result.blockMappings).toHaveLength(2);
     const [m1, m2] = result.blockMappings;
-    expect(m1!.startLine).toBeLessThan(m2!.startLine);
+    expect(m1?.startLine).toBeLessThan(m2?.startLine ?? Infinity);
   });
 
   it('throws on cyclic graph', () => {

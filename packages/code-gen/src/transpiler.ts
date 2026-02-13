@@ -249,7 +249,7 @@ const generateNodeCode = (
 
   // Detect instance method calls (e.g. pandas.DataFrame.to_csv, pandas.DataFrame.merge)
   const isMethodCall = /\.DataFrame\.|\.Series\./i.test(moduleName);
-  const methodName = isMethodCall ? moduleName.split('.').pop()! : null;
+  const methodName = isMethodCall ? (moduleName.split('.').pop() ?? null) : null;
 
   // Build parameter string from node parameters
   const inputArgs: string[] = [];
@@ -273,8 +273,9 @@ const generateNodeCode = (
         // filepath is always the first positional argument (not named)
         positionalParamArgs.push(formatPythonValue(param.value));
       } else {
-        // Use explicit pythonName if provided, otherwise convert kebab-case → snake_case
-        const pyName = (param as { pythonName?: string }).pythonName ?? param.id.replace(/-/g, '_');
+        // Use explicit pythonName if provided, then name, then id (kebab→snake)
+        const pyName = (param as { pythonName?: string }).pythonName
+          ?? (param.name.replace(/-/g, '_') || param.id.replace(/-/g, '_'));
         paramArgs.push(`${pyName}=${formatPythonValue(param.value)}`);
       }
     }
@@ -286,13 +287,13 @@ const generateNodeCode = (
   let statement: string;
   if (isMethodCall && methodName && inputArgs.length > 0) {
     // Instance method: first input is the object, rest are method args
-    const objectVar = inputArgs[0]!;
+    const objectVar = inputArgs[0] ?? '';
     const restArgs = [...inputArgs.slice(1), ...positionalParamArgs, ...paramArgs].join(', ');
     statement = `${varName} = ${objectVar}.${methodName}(${restArgs})`;
   } else if (isMethodCall && methodName) {
     // Instance method but no connected self-object — fall back to module-level call
     // e.g. pandas.DataFrame.merge → pd.merge(...)
-    const topLevel = moduleName.split('.')[0]!;
+    const topLevel = moduleName.split('.')[0] ?? moduleName;
     const prefix = ALIASES[topLevel] ?? topLevel;
     const argsStr = [...inputArgs, ...positionalParamArgs, ...paramArgs].join(', ');
     statement = `${varName} = ${prefix}.${methodName}(${argsStr})`;
@@ -317,11 +318,11 @@ const resolveCallable = (moduleName: string): string => {
   const parts = moduleName.split('.');
 
   if (parts.length === 1) {
-    return ALIASES[parts[0]!] ?? parts[0]!;
+    return ALIASES[parts[0] ?? ''] ?? parts[0] ?? moduleName;
   }
 
   // Multi-part: check if parent has alias
-  const functionName = parts[parts.length - 1]!;
+  const functionName = parts[parts.length - 1] ?? '';
   const parentModule = parts.slice(0, -1).join('.');
 
   if (ALIASES[parentModule]) {

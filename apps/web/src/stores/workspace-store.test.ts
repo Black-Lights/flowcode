@@ -121,7 +121,8 @@ describe('workspace-store', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
-        json: () => Promise.resolve({ success: true, data: files }),
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify({ success: true, data: files })),
       }),
     );
 
@@ -145,7 +146,8 @@ describe('workspace-store', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
-        json: () => Promise.resolve({ success: true, data: usage }),
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify({ success: true, data: usage })),
       }),
     );
 

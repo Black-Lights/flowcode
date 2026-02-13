@@ -2,6 +2,7 @@ import { useReactFlow } from '@xyflow/react';
 import { useEffect } from 'react';
 
 import { useCanvasStore } from '../stores/canvas-store';
+import { useUiStore } from '../stores/ui-store';
 
 import { useUndoRedo, useUndoableAction } from './use-undo-redo';
 
@@ -98,10 +99,10 @@ export const useKeyboardShortcuts = (): void => {
         return;
       }
 
-      // ---- Command bar placeholder: Ctrl+K ----
+      // ---- Command bar: Ctrl+K ----
       if (ctrl && e.key === 'k') {
         e.preventDefault();
-        // Phase 2A — command palette will be wired here
+        useUiStore.getState().toggleCommandBar();
       }
     };
 

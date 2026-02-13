@@ -20,7 +20,7 @@ export const registerQuotaRoutes = (app: FastifyInstance, quotaService: QuotaSer
    */
   app.get('/api/v1/quota', async (request: FastifyRequest, reply: FastifyReply) => {
     const userId = request.user?.id ?? (request.headers['x-user-id'] as string | undefined) ?? 'anonymous';
-    const tier = (request.user?.tier as string | undefined) ?? 'free';
+    const tier = request.user?.tier ?? 'free';
 
     try {
       const usage = await quotaService.getUsage(userId);
