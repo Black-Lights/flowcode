@@ -285,19 +285,19 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
       {agentPlan &&
         !planCardDismissed &&
         (agentPlanStatus === 'pending-approval' || agentPlanStatus === 'approved') && (
-        <div className="fixed right-8 top-20 z-40 w-80">
-          <PlanApprovalCard
-            plan={agentPlan}
-            autonomyLevel={agentAutonomy}
-            completedStepIds={agentCompletedStepIds}
-            currentStepId={agentCurrentStepId}
-            onApprove={handleApprovePlan}
-            onModify={handleModifyPlan}
-            onCancel={handleCancelPlan}
-            onDismiss={handleDismissPlan}
-          />
-        </div>
-      )}
+          <div className="fixed right-8 top-20 z-40 w-80">
+            <PlanApprovalCard
+              plan={agentPlan}
+              autonomyLevel={agentAutonomy}
+              completedStepIds={agentCompletedStepIds}
+              currentStepId={agentCurrentStepId}
+              onApprove={handleApprovePlan}
+              onModify={handleModifyPlan}
+              onCancel={handleCancelPlan}
+              onDismiss={handleDismissPlan}
+            />
+          </div>
+        )}
 
       {/* ---- Agent: Progress overlay (fixed bottom center, self-hides) ---- */}
       <AgentProgressOverlay
