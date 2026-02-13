@@ -8,8 +8,15 @@ export { observe, observeAI, observeRuleBased } from './observer';
 export type { Observation } from './observer';
 export { createAIPlan, createPlan, createRuleBasedPlan } from './planner';
 export type { AgentPlan, PlanStep } from './planner';
-export { AI_TIER, selectTier } from './router';
-export type { AiTier } from './router';
+export {
+  AI_TASK_TYPE,
+  AI_TIER,
+  isCloudOnly,
+  isMediumComplexity,
+  isRuleBasedTask,
+  selectTier,
+} from './router';
+export type { AiTaskType, AiTier, RouterContext } from './router';
 
 // Tool registry
 export * from './tools/tool-registry';
