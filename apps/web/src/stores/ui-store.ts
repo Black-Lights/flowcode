@@ -22,6 +22,7 @@ interface ToastItem {
 interface UiState {
   toasts: ToastItem[];
   canvasLocked: boolean;
+  commandBarOpen: boolean;
 }
 
 // ============================================================
@@ -32,6 +33,9 @@ interface UiActions {
   addToast: (toast: Omit<ToastItem, 'id'>) => void;
   removeToast: (id: string) => void;
   toggleCanvasLock: () => void;
+  openCommandBar: () => void;
+  closeCommandBar: () => void;
+  toggleCommandBar: () => void;
 }
 
 // ============================================================
@@ -43,6 +47,7 @@ export const useUiStore = create<UiState & UiActions>()(
     // ----- initial state -----
     toasts: [],
     canvasLocked: false,
+    commandBarOpen: false,
 
     // ----- actions -----
     addToast: (toast) => {
@@ -60,6 +65,24 @@ export const useUiStore = create<UiState & UiActions>()(
     toggleCanvasLock: () => {
       set((draft) => {
         draft.canvasLocked = !draft.canvasLocked;
+      });
+    },
+
+    openCommandBar: () => {
+      set((draft) => {
+        draft.commandBarOpen = true;
+      });
+    },
+
+    closeCommandBar: () => {
+      set((draft) => {
+        draft.commandBarOpen = false;
+      });
+    },
+
+    toggleCommandBar: () => {
+      set((draft) => {
+        draft.commandBarOpen = !draft.commandBarOpen;
       });
     },
   })),
