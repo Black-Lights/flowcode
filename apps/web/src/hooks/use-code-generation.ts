@@ -86,5 +86,15 @@ export const useCodeGeneration = () => {
     }
   }, []);
 
-  return { ...state, generateCode } as const;
+  const clearCode = useCallback(() => {
+    setState({
+      code: '',
+      blockMappings: [],
+      requirements: [],
+      isLoading: false,
+      error: null,
+    });
+  }, []);
+
+  return { ...state, generateCode, clearCode } as const;
 };

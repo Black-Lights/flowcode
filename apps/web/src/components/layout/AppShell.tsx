@@ -68,15 +68,24 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const projectName = useProjectStore((s) => s.projectName);
 
   // Code generation hook
-  const { code, blockMappings, isLoading: codeLoading, generateCode } = useCodeGeneration();
+  const {
+    code,
+    blockMappings,
+    isLoading: codeLoading,
+    generateCode,
+    clearCode,
+  } = useCodeGeneration();
 
   // Auto-trigger code generation when canvas graph changes (debounced)
   const codeGenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (codeGenTimerRef.current) clearTimeout(codeGenTimerRef.current);
 
-    // Skip when canvas is empty
-    if (nodes.length === 0) return;
+    // Clear generated code when canvas is empty
+    if (nodes.length === 0) {
+      clearCode();
+      return;
+    }
 
     codeGenTimerRef.current = setTimeout(() => {
       const graph: FlowGraph = {
@@ -99,7 +108,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
     return () => {
       if (codeGenTimerRef.current) clearTimeout(codeGenTimerRef.current);
     };
-  }, [nodes, edges, projectId, projectName, generateCode]);
+  }, [nodes, edges, projectId, projectName, generateCode, clearCode]);
 
   // Re-validate edges when nodes change
   useEdgeValidation();
@@ -168,7 +177,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
                   <button
                     key={tab}
                     type="button"
-                    onClick={() => { setActiveLeftTab(tab); }}
+                    onClick={() => {
+                      setActiveLeftTab(tab);
+                    }}
                     className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                       activeLeftTab === tab
                         ? 'bg-surface-secondary text-primary'

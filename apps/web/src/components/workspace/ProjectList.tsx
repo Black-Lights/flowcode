@@ -225,9 +225,9 @@ export const ProjectList = ({ className = '' }: ProjectListProps) => {
     createNewProject();
   }, [saveProject, createNewProject]);
 
-  // Sort by most recently saved
-  const sorted = [...projectList].sort(
-    (a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime(),
+  // Sort alphabetically by name (stable, avoids flicker on save)
+  const sorted = [...projectList].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
   );
 
   return (
