@@ -118,9 +118,27 @@ const startSession = (input: StartSessionInput): StartSessionResult => {
         id: planId,
         goal: input.goal,
         steps: [
-          { id: s1Id, toolName: 'create_block', input: { category: 'data-source' }, description: 'Create data source block', order: 1 },
-          { id: s2Id, toolName: 'create_block', input: { category: 'data-transform' }, description: 'Create transform block', order: 2 },
-          { id: s3Id, toolName: 'connect_ports', input: {}, description: 'Connect source to transform', order: 3 },
+          {
+            id: s1Id,
+            toolName: 'create_block',
+            input: { category: 'data-source' },
+            description: 'Create data source block',
+            order: 1,
+          },
+          {
+            id: s2Id,
+            toolName: 'create_block',
+            input: { category: 'data-transform' },
+            description: 'Create transform block',
+            order: 2,
+          },
+          {
+            id: s3Id,
+            toolName: 'connect_ports',
+            input: {},
+            description: 'Connect source to transform',
+            order: 3,
+          },
         ],
         reasoning: `Analysed goal: "${input.goal}". Creating a 2-block pipeline with a data source feeding into a transform.`,
         createdAt: new Date().toISOString(),
@@ -187,7 +205,14 @@ const approvePlan = (sessionId: string): boolean => {
             description: 'Load input data',
             category: 'data-source',
             ports: [
-              { id: `${nodeAId}-out`, label: 'output', direction: 'output', dataType: 'dataframe', required: false, description: 'Output data' },
+              {
+                id: 'out',
+                label: 'output',
+                direction: 'output',
+                dataType: 'dataframe',
+                required: false,
+                description: 'Output data',
+              },
             ],
             parameters: [],
             aiGenerated: true,
@@ -217,8 +242,22 @@ const approvePlan = (sessionId: string): boolean => {
             description: 'Transform data',
             category: 'data-transform',
             ports: [
-              { id: `${nodeBId}-in`, label: 'input', direction: 'input', dataType: 'dataframe', required: true, description: 'Input data' },
-              { id: `${nodeBId}-out`, label: 'output', direction: 'output', dataType: 'dataframe', required: false, description: 'Output data' },
+              {
+                id: 'in',
+                label: 'input',
+                direction: 'input',
+                dataType: 'dataframe',
+                required: true,
+                description: 'Input data',
+              },
+              {
+                id: 'out',
+                label: 'output',
+                direction: 'output',
+                dataType: 'dataframe',
+                required: false,
+                description: 'Output data',
+              },
             ],
             parameters: [],
             aiGenerated: true,
@@ -241,9 +280,9 @@ const approvePlan = (sessionId: string): boolean => {
         edge: {
           id: edgeId,
           source: nodeAId,
-          sourceHandle: `${nodeAId}-out`,
+          sourceHandle: `${nodeAId}-output-out`,
           target: nodeBId,
-          targetHandle: `${nodeBId}-in`,
+          targetHandle: `${nodeBId}-input-in`,
           validated: true,
           validationLevel: 'ok',
         },
@@ -294,5 +333,13 @@ const removeSession = (sessionId: string): void => {
   activeSessions.delete(sessionId);
 };
 
-export { activeSessions, approvePlan, cancelSession, drainBuffer, getSession, removeSession, startSession };
+export {
+  activeSessions,
+  approvePlan,
+  cancelSession,
+  drainBuffer,
+  getSession,
+  removeSession,
+  startSession,
+};
 export type { AgentSession, BufferedEvent, StartSessionInput, StartSessionResult };

@@ -69,6 +69,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [activeBottomTab, setActiveBottomTab] = useState<BottomTab>('cache');
   const [activeLeftTab, setActiveLeftTab] = useState<LeftTab>('modules');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [planCardDismissed, setPlanCardDismissed] = useState(false);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const nodes = useCanvasStore((s) => s.nodes);
   const edges = useCanvasStore((s) => s.edges);
@@ -82,6 +83,15 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const agentCurrentStepId = useAgentStore((s) => s.currentStepId);
   const agentStreamedBlocks = useAgentStore((s) => s.streamedBlocks);
   const agentPlanStatus = useAgentStore((s) => s.planStatus);
+
+  // Reset plan card visibility when a new plan arrives
+  const prevPlanIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (agentPlan && agentPlan.id !== prevPlanIdRef.current) {
+      prevPlanIdRef.current = agentPlan.id;
+      setPlanCardDismissed(false);
+    }
+  }, [agentPlan]);
 
   // ── Resizable panel hooks ──────────────────────────────
   const {
@@ -187,7 +197,8 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
   // Connect to agent WebSocket when a session is active
   const agentSessionId = useAgentStore((s) => s.sessionId);
-  useAgentStream(agentSessionId);
+  const { approvePlan: wsApprovePlan, cancelSession: wsCancelSession } =
+    useAgentStream(agentSessionId);
 
   // Auto-open right panel when a node is selected
   useEffect(() => {
@@ -217,7 +228,8 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   // ── Agent plan callbacks ───────────────────────────────
   const handleApprovePlan = useCallback(() => {
     useAgentStore.getState().approvePlan();
-  }, []);
+    wsApprovePlan();
+  }, [wsApprovePlan]);
 
   const handleModifyPlan = useCallback(() => {
     useAgentStore.getState().setPlanStatus('generating');
@@ -225,6 +237,11 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
   const handleCancelPlan = useCallback(() => {
     useAgentStore.getState().reset();
+    wsCancelSession();
+  }, [wsCancelSession]);
+
+  const handleDismissPlan = useCallback(() => {
+    setPlanCardDismissed(true);
   }, []);
 
   return (
@@ -265,7 +282,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
       />
 
       {/* ---- Agent: Plan approval card (floating, shows when plan exists) ---- */}
-      {agentPlan && (agentPlanStatus === 'pending-approval' || agentPlanStatus === 'approved') && (
+      {agentPlan &&
+        !planCardDismissed &&
+        (agentPlanStatus === 'pending-approval' || agentPlanStatus === 'approved') && (
         <div className="fixed right-8 top-20 z-40 w-80">
           <PlanApprovalCard
             plan={agentPlan}
@@ -275,6 +294,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
             onApprove={handleApprovePlan}
             onModify={handleModifyPlan}
             onCancel={handleCancelPlan}
+            onDismiss={handleDismissPlan}
           />
         </div>
       )}
@@ -284,6 +304,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
         steps={agentPlan?.steps ?? []}
         completedStepIds={agentCompletedStepIds}
         currentStepId={agentCurrentStepId}
+        onCancel={handleCancelPlan}
       />
 
       {/* ---- Agent: Pipeline preview bar (fixed bottom, shows on completion) ---- */}

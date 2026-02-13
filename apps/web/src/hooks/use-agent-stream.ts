@@ -177,7 +177,7 @@ export const useAgentStream = (sessionId: string | null) => {
   // ── Send message to server ───────────────────────────────
   const sendMessage = useCallback((type: string, payload: Record<string, unknown> = {}) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type, payload }));
+      wsRef.current.send(JSON.stringify({ type, ...payload }));
     }
   }, []);
 

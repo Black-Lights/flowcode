@@ -5,7 +5,13 @@ import type { WebSocket } from 'ws';
 import { z } from 'zod';
 
 import type { AgentSession } from '../services/agent-service';
-import { approvePlan, cancelSession, drainBuffer, getSession, startSession } from '../services/agent-service';
+import {
+  approvePlan,
+  cancelSession,
+  drainBuffer,
+  getSession,
+  startSession,
+} from '../services/agent-service';
 
 // ============================================================
 //  Request Schemas

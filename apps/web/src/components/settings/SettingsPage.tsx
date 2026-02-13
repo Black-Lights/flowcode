@@ -89,7 +89,9 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
         ) : (
           <section className="space-y-3">
             <h2 className="text-lg font-semibold text-primary">Profile</h2>
-            <p className="text-sm text-secondary">Not signed in. Sign in to track your usage and manage API keys.</p>
+            <p className="text-sm text-secondary">
+              Not signed in. Sign in to track your usage and manage API keys.
+            </p>
           </section>
         )}
 
