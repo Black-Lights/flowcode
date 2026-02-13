@@ -4,7 +4,7 @@
 export { MAX_ITERATIONS, STEP_TIMEOUT_MS, runReActLoop } from './agent';
 export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
-export { observe } from './observer';
+export { observe, observeAI, observeRuleBased } from './observer';
 export type { Observation } from './observer';
 export { createAIPlan, createPlan, createRuleBasedPlan } from './planner';
 export type { AgentPlan, PlanStep } from './planner';
