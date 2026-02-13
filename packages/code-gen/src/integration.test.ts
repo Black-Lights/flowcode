@@ -293,8 +293,12 @@ describe('5-node ML pipeline integration', () => {
   it('block mappings have ascending line numbers', () => {
     const result = transpileGraph(graph);
     for (let i = 1; i < result.blockMappings.length; i++) {
-      expect(result.blockMappings[i]!.startLine).toBeGreaterThan(
-        result.blockMappings[i - 1]!.endLine,
+      const current = result.blockMappings[i];
+      const previous = result.blockMappings[i - 1];
+      expect(current).toBeDefined();
+      expect(previous).toBeDefined();
+      expect(current?.startLine).toBeGreaterThan(
+        previous?.endLine ?? 0,
       );
     }
   });
@@ -327,11 +331,12 @@ describe('5-node ML pipeline integration', () => {
 
   it('wires node outputs to downstream inputs', () => {
     const result = transpileGraph(graph);
+    const mappings = result.blockMappings;
     // n1 var should appear in n2's call
-    const n1Var = result.blockMappings[0]!.variableName;
-    const n2Var = result.blockMappings[1]!.variableName;
-    const n3Var = result.blockMappings[2]!.variableName;
-    const n4Var = result.blockMappings[3]!.variableName;
+    const n1Var = mappings[0]?.variableName ?? '';
+    const n2Var = mappings[1]?.variableName ?? '';
+    const n3Var = mappings[2]?.variableName ?? '';
+    const n4Var = mappings[3]?.variableName ?? '';
 
     expect(result.code).toContain(`train_test_split(${n1Var}`);
     expect(result.code).toContain(`StandardScaler(${n2Var}`);
@@ -350,12 +355,13 @@ describe('5-node ML pipeline integration', () => {
 
   it('generates readable variable names with prefixes', () => {
     const result = transpileGraph(graph);
+    const mappings = result.blockMappings;
     // n1 (dataframe output) → df_read_csv_1
-    expect(result.blockMappings[0]!.variableName).toContain('read_csv');
+    expect(mappings[0]?.variableName).toContain('read_csv');
     // n4 (model output) → model_randomforestclassifier_1
-    expect(result.blockMappings[3]!.variableName).toContain('model_');
+    expect(mappings[3]?.variableName).toContain('model_');
     // n5 (number output) → val_accuracy_score_1
-    expect(result.blockMappings[4]!.variableName).toContain('accuracy_score');
+    expect(mappings[4]?.variableName).toContain('accuracy_score');
   });
 
   it('includes parameters as keyword arguments', () => {

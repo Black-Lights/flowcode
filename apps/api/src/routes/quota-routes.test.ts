@@ -62,7 +62,7 @@ describe('registerQuotaRoutes', () => {
       recordUsage: vi.fn(),
       checkCredits: vi.fn(),
       recordCredits: vi.fn(),
-      getCreditUsage: vi.fn(),
+      getCreditUsage: vi.fn().mockResolvedValue({ creditsUsed: 0, creditsLimit: 50 }),
     };
 
     registerQuotaRoutes(app as never, quotaService);
@@ -75,7 +75,7 @@ describe('registerQuotaRoutes', () => {
     await handler(request, reply);
 
     expect(quotaService.getUsage).toHaveBeenCalledWith('user_test01');
-    expect(reply.send).toHaveBeenCalledWith({ success: true, data: usage });
+    expect(reply.send).toHaveBeenCalledWith({ success: true, data: { ...usage, creditsUsed: 0, creditsLimit: 50 } });
   });
 
   it('should default to anonymous when no user header', async () => {

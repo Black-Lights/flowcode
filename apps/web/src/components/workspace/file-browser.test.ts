@@ -72,7 +72,8 @@ describe('FileBrowser (store-driven)', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
-        json: () => Promise.resolve({ success: true, data: mockFiles }),
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify({ success: true, data: mockFiles })),
       }),
     );
 
@@ -180,7 +181,8 @@ describe('FileBrowser (store-driven)', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
-        json: () => Promise.resolve({ success: true, data: usage }),
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify({ success: true, data: usage })),
       }),
     );
 
