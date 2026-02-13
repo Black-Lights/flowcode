@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid';
 
 import { NL_PLANNER_PROMPT, PlannerResponseSchema } from '@flowcode/ai-client';
-import type { AgentContext, AIProvider, Tool } from '@flowcode/types';
+import type { AgentContext, AIProvider, Tool, WorkspaceFile } from '@flowcode/types';
 
 // ============================================================
 //  Plan Step & Agent Plan
@@ -113,6 +113,77 @@ export const createRuleBasedPlan = (
 const interpolate = (template: string, vars: Record<string, string>): string =>
   template.replace(/\{(\w+)\}/g, (_match: string, key: string): string => vars[key] ?? '');
 
+// ============================================================
+//  Workspace File Matching
+// ============================================================
+
+/** A match result from comparing NL text against workspace files. */
+export interface FileMatch {
+  readonly file: WorkspaceFile;
+  readonly score: number;
+  readonly matchedTerm: string;
+}
+
+/**
+ * Matches natural-language references in a goal to workspace files.
+ *
+ * Scoring:
+ *  - Exact filename match (case-insensitive) → score 1.0
+ *  - Filename-without-extension match → score 0.8
+ *  - Substring of originalName found in goal → score 0.5
+ *
+ * Returns matches sorted by score descending.
+ * Empty array when no workspace files are provided or no matches found.
+ */
+export const matchWorkspaceFiles = (
+  goal: string,
+  files: readonly WorkspaceFile[] | undefined,
+): readonly FileMatch[] => {
+  if (!files || files.length === 0) return [];
+
+  const goalLower = goal.toLowerCase();
+  const matches: FileMatch[] = [];
+
+  for (const file of files) {
+    const nameLower = file.originalName.toLowerCase();
+    const nameWithoutExt = nameLower.replace(/\.[^.]+$/, '');
+    // Normalise underscores/hyphens to spaces for flexible matching
+    const nameNormalised = nameWithoutExt.replace(/[_-]/g, ' ');
+    const goalNormalised = goalLower.replace(/[_-]/g, ' ');
+
+    if (goalLower.includes(nameLower)) {
+      // Exact filename in goal — e.g. "load sales_data.csv"
+      matches.push({ file, score: 1.0, matchedTerm: file.originalName });
+    } else if (goalLower.includes(nameWithoutExt) || goalNormalised.includes(nameNormalised)) {
+      // Filename without extension — e.g. "load sales_data" or "load sales data"
+      matches.push({ file, score: 0.8, matchedTerm: nameWithoutExt });
+    } else {
+      // Check if significant tokens from the filename appear in the goal
+      const tokens = nameNormalised.split(/\s+/).filter((t) => t.length > 2);
+      const matchedTokens = tokens.filter((t) => goalNormalised.includes(t));
+      if (matchedTokens.length > 0 && matchedTokens.length >= tokens.length / 2) {
+        matches.push({
+          file,
+          score: 0.5,
+          matchedTerm: matchedTokens.join(' '),
+        });
+      }
+    }
+  }
+
+  return matches.sort((a, b) => b.score - a.score);
+};
+
+/**
+ * Serialises workspace files into a simple list for prompt injection.
+ */
+const formatWorkspaceFiles = (files: readonly WorkspaceFile[] | undefined): string => {
+  if (!files || files.length === 0) return '[]';
+  return JSON.stringify(
+    files.map((f) => ({ id: f.id, name: f.originalName, mimeType: f.mimeType })),
+  );
+};
+
 /**
  * Calls the AIProvider to generate a structured plan from NL input.
  * The response is validated against `PlannerResponseSchema` before conversion.
@@ -127,14 +198,29 @@ export const createAIPlan = async (
     availableTools.map((t) => ({ name: t.name, description: t.description })),
   );
 
+  const workspaceFiles = formatWorkspaceFiles(context.workspaceFiles);
+
+  // Run file matching so the plan can reference matched files
+  const fileMatches = matchWorkspaceFiles(goal, context.workspaceFiles);
+  const fileMatchContext =
+    fileMatches.length > 0
+      ? `\n\nMatched workspace files for this request:\n${JSON.stringify(
+          fileMatches.map((m) => ({
+            id: m.file.id,
+            name: m.file.originalName,
+            score: m.score,
+          })),
+        )}`
+      : '';
+
   const systemMessage = interpolate(NL_PLANNER_PROMPT.systemMessage, {
     toolList,
-    workspaceFiles: '[]',
+    workspaceFiles,
     knowledgePatterns: '[]',
   });
 
   const userMessage = interpolate(NL_PLANNER_PROMPT.userTemplate, {
-    userInput: goal,
+    userInput: goal + fileMatchContext,
   });
 
   const graph = await aiProvider.generatePipeline({

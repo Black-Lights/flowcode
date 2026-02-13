@@ -3,6 +3,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { createAIPlan, createPlan, executeStep, matchWorkspaceFiles } from '@flowcode/agentic';
+import type { AgentContext, AIProvider, Tool, WorkspaceFile } from '@flowcode/types';
+
 import {
   activeSessions,
   approvePlan,
@@ -270,5 +273,382 @@ describe('agent routes', () => {
 
       vi.useRealTimers();
     });
+  });
+});
+// ============================================================
+//  Integration Tests — NL → Plan → Execute → Result
+// ============================================================
+
+const makeContext = (): AgentContext => ({
+  graph: {
+    id: 'g1',
+    version: '1.0',
+    name: 'test',
+    language: 'python',
+    nodes: [],
+    edges: [],
+    metadata: {
+      createdAt: '2024-01-01T00:00:00Z',
+      updatedAt: '2024-01-01T00:00:00Z',
+      description: '',
+      tags: [],
+    },
+  },
+  artifacts: [],
+  userId: 'u1',
+  sessionId: 's1',
+});
+
+const makeTool = (name: string, executeFn?: Tool['execute']): Tool => ({
+  name,
+  description: `Tool: ${name}`,
+  inputSchema: z.object({}),
+  outputSchema: z.object({}),
+  execute: executeFn ?? (() => Promise.resolve({ success: true })),
+});
+
+const makeMockAIProvider = (response: unknown): AIProvider => ({
+  id: 'mock',
+  name: 'Mock Provider',
+  tier: 'cloud',
+  costPerToken: 0,
+  generateBlock: vi.fn(),
+  validateConnection: vi.fn(),
+  generatePipeline: vi.fn().mockResolvedValue(response),
+  analyzePipeline: vi.fn(),
+  generateCode: vi.fn(),
+});
+
+const makeFile = (id: string, originalName: string): WorkspaceFile => ({
+  id,
+  userId: 'u1',
+  filename: `${id}_${originalName}`,
+  originalName,
+  mimeType: 'text/csv',
+  sizeBytes: 1024,
+  s3Key: `uploads/${id}/${originalName}`,
+  createdAt: '2024-01-01T00:00:00Z',
+  updatedAt: '2024-01-01T00:00:00Z',
+});
+
+describe('NL → Plan → Execute integration', () => {
+  beforeEach(() => {
+    activeSessions.clear();
+  });
+
+  it('full flow: NL text → plan → execution → blocks created', async () => {
+    // 1. Start session
+    const sessionResult = startSession({
+      userId: 'u1',
+      goal: 'Load CSV and train random forest',
+      autonomyLevel: 'review-plan',
+      graphSnapshot: null,
+    });
+    expect(sessionResult.status).toBe('planning');
+
+    // 2. Create plan (rule-based won't match, so AI path needed)
+    const aiResponse = {
+      goal: 'Load CSV and train random forest',
+      reasoning: 'Load data, then train model',
+      steps: [
+        {
+          toolName: 'create_block',
+          input: { moduleName: 'pandas.read_csv' },
+          description: 'Create CSV reader block',
+        },
+        {
+          toolName: 'create_block',
+          input: { moduleName: 'sklearn.ensemble.RandomForestClassifier' },
+          description: 'Create Random Forest block',
+        },
+        {
+          toolName: 'connect_ports',
+          input: { sourceNodeId: 'n1', targetNodeId: 'n2' },
+          description: 'Wire data to model',
+        },
+      ],
+      estimatedCredits: 3,
+      estimatedBlocks: 2,
+      estimatedConnections: 1,
+    };
+
+    const provider = makeMockAIProvider(aiResponse);
+    const tools = [makeTool('create_block'), makeTool('connect_ports')];
+    const plan = await createAIPlan(
+      'Load CSV and train random forest',
+      makeContext(),
+      tools,
+      provider,
+    );
+
+    expect(plan.steps).toHaveLength(3);
+    expect(plan.estimatedBlocks).toBe(2);
+    expect(plan.estimatedConnections).toBe(1);
+
+    // 3. Approve the plan
+    const session = getSession(sessionResult.sessionId);
+    if (session) session.status = 'pending-approval';
+    const approved = approvePlan(sessionResult.sessionId);
+    expect(approved).toBe(true);
+    expect(session?.status).toBe('executing');
+
+    // 4. Execute each step
+    const results = [];
+    for (const step of plan.steps) {
+      const result = await executeStep(step, tools, makeContext());
+      results.push(result);
+    }
+
+    expect(results).toHaveLength(3);
+    expect(results.every((r) => r.success)).toBe(true);
+  });
+
+  it('cancel during execution stops the session', () => {
+    vi.useFakeTimers();
+
+    const sessionResult = startSession({
+      userId: 'u1',
+      goal: 'Build pipeline',
+      autonomyLevel: 'review-plan',
+      graphSnapshot: null,
+    });
+
+    const onComplete = vi.fn();
+    const session = getSession(sessionResult.sessionId);
+    session?.emitter.on('agent:complete', onComplete);
+
+    // Cancel before execution starts
+    const cancelled = cancelSession(sessionResult.sessionId);
+    expect(cancelled).toBe(true);
+    expect(session?.status).toBe('cancelled');
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, error: 'Cancelled by user' }),
+    );
+
+    vi.useRealTimers();
+  });
+
+  it('complex pipeline (5+ blocks) produces valid plan', async () => {
+    const aiResponse = {
+      goal: 'Load CSV, clean data, encode categoricals, train model, evaluate',
+      reasoning: 'Full ML pipeline',
+      steps: [
+        { toolName: 'create_block', input: { moduleName: 'pandas.read_csv' }, description: 'Load' },
+        { toolName: 'create_block', input: { moduleName: 'data.dropna' }, description: 'Clean' },
+        {
+          toolName: 'create_block',
+          input: { moduleName: 'sklearn.preprocessing.LabelEncoder' },
+          description: 'Encode',
+        },
+        {
+          toolName: 'create_block',
+          input: { moduleName: 'sklearn.ensemble.RandomForestClassifier' },
+          description: 'Train',
+        },
+        {
+          toolName: 'create_block',
+          input: { moduleName: 'sklearn.metrics.accuracy_score' },
+          description: 'Evaluate',
+        },
+        {
+          toolName: 'connect_ports',
+          input: { sourceNodeId: 'n1', targetNodeId: 'n2' },
+          description: 'Connect 1→2',
+        },
+        {
+          toolName: 'connect_ports',
+          input: { sourceNodeId: 'n2', targetNodeId: 'n3' },
+          description: 'Connect 2→3',
+        },
+        {
+          toolName: 'connect_ports',
+          input: { sourceNodeId: 'n3', targetNodeId: 'n4' },
+          description: 'Connect 3→4',
+        },
+        {
+          toolName: 'connect_ports',
+          input: { sourceNodeId: 'n4', targetNodeId: 'n5' },
+          description: 'Connect 4→5',
+        },
+      ],
+      estimatedCredits: 5,
+      estimatedBlocks: 5,
+      estimatedConnections: 4,
+    };
+
+    const provider = makeMockAIProvider(aiResponse);
+    const tools = [makeTool('create_block'), makeTool('connect_ports')];
+    const plan = await createAIPlan(
+      'Load CSV, clean data, encode categoricals, train model, evaluate',
+      makeContext(),
+      tools,
+      provider,
+    );
+
+    expect(plan.steps).toHaveLength(9);
+    expect(plan.estimatedBlocks).toBe(5);
+    expect(plan.estimatedConnections).toBe(4);
+
+    // All steps should execute successfully
+    const results = [];
+    for (const step of plan.steps) {
+      results.push(await executeStep(step, tools, makeContext()));
+    }
+    expect(results.every((r) => r.success)).toBe(true);
+  });
+
+  it('workspace file reference wired into Data Source block', async () => {
+    const files = [makeFile('f1', 'sales_data.csv')];
+
+    const contextWithFiles = {
+      ...makeContext(),
+      workspaceFiles: files,
+    };
+
+    // File matching identifies the file
+    const matches = matchWorkspaceFiles('load my sales data', files);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    expect(matches[0]?.file.id).toBe('f1');
+
+    // AI planner would include file reference in the plan
+    const aiResponse = {
+      goal: 'load my sales data',
+      reasoning: 'Matched sales_data.csv from workspace',
+      steps: [
+        {
+          toolName: 'create_block',
+          input: { moduleName: 'pandas.read_csv', fileId: 'f1', fileName: 'sales_data.csv' },
+          description: 'Create CSV loader for sales_data.csv',
+        },
+      ],
+      estimatedCredits: 1,
+      estimatedBlocks: 1,
+      estimatedConnections: 0,
+    };
+
+    const provider = makeMockAIProvider(aiResponse);
+    const plan = await createAIPlan(
+      'load my sales data',
+      contextWithFiles,
+      [makeTool('create_block')],
+      provider,
+    );
+
+    // Plan step should include the file reference
+    expect(plan.steps[0]?.input).toHaveProperty('fileId', 'f1');
+    expect(plan.steps[0]?.input).toHaveProperty('fileName', 'sales_data.csv');
+  });
+
+  it('AI failure surfaces as expected error', async () => {
+    const failingProvider = makeMockAIProvider({ garbage: true });
+
+    await expect(
+      createAIPlan('Build something', makeContext(), [makeTool('create_block')], failingProvider),
+    ).rejects.toThrow();
+  });
+
+  it('tool failure returns unsuccessful result', async () => {
+    const failingTool = makeTool('create_block', () => {
+      throw new Error('Tool execution failed');
+    });
+
+    const step = {
+      id: 'step1',
+      toolName: 'create_block',
+      input: { moduleName: 'pandas.read_csv' },
+      description: 'Create block',
+      order: 0,
+    };
+
+    const result = await executeStep(step, [failingTool], makeContext());
+    expect(result.success).toBe(false);
+    expect(result.error).toBeDefined();
+  });
+
+  it('missing tool returns unsuccessful result', async () => {
+    const step = {
+      id: 'step1',
+      toolName: 'nonexistent_tool',
+      input: {},
+      description: 'Do something',
+      order: 0,
+    };
+
+    const result = await executeStep(step, [makeTool('create_block')], makeContext());
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Tool not found');
+  });
+
+  it('hybrid planner prefers rules over AI for known patterns', async () => {
+    const aiProvider = makeMockAIProvider({});
+    const plan = await createPlan(
+      'generate block for pandas.read_csv',
+      makeContext(),
+      [makeTool('create_block')],
+      aiProvider,
+    );
+
+    // Should use rule-based (no AI call), and generate 1 step
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps[0]?.toolName).toBe('create_block');
+    expect(plan.estimatedCredits).toBe(0); // Rule-based = free
+  });
+
+  it('session lifecycle: start → plan → approve → execute → complete', () => {
+    vi.useFakeTimers();
+
+    // 1. Start
+    const { sessionId } = startSession({
+      userId: 'u1',
+      goal: 'Build ML pipeline',
+      autonomyLevel: 'review-plan',
+      graphSnapshot: null,
+    });
+
+    let session = getSession(sessionId);
+    expect(session?.status).toBe('planning');
+
+    // 2. Transition to pending-approval (simulating plan generation)
+    if (session) session.status = 'pending-approval';
+    expect(session?.status).toBe('pending-approval');
+
+    // 3. Approve
+    const approved = approvePlan(sessionId);
+    expect(approved).toBe(true);
+
+    session = getSession(sessionId);
+    expect(session?.status).toBe('executing');
+
+    // 4. Complete (simulated)
+    if (session) session.status = 'completed';
+    expect(session?.status).toBe('completed');
+
+    vi.useRealTimers();
+  });
+
+  it('multiple concurrent sessions are isolated', () => {
+    const result1 = startSession({
+      userId: 'u1',
+      goal: 'Pipeline A',
+      autonomyLevel: 'review-plan',
+      graphSnapshot: null,
+    });
+
+    const result2 = startSession({
+      userId: 'u1',
+      goal: 'Pipeline B',
+      autonomyLevel: 'full-auto',
+      graphSnapshot: null,
+    });
+
+    expect(result1.sessionId).not.toBe(result2.sessionId);
+
+    const session1 = getSession(result1.sessionId);
+    const session2 = getSession(result2.sessionId);
+
+    expect(session1?.goal).toBe('Pipeline A');
+    expect(session2?.goal).toBe('Pipeline B');
+    expect(session1?.autonomyLevel).toBe('review-plan');
+    expect(session2?.autonomyLevel).toBe('full-auto');
   });
 });

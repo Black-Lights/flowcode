@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import type { AgentContext, AIProvider, Tool } from '@flowcode/types';
+import type { AgentContext, AIProvider, Tool, WorkspaceFile } from '@flowcode/types';
 
-import { createAIPlan, createPlan, createRuleBasedPlan } from './planner';
+import { createAIPlan, createPlan, createRuleBasedPlan, matchWorkspaceFiles } from './planner';
 
 // ============================================================
 //  Helpers
@@ -346,5 +346,142 @@ describe('createPlan (hybrid)', () => {
 
     expect(plan.steps).toHaveLength(0);
     expect(plan.reasoning).toContain('No applicable tools');
+  });
+});
+// ============================================================
+//  Workspace File Matching Tests
+// ============================================================
+
+const makeFile = (id: string, originalName: string, mimeType = 'text/csv'): WorkspaceFile => ({
+  id,
+  userId: 'u1',
+  filename: `${id}_${originalName}`,
+  originalName,
+  mimeType,
+  sizeBytes: 1024,
+  s3Key: `uploads/${id}/${originalName}`,
+  createdAt: '2024-01-01T00:00:00Z',
+  updatedAt: '2024-01-01T00:00:00Z',
+});
+
+describe('matchWorkspaceFiles', () => {
+  const files: WorkspaceFile[] = [
+    makeFile('f1', 'sales_data.csv'),
+    makeFile('f2', 'customer_reviews.json', 'application/json'),
+    makeFile('f3', 'model_weights.h5', 'application/octet-stream'),
+    makeFile('f4', 'training-set.csv'),
+  ];
+
+  it('exact filename match scores 1.0', () => {
+    const matches = matchWorkspaceFiles('load sales_data.csv and train', files);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    expect(matches[0]?.file.id).toBe('f1');
+    expect(matches[0]?.score).toBe(1.0);
+  });
+
+  it('filename without extension match scores 0.8', () => {
+    const matches = matchWorkspaceFiles('load sales_data and analyse it', files);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    expect(matches[0]?.file.id).toBe('f1');
+    expect(matches[0]?.score).toBe(0.8);
+  });
+
+  it('normalised name match (underscores → spaces) scores 0.8', () => {
+    const matches = matchWorkspaceFiles('load sales data and process', files);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    expect(matches[0]?.file.id).toBe('f1');
+    expect(matches[0]?.score).toBe(0.8);
+  });
+
+  it('normalised name match with hyphens (training-set → training set)', () => {
+    const matches = matchWorkspaceFiles('use the training set', files);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    const trainingMatch = matches.find((m) => m.file.id === 'f4');
+    expect(trainingMatch).toBeDefined();
+    expect(trainingMatch?.score).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it('returns empty array when no files provided', () => {
+    const matches = matchWorkspaceFiles('load something', undefined);
+    expect(matches).toHaveLength(0);
+  });
+
+  it('returns empty array when no files match', () => {
+    const matches = matchWorkspaceFiles('run the quantum simulation', files);
+    expect(matches).toHaveLength(0);
+  });
+
+  it('matches are sorted by score descending', () => {
+    // "customer_reviews" should match token-based, "customer_reviews.json" exact if in goal
+    const matches = matchWorkspaceFiles('load customer_reviews.json', files);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    for (let i = 1; i < matches.length; i++) {
+      expect(matches[i - 1]!.score).toBeGreaterThanOrEqual(matches[i]!.score);
+    }
+  });
+
+  it('matches multiple files when goal references several', () => {
+    const matches = matchWorkspaceFiles(
+      'load sales_data.csv and customer_reviews.json then train',
+      files,
+    );
+    expect(matches.length).toBeGreaterThanOrEqual(2);
+    const ids = matches.map((m) => m.file.id);
+    expect(ids).toContain('f1');
+    expect(ids).toContain('f2');
+  });
+
+  it('case-insensitive matching', () => {
+    const matches = matchWorkspaceFiles('Load SALES_DATA.CSV for analysis', files);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    expect(matches[0]?.file.id).toBe('f1');
+  });
+
+  it('planner prompt includes workspace files when context has them', async () => {
+    const contextWithFiles = {
+      ...makeContext(),
+      workspaceFiles: files,
+    };
+
+    const validAIResponse = {
+      goal: 'load my sales data',
+      reasoning: 'Found sales_data.csv in workspace',
+      steps: [
+        {
+          toolName: 'create_block',
+          input: { moduleName: 'pandas.read_csv', fileId: 'f1' },
+          description: 'Create CSV loader for sales_data.csv',
+        },
+      ],
+      estimatedCredits: 1,
+      estimatedBlocks: 1,
+      estimatedConnections: 0,
+    };
+
+    const generatePipelineFn = vi.fn().mockResolvedValue(validAIResponse);
+    const provider: AIProvider = {
+      id: 'mock',
+      name: 'Mock Provider',
+      tier: 'cloud',
+      costPerToken: 0,
+      generateBlock: vi.fn(),
+      validateConnection: vi.fn(),
+      generatePipeline: generatePipelineFn,
+      analyzePipeline: vi.fn(),
+      generateCode: vi.fn(),
+    };
+
+    await createAIPlan(
+      'load my sales data',
+      contextWithFiles,
+      [makeTool('create_block')],
+      provider,
+    );
+
+    const callArg = generatePipelineFn.mock.calls[0]?.[0] as { prompt: string } | undefined;
+    // Prompt should include the workspace file info
+    expect(callArg?.prompt).toContain('sales_data.csv');
+    // And the matched file context (since "sales data" matches sales_data.csv)
+    expect(callArg?.prompt).toContain('Matched workspace files');
   });
 });

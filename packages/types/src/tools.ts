@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 
+import type { WorkspaceFile } from './api/files';
 import type { AnyArtifact } from './artifacts';
 import type { FlowGraph } from './graph';
 
@@ -13,6 +14,8 @@ export interface AgentContext {
   artifacts: AnyArtifact[];
   userId: string;
   sessionId: string;
+  /** Workspace files available in the user's project (optional). */
+  workspaceFiles?: readonly WorkspaceFile[];
 }
 
 // ============================================================
