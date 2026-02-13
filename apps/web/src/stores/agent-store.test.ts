@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { AUTONOMY_LEVEL, EXECUTION_STATUS, PLAN_STATUS, useAgentStore } from './agent-store';
 import type { AgentPlan } from './agent-store';
+import { AUTONOMY_LEVEL, EXECUTION_STATUS, PLAN_STATUS, useAgentStore } from './agent-store';
 
 // ============================================================
 //  Helpers

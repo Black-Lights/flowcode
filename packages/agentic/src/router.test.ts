@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { RouterContext } from './router';
 import {
   AI_TASK_TYPE,
   AI_TIER,
@@ -8,7 +9,6 @@ import {
   isRuleBasedTask,
   selectTier,
 } from './router';
-import type { RouterContext } from './router';
 
 // ============================================================
 //  Task Classification Tests

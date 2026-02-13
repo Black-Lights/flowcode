@@ -1,5 +1,5 @@
-import { useAgentStore } from '../../stores/agent-store';
 import type { CommandEntry } from '../../stores/agent-store';
+import { useAgentStore } from '../../stores/agent-store';
 
 // ============================================================
 //  Props
