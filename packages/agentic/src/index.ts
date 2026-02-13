@@ -6,8 +6,14 @@ export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
 export { observe, observeAI, observeRuleBased } from './observer';
 export type { Observation } from './observer';
-export { createAIPlan, createPlan, createRuleBasedPlan, matchWorkspaceFiles } from './planner';
-export type { AgentPlan, FileMatch, PlanStep } from './planner';
+export {
+  createAIPlan,
+  createPlan,
+  createRefinementPlan,
+  createRuleBasedPlan,
+  matchWorkspaceFiles,
+} from './planner';
+export type { AgentPlan, FileMatch, PlanStep, RefinementPatch, RefinementPlan } from './planner';
 export {
   AI_TASK_TYPE,
   AI_TIER,
@@ -31,7 +37,7 @@ export {
 } from './tools/create-block';
 export { disconnectPortsTool } from './tools/disconnect-ports';
 export { generateCodeTool } from './tools/generate-code';
-export { knowledgeBaseTool } from './tools/knowledge-base';
+export { createKnowledgeBaseTool, knowledgeBaseTool } from './tools/knowledge-base';
 export { predictDataShapeTool } from './tools/predict-data-shape';
 export { removeBlockTool } from './tools/remove-block';
 export { createSearchModulesTool, searchModulesTool } from './tools/search-modules';
@@ -64,8 +70,16 @@ export { createValidationReport } from './artifacts/validation-report';
 // Knowledge
 export { createInMemoryKnowledgeStore, feedExecutionResults } from './knowledge/execution-feed';
 export type { ExecutionPatternType } from './knowledge/execution-feed';
-export { createKnowledgeStore } from './knowledge/knowledge-store';
-export type { KnowledgeEntry, KnowledgeStore } from './knowledge/knowledge-store';
+export {
+  KNOWLEDGE_PATTERN_TYPE,
+  createKnowledgeEntry,
+  createKnowledgeStore,
+} from './knowledge/knowledge-store';
+export type {
+  KnowledgeEntry,
+  KnowledgePatternType,
+  KnowledgeStore,
+} from './knowledge/knowledge-store';
 export { applyPatterns } from './knowledge/pattern-applier';
 export type { AppliedPattern } from './knowledge/pattern-applier';
 export { extractPatterns } from './knowledge/pattern-extractor';
