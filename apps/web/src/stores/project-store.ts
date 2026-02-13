@@ -2,7 +2,11 @@ import { nanoid } from 'nanoid';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 
+import type { AnyArtifact } from '@flowcode/types';
+
+import { useArtifactStore } from './artifact-store';
 import { useCanvasStore } from './canvas-store';
+import { useExecutionStore } from './execution-store';
 
 // ============================================================
 //  localStorage keys — ALL scoped by userId for user isolation
@@ -11,10 +15,8 @@ import { useCanvasStore } from './canvas-store';
 const storagePrefix = (userId: string): string => `flowcode_${userId}_`;
 const projectDataKey = (userId: string, projectId: string): string =>
   `${storagePrefix(userId)}project_${projectId}`;
-const lastProjectIdKey = (userId: string): string =>
-  `${storagePrefix(userId)}last_project_id`;
-const projectListStorageKey = (userId: string): string =>
-  `${storagePrefix(userId)}project_list`;
+const lastProjectIdKey = (userId: string): string => `${storagePrefix(userId)}last_project_id`;
+const projectListStorageKey = (userId: string): string => `${storagePrefix(userId)}project_list`;
 
 // ============================================================
 //  Types
@@ -106,8 +108,10 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
     },
 
     clearSession: () => {
-      // Reset canvas to blank
+      // Reset canvas, execution, and artifacts to blank
       useCanvasStore.getState().resetGraph();
+      useExecutionStore.getState().clearOutput();
+      useArtifactStore.getState().clearArtifacts();
 
       set((draft) => {
         draft.userId = null;
@@ -152,6 +156,9 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
     createNewProject: () => {
       // Reset canvas to blank
       useCanvasStore.getState().resetGraph();
+      // Clear execution output and artifacts for fresh project
+      useExecutionStore.getState().clearOutput();
+      useArtifactStore.getState().clearArtifacts();
 
       set((draft) => {
         draft.projectId = nanoid(10);
@@ -166,9 +173,25 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
       if (!userId) return;
 
       const { nodes, edges, cachedNodes } = useCanvasStore.getState();
+      const { output, error: execError, durationMs, blockStatuses } = useExecutionStore.getState();
+      const artifactMap = useArtifactStore.getState().artifacts;
       const savedAt = new Date().toISOString();
 
-      const payload = { projectId, projectName, nodes, edges, cachedNodes, savedAt };
+      const payload = {
+        projectId,
+        projectName,
+        nodes,
+        edges,
+        cachedNodes,
+        savedAt,
+        execution: {
+          output: [...output],
+          error: execError,
+          durationMs,
+          blockStatuses: { ...blockStatuses },
+        },
+        artifacts: Array.from(artifactMap.values()),
+      };
 
       try {
         localStorage.setItem(projectDataKey(userId, projectId), JSON.stringify(payload));
@@ -224,8 +247,15 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
           projectName: string;
           nodes: ReturnType<typeof useCanvasStore.getState>['nodes'];
           edges: ReturnType<typeof useCanvasStore.getState>['edges'];
-          cachedNodes: ReturnType<typeof useCanvasStore.getState>['cachedNodes'];
+          cachedNodes?: ReturnType<typeof useCanvasStore.getState>['cachedNodes'];
           savedAt: string;
+          execution?: {
+            output: ReturnType<typeof useExecutionStore.getState>['output'];
+            error: string | null;
+            durationMs: number | null;
+            blockStatuses: ReturnType<typeof useExecutionStore.getState>['blockStatuses'];
+          };
+          artifacts?: AnyArtifact[];
         };
 
         useCanvasStore.setState({
@@ -233,6 +263,31 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
           edges: parsed.edges,
           cachedNodes: parsed.cachedNodes ?? [],
         });
+
+        // Restore execution state (console output, block statuses)
+        if (parsed.execution) {
+          useExecutionStore.setState({
+            output: parsed.execution.output,
+            error: parsed.execution.error,
+            durationMs: parsed.execution.durationMs,
+            blockStatuses: parsed.execution.blockStatuses,
+            isRunning: false,
+            executionId: null,
+          });
+        } else {
+          useExecutionStore.getState().clearOutput();
+        }
+
+        // Restore artifacts
+        if (parsed.artifacts && parsed.artifacts.length > 0) {
+          const artifactMap = new Map<string, AnyArtifact>();
+          for (const a of parsed.artifacts) {
+            artifactMap.set(a.id, a);
+          }
+          useArtifactStore.setState({ artifacts: artifactMap, selectedArtifactId: null });
+        } else {
+          useArtifactStore.getState().clearArtifacts();
+        }
 
         localStorage.setItem(lastProjectIdKey(userId), targetProjectId);
 
@@ -257,9 +312,7 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
 
       const listRaw = localStorage.getItem(projectListStorageKey(userId));
       if (listRaw) {
-        const list = (JSON.parse(listRaw) as ProjectMeta[]).filter(
-          (p) => p.id !== targetProjectId,
-        );
+        const list = (JSON.parse(listRaw) as ProjectMeta[]).filter((p) => p.id !== targetProjectId);
         localStorage.setItem(projectListStorageKey(userId), JSON.stringify(list));
         set((draft) => {
           draft.projectList = list;
@@ -294,7 +347,9 @@ export const useProjectStore = create<ProjectState & ProjectActions>()(
     },
 
     // ── Backward-compat aliases ───────────────────────────
-    saveToLocal: () => { get().saveProject(); },
+    saveToLocal: () => {
+      get().saveProject();
+    },
     loadFromLocal: () => get().loadLastProject(),
   })),
 );

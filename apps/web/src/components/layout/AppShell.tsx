@@ -10,7 +10,6 @@ import { useKeyboardShortcuts } from '../../hooks/use-keyboard-shortcuts';
 import { useResizeHandle } from '../../hooks/use-resize-handle';
 import { useAuthStore } from '../../stores/auth-store';
 import { useCanvasStore } from '../../stores/canvas-store';
-import { useExecutionStore } from '../../stores/execution-store';
 import { useProjectStore } from '../../stores/project-store';
 import { ArtifactPanel } from '../artifacts/ArtifactPanel';
 import { CanvasView } from '../canvas/CanvasView';
@@ -116,10 +115,9 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   useEffect(() => {
     if (codeGenTimerRef.current) clearTimeout(codeGenTimerRef.current);
 
-    // Clear generated code and console output when canvas is empty
+    // Clear generated code when canvas is empty (console output is persisted per-project)
     if (nodes.length === 0) {
       clearCode();
-      useExecutionStore.getState().clearOutput();
       return;
     }
 
