@@ -27,7 +27,8 @@ export { generateCodeTool } from './tools/generate-code';
 export { knowledgeBaseTool } from './tools/knowledge-base';
 export { predictDataShapeTool } from './tools/predict-data-shape';
 export { removeBlockTool } from './tools/remove-block';
-export { searchModulesTool } from './tools/search-modules';
+export { createSearchModulesTool, searchModulesTool } from './tools/search-modules';
+export type { SearchModulesDeps } from './tools/search-modules';
 export {
   createSuggestFixTool,
   suggestFixInputSchema,
