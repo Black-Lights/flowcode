@@ -222,7 +222,15 @@ export const CanvasView = ({ className = '' }: CanvasViewProps) => {
       skipNextNodeSync.current = false;
       return;
     }
-    setRfNodes(toRfNodes(storeNodes));
+    // Preserve React Flow's `selected` state so that property edits
+    // (which update store nodes) don't accidentally deselect the node.
+    setRfNodes((prev) => {
+      const selectedSet = new Set(prev.filter((n) => n.selected).map((n) => n.id));
+      return toRfNodes(storeNodes).map((n) => ({
+        ...n,
+        selected: selectedSet.has(n.id),
+      }));
+    });
   }, [storeNodes]);
 
   useEffect(() => {
