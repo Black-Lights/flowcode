@@ -11,6 +11,7 @@ import { PrismaClient } from './generated/prisma/client';
 import { createAuthMiddleware } from './middleware/auth';
 import { createErrorHandler } from './middleware/error-handler';
 import { createRateLimiter, createUsageRecorder } from './middleware/rate-limiter';
+import { registerAgentRoutes } from './routes/agent';
 import { registerAiRoutes } from './routes/ai';
 import { registerApiKeyRoutes } from './routes/api-keys';
 import { registerAuthRoutes } from './routes/auth';
@@ -49,7 +50,9 @@ async function start(): Promise<void> {
   // ── Database ──
   const connectionString =
     process.env['FLOWCODE_DATABASE_URL'] ?? process.env['DATABASE_URL'] ?? '';
-  app.log.info(`Database connection: ${connectionString ? connectionString.replace(/:[^:@]+@/, ':***@') : '(empty)'}`);
+  app.log.info(
+    `Database connection: ${connectionString ? connectionString.replace(/:[^:@]+@/, ':***@') : '(empty)'}`,
+  );
   const pool = new pg.Pool({ connectionString });
 
   // Verify DB connectivity eagerly
@@ -196,6 +199,7 @@ async function start(): Promise<void> {
   });
   registerFileRoutes(app, fileService);
   registerExecutionRoutes(app, fileService);
+  registerAgentRoutes(app);
 
   // ── AI Service (BYOK key resolution + server-level fallback) ──
   const stubAiService = {
