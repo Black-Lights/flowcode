@@ -36,10 +36,6 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
     logout();
   }, [logout]);
 
-  if (!user) {
-    return null;
-  }
-
   const usagePercent = creditsLimit > 0 ? Math.round((creditsUsed / creditsLimit) * 100) : 0;
 
   return (
@@ -66,29 +62,36 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
         </div>
 
         {/* Profile Section */}
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-primary">Profile</h2>
-          <div className="flex items-center gap-4 rounded-lg bg-surface-elevated p-4">
-            {user.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={user.name ?? 'User'}
-                className="h-12 w-12 rounded-full"
-              />
-            ) : (
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-lg font-bold text-primary">
-                {(user.name ?? user.email).charAt(0).toUpperCase()}
+        {user ? (
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold text-primary">Profile</h2>
+            <div className="flex items-center gap-4 rounded-lg bg-surface-elevated p-4">
+              {user.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.name ?? 'User'}
+                  className="h-12 w-12 rounded-full"
+                />
+              ) : (
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-primary text-lg font-bold text-primary">
+                  {(user.name ?? user.email).charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-primary">{user.name ?? 'Unknown'}</p>
+                <p className="truncate text-sm text-secondary">{user.email}</p>
               </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-primary">{user.name ?? 'Unknown'}</p>
-              <p className="truncate text-sm text-secondary">{user.email}</p>
+              <span className="rounded-full bg-accent-primary/20 px-3 py-1 text-xs font-medium text-accent-primary">
+                {tier}
+              </span>
             </div>
-            <span className="rounded-full bg-accent/20 px-3 py-1 text-xs font-medium text-accent">
-              {tier}
-            </span>
-          </div>
-        </section>
+          </section>
+        ) : (
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold text-primary">Profile</h2>
+            <p className="text-sm text-secondary">Not signed in. Sign in to track your usage and manage API keys.</p>
+          </section>
+        )}
 
         {/* Usage Section */}
         <section className="space-y-3">
@@ -117,15 +120,17 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
         <AutonomySection />
 
         {/* Logout */}
-        <button
-          type="button"
-          onClick={() => {
-            void handleLogout();
-          }}
-          className="w-full rounded-lg bg-error/10 px-4 py-3 text-sm font-medium text-error transition-colors hover:bg-error/20"
-        >
-          Sign Out
-        </button>
+        {user && (
+          <button
+            type="button"
+            onClick={() => {
+              void handleLogout();
+            }}
+            className="w-full rounded-lg bg-error/10 px-4 py-3 text-sm font-medium text-error transition-colors hover:bg-error/20"
+          >
+            Sign Out
+          </button>
+        )}
       </div>
     </div>
   );

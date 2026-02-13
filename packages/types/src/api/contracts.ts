@@ -30,6 +30,7 @@ export const WS_MESSAGE_TYPE = {
   EXECUTION_ERROR: 'execution:error',
   EXECUTION_COMPLETE: 'execution:complete',
   AGENT_STEP: 'agent:step',
+  AGENT_PLAN: 'agent:plan',
   AGENT_ARTIFACT: 'agent:artifact',
   AGENT_COMPLETE: 'agent:complete',
 } as const;

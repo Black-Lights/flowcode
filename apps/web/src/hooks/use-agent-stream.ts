@@ -73,6 +73,7 @@ export const useAgentStream = (sessionId: string | null) => {
   const setExecutionStatus = useAgentStore((s) => s.setExecutionStatus);
   const addStreamedBlock = useAgentStore((s) => s.addStreamedBlock);
   const endSession = useAgentStore((s) => s.endSession);
+  const setPlan = useAgentStore((s) => s.setPlan);
   const createArtifact = useArtifactStore((s) => s.createArtifact);
   const addToast = useUiStore((s) => s.addToast);
 
@@ -128,6 +129,11 @@ export const useAgentStream = (sessionId: string | null) => {
           break;
         }
 
+        case WS_MESSAGE_TYPE.AGENT_PLAN: {
+          setPlan(payload as Parameters<typeof setPlan>[0]);
+          break;
+        }
+
         case WS_MESSAGE_TYPE.AGENT_ARTIFACT: {
           const artifact = payload as AgentArtifactPayload;
           // The artifact store expects a full artifact object
@@ -161,6 +167,7 @@ export const useAgentStream = (sessionId: string | null) => {
       setExecutionStatus,
       addStreamedBlock,
       endSession,
+      setPlan,
       createArtifact,
       addToast,
       getNextPosition,
