@@ -330,21 +330,21 @@ const FileRow = ({
               onClick={handleRenameStart}
               className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
             >
-              📝 Rename
+              Rename
             </button>
             <button
               type="button"
               onClick={handleCopy}
               className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
             >
-              📋 Duplicate
+              Duplicate
             </button>
             <button
               type="button"
               onClick={handleDownload}
               className="w-full px-3 py-1.5 text-left text-xs text-primary hover:bg-surface-secondary"
             >
-              ⬇️ Download
+              Download
             </button>
             <div className="my-1 border-t border-default" />
             <button
@@ -352,7 +352,7 @@ const FileRow = ({
               onClick={handleContextDelete}
               className="w-full px-3 py-1.5 text-left text-xs text-red-400 hover:bg-red-500/10"
             >
-              🗑️ Delete
+              Delete
             </button>
           </div>
         </>
