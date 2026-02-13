@@ -6,8 +6,8 @@ export type { AgentLoopResult } from './agent';
 export { executeStep } from './executor';
 export { observe, observeAI, observeRuleBased } from './observer';
 export type { Observation } from './observer';
-export { createAIPlan, createPlan, createRuleBasedPlan } from './planner';
-export type { AgentPlan, PlanStep } from './planner';
+export { createAIPlan, createPlan, createRuleBasedPlan, matchWorkspaceFiles } from './planner';
+export type { AgentPlan, FileMatch, PlanStep } from './planner';
 export {
   AI_TASK_TYPE,
   AI_TIER,

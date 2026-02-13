@@ -17,6 +17,7 @@
     "@fastify/cors": "^10.x",
     "@fastify/multipart": "^9.4.0",
     "@fastify/websocket": "^11.x",
+    "@flowcode/agentic": "workspace:*",
     "@flowcode/ai-client": "workspace:^",
     "@flowcode/code-gen": "workspace:*",
     "@flowcode/types": "workspace:*",

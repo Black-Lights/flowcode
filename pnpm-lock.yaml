@@ -56,6 +56,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.x
         version: 11.2.0
+      '@flowcode/agentic':
+        specifier: workspace:*
+        version: link:../../packages/agentic
       '@flowcode/ai-client':
         specifier: workspace:^
         version: link:../../packages/ai-client
