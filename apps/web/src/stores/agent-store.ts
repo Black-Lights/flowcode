@@ -1,4 +1,3 @@
-import { nanoid } from 'nanoid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
@@ -99,6 +98,7 @@ interface AgentState {
 
   // Actions — Session
   readonly startSession: (goal: string) => void;
+  readonly setSessionId: (sessionId: string) => void;
   readonly endSession: () => void;
 
   // Actions — Plan
@@ -150,7 +150,7 @@ export const useAgentStore = create<AgentState>()(
       // ─── Session ──────────────────────────────────────────────
       startSession: (goal) => {
         set((state) => {
-          state.sessionId = nanoid(10);
+          state.sessionId = null;
           state.isActive = true;
           state.goal = goal;
           state.plan = null;
@@ -163,6 +163,12 @@ export const useAgentStore = create<AgentState>()(
             goal,
             timestamp: new Date().toISOString(),
           });
+        });
+      },
+
+      setSessionId: (sessionId) => {
+        set((state) => {
+          state.sessionId = sessionId;
         });
       },
 

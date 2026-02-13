@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FlowGraph } from '@flowcode/types';
 
 import { useAgentErrors } from '../../hooks/use-agent-errors';
+import { useAgentStream } from '../../hooks/use-agent-stream';
 import { useAutoSave } from '../../hooks/use-auto-save';
 import { useCodeGeneration } from '../../hooks/use-code-generation';
 import { useEdgeValidation } from '../../hooks/use-edge-validation';
@@ -184,6 +185,10 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   // Surface agent errors as toast notifications
   useAgentErrors();
 
+  // Connect to agent WebSocket when a session is active
+  const agentSessionId = useAgentStore((s) => s.sessionId);
+  useAgentStream(agentSessionId);
+
   // Auto-open right panel when a node is selected
   useEffect(() => {
     if (selectedNodeIds.length > 0) {
@@ -230,7 +235,32 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
       {/* ---- AI Command Bar (floating overlay, Ctrl+K) ---- */}
       <CommandBar
         onSubmit={(input) => {
-          useAgentStore.getState().startSession(input);
+          const store = useAgentStore.getState();
+          store.startSession(input);
+
+          // Call server to create session, then update with real ID
+          fetch('/api/v1/agent/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              goal: input,
+              autonomyLevel: store.autonomyLevel,
+            }),
+          })
+            .then((res) => res.json())
+            .then((json: unknown) => {
+              const body = json as { success: boolean; data?: { sessionId: string } };
+              if (body.success && body.data?.sessionId) {
+                useAgentStore.getState().setSessionId(body.data.sessionId);
+              } else {
+                useAgentStore.getState().setExecutionStatus('failed');
+                useAgentStore.getState().endSession();
+              }
+            })
+            .catch(() => {
+              useAgentStore.getState().setExecutionStatus('failed');
+              useAgentStore.getState().endSession();
+            });
         }}
       />
 

@@ -95,15 +95,15 @@ export const useQuotaStore = create<QuotaState & QuotaActions>()(
         state.error = null;
       });
       try {
-        const response = await fetch('/api/v1/quota/credits');
+        const response = await fetch('/api/v1/quota');
         if (!response.ok) throw new Error('Failed to fetch credits');
         const json: unknown = await response.json();
         const body = json as {
           data: { creditsUsed: number; creditsLimit: number; tier: QuotaTier };
         };
         set((state) => {
-          state.creditsUsed = body.data.creditsUsed;
-          state.creditsLimit = body.data.creditsLimit;
+          state.creditsUsed = body.data.creditsUsed ?? 0;
+          state.creditsLimit = body.data.creditsLimit ?? 50;
           state.tier = body.data.tier;
           state.loading = false;
         });
