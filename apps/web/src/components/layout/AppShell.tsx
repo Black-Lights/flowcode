@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { FlowGraph } from '@flowcode/types';
 
+import { useAgentErrors } from '../../hooks/use-agent-errors';
+import { useAgentStream } from '../../hooks/use-agent-stream';
 import { useAutoSave } from '../../hooks/use-auto-save';
 import { useCodeGeneration } from '../../hooks/use-code-generation';
 import { useEdgeValidation } from '../../hooks/use-edge-validation';
@@ -67,6 +69,7 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const [activeBottomTab, setActiveBottomTab] = useState<BottomTab>('cache');
   const [activeLeftTab, setActiveLeftTab] = useState<LeftTab>('modules');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [planCardDismissed, setPlanCardDismissed] = useState(false);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const nodes = useCanvasStore((s) => s.nodes);
   const edges = useCanvasStore((s) => s.edges);
@@ -80,6 +83,15 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   const agentCurrentStepId = useAgentStore((s) => s.currentStepId);
   const agentStreamedBlocks = useAgentStore((s) => s.streamedBlocks);
   const agentPlanStatus = useAgentStore((s) => s.planStatus);
+
+  // Reset plan card visibility when a new plan arrives
+  const prevPlanIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (agentPlan && agentPlan.id !== prevPlanIdRef.current) {
+      prevPlanIdRef.current = agentPlan.id;
+      setPlanCardDismissed(false);
+    }
+  }, [agentPlan]);
 
   // ── Resizable panel hooks ──────────────────────────────
   const {
@@ -180,6 +192,14 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   // Create execution summary artifacts on completion
   useExecutionArtifacts();
 
+  // Surface agent errors as toast notifications
+  useAgentErrors();
+
+  // Connect to agent WebSocket when a session is active
+  const agentSessionId = useAgentStore((s) => s.sessionId);
+  const { approvePlan: wsApprovePlan, cancelSession: wsCancelSession } =
+    useAgentStream(agentSessionId);
+
   // Auto-open right panel when a node is selected
   useEffect(() => {
     if (selectedNodeIds.length > 0) {
@@ -208,7 +228,8 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
   // ── Agent plan callbacks ───────────────────────────────
   const handleApprovePlan = useCallback(() => {
     useAgentStore.getState().approvePlan();
-  }, []);
+    wsApprovePlan();
+  }, [wsApprovePlan]);
 
   const handleModifyPlan = useCallback(() => {
     useAgentStore.getState().setPlanStatus('generating');
@@ -216,6 +237,11 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
 
   const handleCancelPlan = useCallback(() => {
     useAgentStore.getState().reset();
+    wsCancelSession();
+  }, [wsCancelSession]);
+
+  const handleDismissPlan = useCallback(() => {
+    setPlanCardDismissed(true);
   }, []);
 
   return (
@@ -226,30 +252,67 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
       {/* ---- AI Command Bar (floating overlay, Ctrl+K) ---- */}
       <CommandBar
         onSubmit={(input) => {
-          useAgentStore.getState().startSession(input);
+          const store = useAgentStore.getState();
+          store.startSession(input);
+
+          // Include current canvas state so the AI can reason about existing blocks
+          const canvasState = useCanvasStore.getState();
+
+          // Call server to create session, then update with real ID
+          fetch('/api/v1/agent/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              goal: input,
+              autonomyLevel: store.autonomyLevel,
+              graphSnapshot: {
+                nodes: canvasState.nodes,
+                edges: canvasState.edges,
+              },
+            }),
+          })
+            .then((res) => res.json())
+            .then((json: unknown) => {
+              const body = json as { success: boolean; data?: { sessionId: string } };
+              if (body.success && body.data?.sessionId) {
+                useAgentStore.getState().setSessionId(body.data.sessionId);
+              } else {
+                useAgentStore.getState().setExecutionStatus('failed');
+                useAgentStore.getState().endSession();
+              }
+            })
+            .catch(() => {
+              useAgentStore.getState().setExecutionStatus('failed');
+              useAgentStore.getState().endSession();
+            });
         }}
       />
 
       {/* ---- Agent: Plan approval card (floating, shows when plan exists) ---- */}
-      {agentPlan && (agentPlanStatus === 'pending-approval' || agentPlanStatus === 'approved') && (
-        <div className="fixed right-8 top-20 z-40 w-80">
-          <PlanApprovalCard
-            plan={agentPlan}
-            autonomyLevel={agentAutonomy}
-            completedStepIds={agentCompletedStepIds}
-            currentStepId={agentCurrentStepId}
-            onApprove={handleApprovePlan}
-            onModify={handleModifyPlan}
-            onCancel={handleCancelPlan}
-          />
-        </div>
-      )}
+      {agentPlan &&
+        !planCardDismissed &&
+        (agentPlanStatus === 'pending-approval' || agentPlanStatus === 'approved') && (
+          <div className="fixed right-8 top-20 z-40 w-80">
+            <PlanApprovalCard
+              plan={agentPlan}
+              autonomyLevel={agentAutonomy}
+              completedStepIds={agentCompletedStepIds}
+              currentStepId={agentCurrentStepId}
+              onApprove={handleApprovePlan}
+              onModify={handleModifyPlan}
+              onCancel={handleCancelPlan}
+              onDismiss={handleDismissPlan}
+            />
+          </div>
+        )}
 
       {/* ---- Agent: Progress overlay (fixed bottom center, self-hides) ---- */}
       <AgentProgressOverlay
         steps={agentPlan?.steps ?? []}
         completedStepIds={agentCompletedStepIds}
         currentStepId={agentCurrentStepId}
+        onCancel={handleCancelPlan}
       />
 
       {/* ---- Agent: Pipeline preview bar (fixed bottom, shows on completion) ---- */}

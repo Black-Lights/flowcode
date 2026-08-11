@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { AGENT_ERROR_MESSAGES, validateAgentInput } from '../../hooks/use-agent-errors';
 import { useAgentStore } from '../../stores/agent-store';
 import { useUiStore } from '../../stores/ui-store';
 
@@ -21,6 +22,7 @@ export const CommandBar = ({ onSubmit }: CommandBarProps) => {
   const closeCommandBar = useUiStore((s) => s.closeCommandBar);
   const isActive = useAgentStore((s) => s.isActive);
   const commandHistory = useAgentStore((s) => s.commandHistory);
+  const addToast = useUiStore((s) => s.addToast);
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -41,11 +43,21 @@ export const CommandBar = ({ onSubmit }: CommandBarProps) => {
   // ─── Callbacks ──────────────────────────────────────────
   const handleSubmit = useCallback(() => {
     const trimmed = input.trim();
-    if (trimmed.length === 0) return;
+    const validation = validateAgentInput(trimmed);
+    if (!validation.valid) {
+      addToast({
+        type: 'warning',
+        message: validation.errorKey
+          ? AGENT_ERROR_MESSAGES[validation.errorKey]
+          : AGENT_ERROR_MESSAGES.EMPTY_INPUT,
+        durationMs: 4_000,
+      });
+      return;
+    }
     onSubmit(trimmed);
     setInput('');
     closeCommandBar();
-  }, [input, onSubmit, closeCommandBar]);
+  }, [input, onSubmit, closeCommandBar, addToast]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

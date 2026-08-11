@@ -1,7 +1,14 @@
 import { nanoid } from 'nanoid';
+import { z } from 'zod';
 
-import { NL_PLANNER_PROMPT, PlannerResponseSchema } from '@flowcode/ai-client';
-import type { AgentContext, AIProvider, Tool, WorkspaceFile } from '@flowcode/types';
+import type { PatchOperation } from '@flowcode/ai-client';
+import {
+  NL_PLANNER_PROMPT,
+  NL_REFINEMENT_PROMPT,
+  PlannerResponseSchema,
+  RefinementResponseSchema,
+} from '@flowcode/ai-client';
+import type { AgentContext, AIProvider, FlowGraph, Tool, WorkspaceFile } from '@flowcode/types';
 
 // ============================================================
 //  Plan Step & Agent Plan
@@ -113,6 +120,31 @@ export const createRuleBasedPlan = (
 const interpolate = (template: string, vars: Record<string, string>): string =>
   template.replace(/\{(\w+)\}/g, (_match: string, key: string): string => vars[key] ?? '');
 
+/**
+ * Helper to extract schema descriptions from tool definitions.
+ * This provides the AI with strict input requirements to prevent hallucinations.
+ */
+const getToolSignature = (tool: Tool): Record<string, unknown> => {
+  const schema = tool.inputSchema;
+  const params: Record<string, string> = {};
+
+  if (schema instanceof z.ZodObject) {
+    const shape = schema.shape as Record<string, z.ZodTypeAny>;
+    for (const [key, value] of Object.entries(shape)) {
+      params[key] = value.description ?? 'No description';
+      if (value.isOptional()) {
+        params[key] += ' (optional)';
+      }
+    }
+  }
+
+  return {
+    name: tool.name,
+    description: tool.description,
+    parameters: params,
+  };
+};
+
 // ============================================================
 //  Workspace File Matching
 // ============================================================
@@ -194,9 +226,7 @@ export const createAIPlan = async (
   availableTools: Tool[],
   aiProvider: AIProvider,
 ): Promise<AgentPlan> => {
-  const toolList = JSON.stringify(
-    availableTools.map((t) => ({ name: t.name, description: t.description })),
-  );
+  const toolList = JSON.stringify(availableTools.map(getToolSignature));
 
   const workspaceFiles = formatWorkspaceFiles(context.workspaceFiles);
 
@@ -251,6 +281,112 @@ export const createAIPlan = async (
     estimatedCredits: parsed.estimatedCredits,
     estimatedBlocks: parsed.estimatedBlocks,
     estimatedConnections: parsed.estimatedConnections,
+  };
+};
+
+// ============================================================
+//  AI-Powered Refinement Planner (Phase 2B Week 21)
+// ============================================================
+
+/** A refinement plan that modifies an existing pipeline in-place. */
+export interface RefinementPlan {
+  readonly id: string;
+  readonly originalGoal: string;
+  readonly refinementGoal: string;
+  readonly reasoning: string;
+  readonly patches: readonly RefinementPatch[];
+  readonly createdAt: string;
+  readonly estimatedCredits: number;
+}
+
+/** A single patch operation in a refinement plan. */
+export interface RefinementPatch {
+  readonly id: string;
+  readonly action: PatchOperation['action'];
+  readonly toolName: string;
+  readonly input: Record<string, unknown>;
+  readonly description: string;
+  readonly order: number;
+}
+
+/**
+ * Serialises a FlowGraph's nodes and edges for prompt injection.
+ */
+const formatPipeline = (graph: FlowGraph): string =>
+  JSON.stringify({
+    nodes: graph.nodes.map((n) => ({
+      id: n.id,
+      moduleName: n.data.moduleName,
+      label: n.data.label,
+      ports: n.data.ports.map((p) => ({ id: p.id, label: p.label, direction: p.direction })),
+    })),
+    edges: graph.edges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      sourceHandle: e.sourceHandle,
+      target: e.target,
+      targetHandle: e.targetHandle,
+    })),
+  });
+
+/**
+ * Creates a refinement plan that modifies an existing pipeline
+ * instead of rebuilding from scratch.
+ *
+ * Uses the NL_REFINEMENT_PROMPT template which receives:
+ *  - The current pipeline graph (nodes + edges)
+ *  - The original goal that produced the pipeline
+ *  - The follow-up refinement request
+ *  - Available tools
+ *  - Known user patterns (knowledge base)
+ *
+ * The response is validated against `RefinementResponseSchema`.
+ */
+export const createRefinementPlan = async (
+  refinementGoal: string,
+  originalGoal: string,
+  currentGraph: FlowGraph,
+  availableTools: Tool[],
+  aiProvider: AIProvider,
+  knowledgePatterns: string = '[]',
+): Promise<RefinementPlan> => {
+  const toolList = JSON.stringify(availableTools.map(getToolSignature));
+
+  const currentPipeline = formatPipeline(currentGraph);
+
+  const systemMessage = interpolate(NL_REFINEMENT_PROMPT.systemMessage, {
+    toolList,
+    currentPipeline,
+    originalGoal,
+    knowledgePatterns,
+  });
+
+  const userMessage = interpolate(NL_REFINEMENT_PROMPT.userTemplate, {
+    userInput: refinementGoal,
+  });
+
+  const rawResponse: unknown = await aiProvider.generatePipeline({
+    prompt: `${systemMessage}\n\n${userMessage}`,
+    context: currentGraph,
+  });
+
+  const parsed = RefinementResponseSchema.parse(rawResponse);
+
+  return {
+    id: nanoid(10),
+    originalGoal: parsed.originalGoal,
+    refinementGoal: parsed.refinementGoal,
+    reasoning: parsed.reasoning,
+    patches: parsed.patches.map((patch, index) => ({
+      id: nanoid(10),
+      action: patch.action,
+      toolName: patch.toolName,
+      input: patch.input,
+      description: patch.description,
+      order: index,
+    })),
+    createdAt: new Date().toISOString(),
+    estimatedCredits: parsed.estimatedCredits,
   };
 };
 

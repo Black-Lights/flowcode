@@ -2,16 +2,16 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 
 import type {
-    AIAnalysisRequest,
-    AIAnalysisResponse,
-    AIBlockGenRequest,
-    AIBlockGenResponse,
-    AICodeGenRequest,
-    AINLRequest,
-    AIProvider,
-    AIValidationRequest,
-    AIValidationResponse,
-    FlowGraph,
+  AIAnalysisRequest,
+  AIAnalysisResponse,
+  AIBlockGenRequest,
+  AIBlockGenResponse,
+  AICodeGenRequest,
+  AINLRequest,
+  AIProvider,
+  AIValidationRequest,
+  AIValidationResponse,
+  FlowGraph,
 } from '@flowcode/types';
 import { AIServiceError } from '@flowcode/types';
 
@@ -50,8 +50,14 @@ const PortSchema = z.object({
 
 const ParameterSchema = z.object({
   name: z.string(),
-  type: z.enum(['string', 'number', 'boolean', 'select']),
-  default: z.union([z.string(), z.number(), z.boolean()]).nullable().optional(),
+  type: z.preprocess(
+    (val) => (val === 'dict' || val === 'any' ? 'json' : val),
+    z.enum(['string', 'number', 'boolean', 'select', 'array', 'json']),
+  ),
+  default: z
+    .union([z.string(), z.number(), z.boolean(), z.array(z.unknown()), z.record(z.unknown())])
+    .nullable()
+    .optional(),
   description: z.string().optional(),
   options: z.array(z.string()).optional(),
 });
@@ -169,13 +175,19 @@ export const createClaudeProvider = (
         });
       }
 
-      // Parse JSON
+      // Parse JSON — Claude may wrap in markdown code fences
+      let jsonText = textBlock.text.trim();
+      const fenceMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+      if (fenceMatch?.[1]) {
+        jsonText = fenceMatch[1].trim();
+      }
+
       let parsed: unknown;
       try {
-        parsed = JSON.parse(textBlock.text);
+        parsed = JSON.parse(jsonText);
       } catch {
-        throw new AIServiceError(`Claude returned invalid JSON: ${textBlock.text.slice(0, 200)}`, {
-          raw: textBlock.text.slice(0, 500),
+        throw new AIServiceError(`Claude returned invalid JSON: ${jsonText.slice(0, 200)}`, {
+          raw: jsonText.slice(0, 500),
         });
       }
 
@@ -318,16 +330,196 @@ export const createClaudeProvider = (
       } as AIValidationResponse & { _tokensUsed: number };
     },
 
-    generatePipeline(_req: AINLRequest): Promise<FlowGraph> {
-      return Promise.reject(new AIServiceError('generatePipeline not implemented — Phase 2A'));
+    async generatePipeline(req: AINLRequest): Promise<FlowGraph> {
+      // createAIPlan passes the full NL planner prompt (system + user) in req.prompt.
+      // We call Claude and return the raw parsed JSON object.
+      // The caller (createAIPlan) casts this to `unknown` and Zod-validates it
+      // against PlannerResponseSchema, so we just need valid JSON.
+      try {
+        const message = await client.messages.create({
+          model: cfg.model,
+          max_tokens: cfg.maxTokens,
+          system: [
+            {
+              type: 'text' as const,
+              text: req.prompt,
+              ...(req.prompt.length >= 3_000
+                ? { cache_control: { type: 'ephemeral' as const } }
+                : {}),
+            },
+          ],
+          messages: [{ role: 'user' as const, content: 'Generate the pipeline plan as JSON.' }],
+        });
+
+        const usage: TokenUsage = {
+          inputTokens: message.usage.input_tokens,
+          outputTokens: message.usage.output_tokens,
+          cacheReadTokens:
+            (message.usage as unknown as Record<string, number>)['cache_read_input_tokens'] ?? 0,
+        };
+        _lastUsage = usage;
+
+        const textBlock = message.content.find((b) => b.type === 'text');
+        if (!textBlock || !('text' in textBlock)) {
+          throw new AIServiceError('Claude returned no text content for pipeline generation', {
+            stopReason: message.stop_reason,
+          });
+        }
+
+        // Parse JSON — Claude may wrap in markdown code fences
+        let jsonText = textBlock.text.trim();
+        const fenceMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+        if (fenceMatch?.[1]) {
+          jsonText = fenceMatch[1].trim();
+        }
+
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(jsonText);
+        } catch {
+          throw new AIServiceError(
+            `Claude returned invalid JSON for pipeline: ${jsonText.slice(0, 200)}`,
+            { raw: jsonText.slice(0, 500) },
+          );
+        }
+
+        // Return the raw parsed object. The caller (createAIPlan) will
+        // Zod-validate this against PlannerResponseSchema.
+        return parsed as FlowGraph;
+      } catch (error: unknown) {
+        if (error instanceof AIServiceError) throw error;
+
+        if (error instanceof Anthropic.RateLimitError) {
+          throw new AIServiceError('Claude API rate limit exceeded. Try again in a few seconds.', {
+            status: 429,
+          });
+        }
+        if (error instanceof Anthropic.AuthenticationError) {
+          throw new AIServiceError('Invalid Anthropic API key. Check FLOWCODE_CLAUDE_API_KEY.', {
+            status: 401,
+          });
+        }
+
+        throw new AIServiceError(
+          `Claude pipeline generation error: ${error instanceof Error ? error.message : String(error)}`,
+          { originalError: String(error) },
+        );
+      }
     },
 
     analyzePipeline(_req: AIAnalysisRequest): Promise<AIAnalysisResponse> {
       return Promise.reject(new AIServiceError('analyzePipeline not implemented — Phase 2C'));
     },
 
-    generateCode(_req: AICodeGenRequest): Promise<string> {
-      return Promise.reject(new AIServiceError('generateCode not implemented — Phase 1C'));
+    async generateCode(req: AICodeGenRequest): Promise<string> {
+      // Build a description of the graph for Claude
+      const g = req.graph;
+      const nodeDescriptions = g.nodes.map((n) => ({
+        id: n.id,
+        moduleName: n.data.moduleName,
+        label: n.data.label,
+        category: n.data.category,
+        ports: n.data.ports.map((p) => ({
+          id: p.id,
+          label: p.label,
+          direction: p.direction,
+          dataType: p.dataType,
+        })),
+        parameters: n.data.parameters.map((p) => ({
+          name: p.name,
+          value: p.value,
+          type: p.type,
+        })),
+      }));
+
+      const edgeDescriptions = g.edges.map((e) => ({
+        source: e.source,
+        sourceHandle: e.sourceHandle,
+        target: e.target,
+        targetHandle: e.targetHandle,
+      }));
+
+      // Filter to target nodes if specified
+      const targetInfo = req.targetNodeIds?.length
+        ? `\nGenerate code ONLY for these nodes: ${req.targetNodeIds.join(', ')}`
+        : '';
+
+      const systemPrompt = `You are FlowCode's Python code generator. Given a data pipeline graph, generate clean, production-ready Python code that implements the pipeline.
+
+Rules:
+1. Import all necessary packages at the top.
+2. Each block becomes a function or a clear code section.
+3. Wire data flow according to the edges (connections between blocks).
+4. Use pandas DataFrames as the primary data type for data-source and data-transform blocks.
+5. Use scikit-learn conventions for ML blocks.
+6. Add helpful comments.
+7. The code must be executable as a standalone Python script.
+8. Handle missing data and edge cases gracefully.
+9. Return ONLY the Python code, no markdown fences or explanations.`;
+
+      const userMessage = `Generate Python code for this pipeline:
+
+Nodes:
+${JSON.stringify(nodeDescriptions, null, 2)}
+
+Edges (data flow):
+${JSON.stringify(edgeDescriptions, null, 2)}${targetInfo}`;
+
+      try {
+        const message = await client.messages.create({
+          model: cfg.model,
+          max_tokens: cfg.maxTokens,
+          system: [
+            {
+              type: 'text' as const,
+              text: systemPrompt,
+            },
+          ],
+          messages: [{ role: 'user' as const, content: userMessage }],
+        });
+
+        const usage: TokenUsage = {
+          inputTokens: message.usage.input_tokens,
+          outputTokens: message.usage.output_tokens,
+          cacheReadTokens:
+            (message.usage as unknown as Record<string, number>)['cache_read_input_tokens'] ?? 0,
+        };
+        _lastUsage = usage;
+
+        const textBlock = message.content.find((b) => b.type === 'text');
+        if (!textBlock || !('text' in textBlock)) {
+          throw new AIServiceError('Claude returned no text content for code generation', {
+            stopReason: message.stop_reason,
+          });
+        }
+
+        // Strip markdown code fences if present
+        let code = textBlock.text.trim();
+        const codeFenceMatch = code.match(/```(?:python)?\s*\n?([\s\S]*?)\n?```/);
+        if (codeFenceMatch?.[1]) {
+          code = codeFenceMatch[1].trim();
+        }
+
+        return code;
+      } catch (error: unknown) {
+        if (error instanceof AIServiceError) throw error;
+
+        if (error instanceof Anthropic.RateLimitError) {
+          throw new AIServiceError('Claude API rate limit exceeded. Try again in a few seconds.', {
+            status: 429,
+          });
+        }
+        if (error instanceof Anthropic.AuthenticationError) {
+          throw new AIServiceError('Invalid Anthropic API key. Check FLOWCODE_CLAUDE_API_KEY.', {
+            status: 401,
+          });
+        }
+
+        throw new AIServiceError(
+          `Claude code generation error: ${error instanceof Error ? error.message : String(error)}`,
+          { originalError: String(error) },
+        );
+      }
     },
 
     async completeText(prompt: string, maxTokens?: number): Promise<string> {

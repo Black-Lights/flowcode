@@ -3,7 +3,13 @@ import { z } from 'zod';
 
 import type { AgentContext, AIProvider, Tool, WorkspaceFile } from '@flowcode/types';
 
-import { createAIPlan, createPlan, createRuleBasedPlan, matchWorkspaceFiles } from './planner';
+import {
+  createAIPlan,
+  createPlan,
+  createRefinementPlan,
+  createRuleBasedPlan,
+  matchWorkspaceFiles,
+} from './planner';
 
 // ============================================================
 //  Helpers
@@ -483,5 +489,365 @@ describe('matchWorkspaceFiles', () => {
     expect(callArg?.prompt).toContain('sales_data.csv');
     // And the matched file context (since "sales data" matches sales_data.csv)
     expect(callArg?.prompt).toContain('Matched workspace files');
+  });
+});
+
+// ============================================================
+//  Refinement Plan Tests (Week 21)
+// ============================================================
+
+const makeGraphWithBlocks = (): AgentContext => ({
+  graph: {
+    id: 'g1',
+    version: '1.0',
+    name: 'test-pipeline',
+    language: 'python',
+    nodes: [
+      {
+        id: 'n1',
+        type: 'block',
+        position: { x: 100, y: 100 },
+        data: {
+          moduleName: 'pandas.read_csv',
+          label: 'Load CSV',
+          description: 'Load a CSV file into a DataFrame',
+          category: 'data-io',
+          ports: [
+            {
+              id: 'p1',
+              label: 'output',
+              direction: 'output',
+              dataType: 'dataframe',
+              required: false,
+              description: 'DataFrame output',
+            },
+          ],
+          parameters: [],
+          aiGenerated: false,
+          cached: false,
+        },
+      },
+      {
+        id: 'n2',
+        type: 'block',
+        position: { x: 400, y: 100 },
+        data: {
+          moduleName: 'sklearn.linear_model.LogisticRegression',
+          label: 'Logistic Regression',
+          description: 'Logistic regression classifier',
+          category: 'ml-model',
+          ports: [
+            {
+              id: 'p2',
+              label: 'input',
+              direction: 'input',
+              dataType: 'dataframe',
+              required: true,
+              description: 'Input data',
+            },
+            {
+              id: 'p3',
+              label: 'model',
+              direction: 'output',
+              dataType: 'model',
+              required: false,
+              description: 'Trained model',
+            },
+          ],
+          parameters: [],
+          aiGenerated: false,
+          cached: false,
+        },
+      },
+    ],
+    edges: [
+      {
+        id: 'e1',
+        source: 'n1',
+        sourceHandle: 'p1',
+        target: 'n2',
+        targetHandle: 'p2',
+        validated: true,
+        validationLevel: 'ok',
+      },
+    ],
+    metadata: {
+      createdAt: '2024-01-01T00:00:00Z',
+      updatedAt: '2024-01-01T00:00:00Z',
+      description: '',
+      tags: [],
+    },
+  },
+  artifacts: [],
+  userId: 'u1',
+  sessionId: 's1',
+});
+
+const makeRefinementAIResponse = (overrides: Record<string, unknown> = {}) => ({
+  originalGoal: 'Load CSV and train logistic regression',
+  refinementGoal: 'Replace logistic regression with XGBoost',
+  reasoning: 'Swapping the model block while preserving data connections',
+  patches: [
+    {
+      action: 'remove-connection',
+      toolName: 'disconnect_ports',
+      input: { edgeId: 'e1' },
+      description: 'Disconnect data flow from model',
+    },
+    {
+      action: 'remove-block',
+      toolName: 'remove_block',
+      input: { nodeId: 'n2' },
+      description: 'Remove logistic regression block',
+    },
+    {
+      action: 'add-block',
+      toolName: 'create_block',
+      input: { moduleName: 'xgboost.XGBClassifier' },
+      description: 'Create XGBoost classifier block',
+    },
+    {
+      action: 'add-connection',
+      toolName: 'connect_ports',
+      input: { sourceNodeId: 'n1', targetNodeId: 'n3' },
+      description: 'Connect data to new XGBoost block',
+    },
+  ],
+  estimatedCredits: 2,
+  ...overrides,
+});
+
+describe('createRefinementPlan', () => {
+  it('produces a valid RefinementPlan from AI response', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider(makeRefinementAIResponse());
+    const plan = await createRefinementPlan(
+      'Replace logistic regression with XGBoost',
+      'Load CSV and train logistic regression',
+      ctx.graph,
+      [
+        makeTool('remove_block'),
+        makeTool('create_block'),
+        makeTool('connect_ports'),
+        makeTool('disconnect_ports'),
+      ],
+      provider,
+    );
+
+    expect(plan.originalGoal).toBe('Load CSV and train logistic regression');
+    expect(plan.refinementGoal).toBe('Replace logistic regression with XGBoost');
+    expect(plan.patches).toHaveLength(4);
+    expect(plan.estimatedCredits).toBe(2);
+  });
+
+  it('assigns unique IDs to each patch', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider(makeRefinementAIResponse());
+    const plan = await createRefinementPlan(
+      'Replace model',
+      'Load and train',
+      ctx.graph,
+      [makeTool('remove_block'), makeTool('create_block')],
+      provider,
+    );
+
+    const ids = plan.patches.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(id).toHaveLength(10);
+    }
+  });
+
+  it('preserves patch ordering', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider(makeRefinementAIResponse());
+    const plan = await createRefinementPlan(
+      'Replace model',
+      'Load and train',
+      ctx.graph,
+      [makeTool('remove_block'), makeTool('create_block')],
+      provider,
+    );
+
+    for (let i = 0; i < plan.patches.length; i++) {
+      expect(plan.patches[i]?.order).toBe(i);
+    }
+  });
+
+  it('includes current pipeline in the prompt', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider, generatePipelineFn } = makeMockAIProvider(makeRefinementAIResponse());
+    await createRefinementPlan(
+      'Replace model',
+      'Load and train',
+      ctx.graph,
+      [makeTool('create_block')],
+      provider,
+    );
+
+    const callArg = generatePipelineFn.mock.calls[0]?.[0] as { prompt: string } | undefined;
+    expect(callArg?.prompt).toContain('pandas.read_csv');
+    expect(callArg?.prompt).toContain('sklearn.linear_model.LogisticRegression');
+  });
+
+  it('includes original goal in the prompt', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider, generatePipelineFn } = makeMockAIProvider(makeRefinementAIResponse());
+    await createRefinementPlan(
+      'Add scaler before model',
+      'Load CSV and train model',
+      ctx.graph,
+      [makeTool('create_block')],
+      provider,
+    );
+
+    const callArg = generatePipelineFn.mock.calls[0]?.[0] as { prompt: string } | undefined;
+    expect(callArg?.prompt).toContain('Load CSV and train model');
+  });
+
+  it('handles add-block refinements', async () => {
+    const addResponse = makeRefinementAIResponse({
+      refinementGoal: 'Add StandardScaler before the model',
+      patches: [
+        {
+          action: 'remove-connection',
+          toolName: 'disconnect_ports',
+          input: { edgeId: 'e1' },
+          description: 'Remove existing connection to model',
+        },
+        {
+          action: 'add-block',
+          toolName: 'create_block',
+          input: { moduleName: 'sklearn.preprocessing.StandardScaler' },
+          description: 'Create StandardScaler block',
+        },
+        {
+          action: 'add-connection',
+          toolName: 'connect_ports',
+          input: { sourceNodeId: 'n1', targetNodeId: 'n_scaler' },
+          description: 'Connect data to scaler',
+        },
+        {
+          action: 'add-connection',
+          toolName: 'connect_ports',
+          input: { sourceNodeId: 'n_scaler', targetNodeId: 'n2' },
+          description: 'Connect scaler to model',
+        },
+      ],
+    });
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider(addResponse);
+    const plan = await createRefinementPlan(
+      'Add StandardScaler before the model',
+      'Load and train',
+      ctx.graph,
+      [makeTool('create_block'), makeTool('connect_ports'), makeTool('disconnect_ports')],
+      provider,
+    );
+
+    const addBlocks = plan.patches.filter((p) => p.action === 'add-block');
+    const addConns = plan.patches.filter((p) => p.action === 'add-connection');
+    expect(addBlocks).toHaveLength(1);
+    expect(addConns).toHaveLength(2);
+  });
+
+  it('handles removal refinements', async () => {
+    const removeResponse = makeRefinementAIResponse({
+      refinementGoal: 'Remove the model step',
+      patches: [
+        {
+          action: 'remove-connection',
+          toolName: 'disconnect_ports',
+          input: { edgeId: 'e1' },
+          description: 'Remove connection to model',
+        },
+        {
+          action: 'remove-block',
+          toolName: 'remove_block',
+          input: { nodeId: 'n2' },
+          description: 'Remove logistic regression block',
+        },
+      ],
+    });
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider(removeResponse);
+    const plan = await createRefinementPlan(
+      'Remove the model step',
+      'Load and train',
+      ctx.graph,
+      [makeTool('remove_block'), makeTool('disconnect_ports')],
+      provider,
+    );
+
+    expect(plan.patches).toHaveLength(2);
+    expect(plan.patches[0]?.action).toBe('remove-connection');
+    expect(plan.patches[1]?.action).toBe('remove-block');
+  });
+
+  it('rejects when AI returns invalid response', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider({ garbage: true });
+    await expect(
+      createRefinementPlan(
+        'bad refinement',
+        'original',
+        ctx.graph,
+        [makeTool('create_block')],
+        provider,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('rejects when AI returns empty patches', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider(makeRefinementAIResponse({ patches: [] }));
+    await expect(
+      createRefinementPlan(
+        'empty refinement',
+        'original',
+        ctx.graph,
+        [makeTool('create_block')],
+        provider,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('passes knowledge patterns to the prompt', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider, generatePipelineFn } = makeMockAIProvider(makeRefinementAIResponse());
+    const patterns = JSON.stringify([{ type: 'module_preference', value: 'xgboost' }]);
+    await createRefinementPlan(
+      'Replace model',
+      'Load and train',
+      ctx.graph,
+      [makeTool('create_block')],
+      provider,
+      patterns,
+    );
+
+    const callArg = generatePipelineFn.mock.calls[0]?.[0] as { prompt: string } | undefined;
+    expect(callArg?.prompt).toContain('module_preference');
+    expect(callArg?.prompt).toContain('xgboost');
+  });
+
+  it('plan has correct shape', async () => {
+    const ctx = makeGraphWithBlocks();
+    const { provider } = makeMockAIProvider(makeRefinementAIResponse());
+    const plan = await createRefinementPlan(
+      'Replace model',
+      'original goal',
+      ctx.graph,
+      [makeTool('create_block')],
+      provider,
+    );
+
+    expect(plan).toHaveProperty('id');
+    expect(plan).toHaveProperty('originalGoal');
+    expect(plan).toHaveProperty('refinementGoal');
+    expect(plan).toHaveProperty('reasoning');
+    expect(plan).toHaveProperty('patches');
+    expect(plan).toHaveProperty('createdAt');
+    expect(plan).toHaveProperty('estimatedCredits');
+    expect(plan.id).toHaveLength(10);
   });
 });

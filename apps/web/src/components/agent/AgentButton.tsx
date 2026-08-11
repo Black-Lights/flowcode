@@ -32,8 +32,8 @@ export const AgentButton = ({ className = '' }: AgentButtonProps) => {
       onClick={handleClick}
       className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
         isActive
-          ? 'bg-accent text-on-accent'
-          : 'bg-surface-hover text-primary hover:bg-surface-active'
+          ? 'bg-accent-primary text-on-accent'
+          : 'bg-surface-secondary text-primary hover:bg-surface-tertiary'
       } ${className}`}
       title="AI Build (Ctrl+K)"
     >

@@ -3,7 +3,7 @@
 // Overlay that shows during agent execution — current step,
 // completion percentage, and a live status indicator.
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import type { AgentPlanStep } from '../../stores/agent-store';
 import { useAgentStore } from '../../stores/agent-store';
@@ -16,6 +16,7 @@ interface AgentProgressOverlayProps {
   readonly steps: readonly AgentPlanStep[];
   readonly completedStepIds: readonly string[];
   readonly currentStepId: string | null;
+  readonly onCancel?: () => void;
 }
 
 // ============================================================
@@ -26,6 +27,7 @@ export const AgentProgressOverlay = ({
   steps,
   completedStepIds,
   currentStepId,
+  onCancel,
 }: AgentProgressOverlayProps) => {
   const executionStatus = useAgentStore((s) => s.executionStatus);
   const isRunning = executionStatus === 'running';
@@ -45,11 +47,15 @@ export const AgentProgressOverlay = ({
     [steps, currentStepId],
   );
 
+  const handleCancel = useCallback(() => {
+    onCancel?.();
+  }, [onCancel]);
+
   if (!isRunning && !isFailed && !isCompleted) return null;
 
   return (
     <div
-      className="pointer-events-none fixed bottom-6 left-1/2 z-40 -translate-x-1/2"
+      className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2"
       data-testid="agent-progress-overlay"
     >
       <div className="pointer-events-auto rounded-lg border border-default bg-surface px-5 py-3 shadow-xl">
@@ -88,14 +94,26 @@ export const AgentProgressOverlay = ({
           </p>
         )}
 
-        {/* Mini progress bar */}
+        {/* Mini progress bar + stop button */}
         {isRunning && (
-          <div className="mt-2 h-1 w-48 overflow-hidden rounded-full bg-surface-tertiary">
-            <div
-              className="h-full rounded-full bg-accent-primary transition-all duration-300"
-              data-testid="progress-bar-fill"
-              style={{ width: `${String(progressPercent)}%` }}
-            />
+          <div className="mt-2 flex items-center gap-3">
+            <div className="h-1 w-48 overflow-hidden rounded-full bg-surface-tertiary">
+              <div
+                className="h-full rounded-full bg-accent-primary transition-all duration-300"
+                data-testid="progress-bar-fill"
+                style={{ width: `${String(progressPercent)}%` }}
+              />
+            </div>
+            {onCancel && (
+              <button
+                type="button"
+                className="shrink-0 rounded-md border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger transition-colors hover:bg-danger/20"
+                data-testid="progress-stop-btn"
+                onClick={handleCancel}
+              >
+                Stop
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -48,16 +48,22 @@ describe('agent-store', () => {
   // ─── Session ──────────────────────────────────────────────
 
   describe('session', () => {
-    it('startSession initialises session state', () => {
+    it('startSession initialises session state with null sessionId', () => {
       useAgentStore.getState().startSession('Build an ML pipeline');
 
       const s = useAgentStore.getState();
-      expect(s.sessionId).toBeTruthy();
-      expect(s.sessionId).toHaveLength(10);
+      expect(s.sessionId).toBeNull();
       expect(s.isActive).toBe(true);
       expect(s.goal).toBe('Build an ML pipeline');
       expect(s.planStatus).toBe(PLAN_STATUS.GENERATING);
       expect(s.executionStatus).toBe(EXECUTION_STATUS.IDLE);
+    });
+
+    it('setSessionId sets the server-provided session ID', () => {
+      useAgentStore.getState().startSession('Build an ML pipeline');
+      useAgentStore.getState().setSessionId('srv_abc123');
+
+      expect(useAgentStore.getState().sessionId).toBe('srv_abc123');
     });
 
     it('startSession records command in history', () => {

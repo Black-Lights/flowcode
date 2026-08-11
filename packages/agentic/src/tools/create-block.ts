@@ -1,21 +1,23 @@
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
-import type { AgentContext, ModuleDefinition, Tool } from '@flowcode/types';
+import type { AgentContext, FlowNode, ModuleDefinition, Tool } from '@flowcode/types';
 
 // ============================================================
 //  Zod Schemas
 // ============================================================
 
 export const createBlockInputSchema = z.object({
+  id: z.string().optional().describe('Explicit ID for the block (recommended for planners)'),
   moduleName: z.string().min(1).describe('Fully qualified module name, e.g., pandas.read_csv'),
   moduleVersion: z.string().optional().describe('Package version, e.g., 2.1.0'),
   pipelineContext: z
     .object({
-      nodeCount: z.number().int().min(0),
-      edgeCount: z.number().int().min(0),
+      nodeCount: z.number().int().min(0).describe('Current number of nodes in graph'),
+      edgeCount: z.number().int().min(0).describe('Current number of edges in graph'),
     })
-    .optional(),
+    .optional()
+    .describe('Graph statistics for AI context (optional)'),
 });
 
 export const createBlockOutputSchema = z.object({
@@ -40,6 +42,7 @@ export const createBlockOutputSchema = z.object({
     tags: z.array(z.string()),
     popularity: z.number(),
   }),
+  node: z.any().optional().describe('The created FlowNode placed on the graph'),
   confidence: z.number().min(0).max(100),
   source: z.enum(['static', 'cache', 'ai-generated']),
 });
@@ -110,40 +113,42 @@ export const createCreateBlockTool = (deps: {
   inputSchema: createBlockInputSchema,
   outputSchema: createBlockOutputSchema,
 
-  execute: async (input: unknown, _context: AgentContext): Promise<CreateBlockOutput> => {
+  execute: async (input: unknown, context: AgentContext): Promise<CreateBlockOutput> => {
     const parsed = input as CreateBlockInput;
-    const { moduleName, moduleVersion, pipelineContext } = parsed;
+    const { id, moduleName, moduleVersion, pipelineContext } = parsed;
+
+    // ... (logic remains same until result creation)
 
     // Tier 1: Static module index (instant, 100% confidence)
+    let outputDef: ModuleDefinition | null = null;
+    let confidence = 0;
+    let source: CreateBlockOutput['source'] = 'ai-generated';
+
     const staticDef = deps.staticModules.get(moduleName);
     if (staticDef) {
-      return {
-        moduleDefinition: { ...staticDef },
-        confidence: 100,
-        source: 'static',
-      };
-    }
+      outputDef = { ...staticDef };
+      confidence = 100;
+      source = 'static';
+    } else {
+      // Tier 2 & 3
+      const cacheKey = deps.cache.blockKey(moduleName, moduleVersion);
+      const cached = deps.cache.get(cacheKey) as CreateBlockOutput | undefined;
 
-    // Tier 2: Response cache (instant, same confidence as when generated)
-    const cacheKey = deps.cache.blockKey(moduleName, moduleVersion);
-    const cached = deps.cache.get(cacheKey);
-    if (cached) {
-      return cached as CreateBlockOutput;
-    }
+      if (cached) {
+        return cached;
+      }
 
-    // Tier 3: AI generation (Claude API, <3s)
-    const aiResult = await deps.aiService.generateBlock({
-      moduleName,
-      moduleVersion,
-      context: pipelineContext,
-    });
+      const aiResult = await deps.aiService.generateBlock({
+        moduleName,
+        moduleVersion,
+        context: pipelineContext,
+      });
 
-    const aiDef = aiResult as Partial<ModuleDefinition>;
-    const confidence = calculateConfidence(aiDef);
+      const aiDef = aiResult as Partial<ModuleDefinition>;
+      confidence = calculateConfidence(aiDef);
 
-    const result: CreateBlockOutput = {
-      moduleDefinition: {
-        id: nanoid(10),
+      outputDef = {
+        id: nanoid(10), // Placeholder, will be overwritten by input.id if present
         name: aiDef.name ?? moduleName,
         displayName: aiDef.displayName ?? moduleName,
         description: aiDef.description ?? '',
@@ -153,13 +158,47 @@ export const createCreateBlockTool = (deps: {
         defaultParameters: aiDef.defaultParameters,
         tags: aiDef.tags ?? [],
         popularity: aiDef.popularity ?? 50,
+      };
+    }
+
+    // Use the planner's explicit ID when it supplied one.
+    outputDef.id = id ?? outputDef.id;
+
+    // Build the canvas node. Parameters already carry their default in `value`,
+    // so they are passed through as-is.
+    const nodeCount = context.graph.nodes.length;
+    const flowNode: FlowNode = {
+      id: outputDef.id,
+      type: 'block',
+      position: { x: 100, y: 100 + nodeCount * 150 },
+      data: {
+        moduleName: outputDef.name,
+        label: outputDef.displayName,
+        description: outputDef.description,
+        category: outputDef.category,
+        ports: outputDef.defaultPorts,
+        parameters: outputDef.defaultParameters ?? [],
+        aiGenerated: source === 'ai-generated',
+        cached: source === 'static',
       },
-      confidence,
-      source: 'ai-generated',
     };
 
-    // Cache for next time
-    deps.cache.set(cacheKey, result);
+    const result: CreateBlockOutput = {
+      moduleDefinition: outputDef,
+      node: flowNode,
+      confidence,
+      source,
+    };
+
+    // CACHE IT (if not static)
+    if (source !== 'static') {
+      // We cache the result including the node.
+      const cacheKey = deps.cache.blockKey(moduleName, moduleVersion);
+      deps.cache.set(cacheKey, result);
+    }
+
+    // SIDE EFFECT: Add to Graph Context
+    context.graph.nodes.push(flowNode);
 
     return result;
   },

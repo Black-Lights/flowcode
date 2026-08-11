@@ -125,7 +125,7 @@ export interface Parameter {
   name: string;
   /** Actual Python kwarg name. Falls back to id (kebab→snake) if omitted. */
   pythonName?: string;
-  type: 'string' | 'number' | 'boolean' | 'select' | 'code' | 'file_picker';
+  type: 'string' | 'number' | 'boolean' | 'select' | 'code' | 'file_picker' | 'array' | 'json';
   value: unknown;
   options?: string[];
   description: string;
@@ -212,7 +212,7 @@ export const ParameterSchema = z.object({
   id: z.string(),
   name: z.string(),
   pythonName: z.string().optional(),
-  type: z.enum(['string', 'number', 'boolean', 'select', 'code', 'file_picker']),
+  type: z.enum(['string', 'number', 'boolean', 'select', 'code', 'file_picker', 'array', 'json']),
   value: z.unknown(),
   options: z.array(z.string()).optional(),
   description: z.string(),

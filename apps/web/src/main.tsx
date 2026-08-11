@@ -7,10 +7,10 @@ import './index.css';
 // DEV: expose stores on window for manual testing (removed in production)
 if (import.meta.env.DEV) {
   void import('./stores/agent-store').then((m) => {
-    (window as Record<string, unknown>).__agentStore = m.useAgentStore;
+    (window as unknown as Record<string, unknown>).__agentStore = m.useAgentStore;
   });
   void import('./stores/canvas-store').then((m) => {
-    (window as Record<string, unknown>).__canvasStore = m.useCanvasStore;
+    (window as unknown as Record<string, unknown>).__canvasStore = m.useCanvasStore;
   });
 }
 

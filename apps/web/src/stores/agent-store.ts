@@ -1,5 +1,5 @@
-import { nanoid } from 'nanoid';
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
 // ============================================================
@@ -98,6 +98,7 @@ interface AgentState {
 
   // Actions — Session
   readonly startSession: (goal: string) => void;
+  readonly setSessionId: (sessionId: string) => void;
   readonly endSession: () => void;
 
   // Actions — Plan
@@ -142,116 +143,128 @@ const INITIAL_STATE = {
 // ============================================================
 
 export const useAgentStore = create<AgentState>()(
-  immer((set) => ({
-    ...INITIAL_STATE,
+  persist(
+    immer((set) => ({
+      ...INITIAL_STATE,
 
-    // ─── Session ──────────────────────────────────────────────
-    startSession: (goal) => {
-      set((state) => {
-        state.sessionId = nanoid(10);
-        state.isActive = true;
-        state.goal = goal;
-        state.plan = null;
-        state.planStatus = PLAN_STATUS.GENERATING;
-        state.executionStatus = EXECUTION_STATUS.IDLE;
-        state.completedSteps = [];
-        state.currentStepId = null;
-        state.streamedBlocks = [];
-        (state.commandHistory as CommandEntry[]).push({
-          goal,
-          timestamp: new Date().toISOString(),
-        });
-      });
-    },
-
-    endSession: () => {
-      set((state) => {
-        state.isActive = false;
-        state.currentStepId = null;
-      });
-    },
-
-    // ─── Plan ─────────────────────────────────────────────────
-    setPlan: (plan) => {
-      set((state) => {
-        // Spread to convert readonly arrays to mutable for immer's WritableDraft
-        state.plan = { ...plan, steps: [...plan.steps] };
-        state.planStatus = PLAN_STATUS.PENDING_APPROVAL;
-      });
-    },
-
-    setPlanStatus: (status) => {
-      set((state) => {
-        state.planStatus = status;
-      });
-    },
-
-    approvePlan: () => {
-      set((state) => {
-        state.planStatus = PLAN_STATUS.APPROVED;
-      });
-    },
-
-    rejectPlan: () => {
-      set((state) => {
-        state.planStatus = PLAN_STATUS.REJECTED;
-        state.isActive = false;
-      });
-    },
-
-    // ─── Execution ────────────────────────────────────────────
-    setExecutionStatus: (status) => {
-      set((state) => {
-        state.executionStatus = status;
-      });
-    },
-
-    setCurrentStep: (stepId) => {
-      set((state) => {
-        state.currentStepId = stepId;
-      });
-    },
-
-    completeStep: (stepId) => {
-      set((state) => {
-        state.completedSteps.push(stepId);
-        if (state.currentStepId === stepId) {
+      // ─── Session ──────────────────────────────────────────────
+      startSession: (goal) => {
+        set((state) => {
+          state.sessionId = null;
+          state.isActive = true;
+          state.goal = goal;
+          state.plan = null;
+          state.planStatus = PLAN_STATUS.GENERATING;
+          state.executionStatus = EXECUTION_STATUS.IDLE;
+          state.completedSteps = [];
           state.currentStepId = null;
-        }
-      });
-    },
-
-    addStreamedBlock: (nodeId) => {
-      set((state) => {
-        state.streamedBlocks.push(nodeId);
-      });
-    },
-
-    // ─── Autonomy ─────────────────────────────────────────────
-    setAutonomyLevel: (level) => {
-      set((state) => {
-        state.autonomyLevel = level;
-      });
-    },
-
-    // ─── Reset ────────────────────────────────────────────────
-    reset: () => {
-      set((state) => {
-        Object.assign(state, {
-          sessionId: null,
-          isActive: false,
-          goal: '',
-          plan: null,
-          planStatus: PLAN_STATUS.NONE,
-          executionStatus: EXECUTION_STATUS.IDLE,
-          completedSteps: [],
-          currentStepId: null,
-          streamedBlocks: [],
-          // Preserve autonomyLevel and commandHistory across resets
+          state.streamedBlocks = [];
+          (state.commandHistory as CommandEntry[]).push({
+            goal,
+            timestamp: new Date().toISOString(),
+          });
         });
-      });
+      },
+
+      setSessionId: (sessionId) => {
+        set((state) => {
+          state.sessionId = sessionId;
+        });
+      },
+
+      endSession: () => {
+        set((state) => {
+          state.isActive = false;
+          state.currentStepId = null;
+        });
+      },
+
+      // ─── Plan ─────────────────────────────────────────────────
+      setPlan: (plan) => {
+        set((state) => {
+          // Spread to convert readonly arrays to mutable for immer's WritableDraft
+          state.plan = { ...plan, steps: [...plan.steps] };
+          state.planStatus = PLAN_STATUS.PENDING_APPROVAL;
+        });
+      },
+
+      setPlanStatus: (status) => {
+        set((state) => {
+          state.planStatus = status;
+        });
+      },
+
+      approvePlan: () => {
+        set((state) => {
+          state.planStatus = PLAN_STATUS.APPROVED;
+        });
+      },
+
+      rejectPlan: () => {
+        set((state) => {
+          state.planStatus = PLAN_STATUS.REJECTED;
+          state.isActive = false;
+        });
+      },
+
+      // ─── Execution ────────────────────────────────────────────
+      setExecutionStatus: (status) => {
+        set((state) => {
+          state.executionStatus = status;
+        });
+      },
+
+      setCurrentStep: (stepId) => {
+        set((state) => {
+          state.currentStepId = stepId;
+        });
+      },
+
+      completeStep: (stepId) => {
+        set((state) => {
+          state.completedSteps.push(stepId);
+          if (state.currentStepId === stepId) {
+            state.currentStepId = null;
+          }
+        });
+      },
+
+      addStreamedBlock: (nodeId) => {
+        set((state) => {
+          state.streamedBlocks.push(nodeId);
+        });
+      },
+
+      // ─── Autonomy ─────────────────────────────────────────────
+      setAutonomyLevel: (level) => {
+        set((state) => {
+          state.autonomyLevel = level;
+        });
+      },
+
+      // ─── Reset ────────────────────────────────────────────────
+      reset: () => {
+        set((state) => {
+          Object.assign(state, {
+            sessionId: null,
+            isActive: false,
+            goal: '',
+            plan: null,
+            planStatus: PLAN_STATUS.NONE,
+            executionStatus: EXECUTION_STATUS.IDLE,
+            completedSteps: [],
+            currentStepId: null,
+            streamedBlocks: [],
+            // Preserve autonomyLevel and commandHistory across resets
+          });
+        });
+      },
+    })),
+    {
+      name: 'flowcode-agent',
+      partialize: (state) => ({ autonomyLevel: state.autonomyLevel }),
     },
-  })),
+  ),
 );
 
 export { AUTONOMY_LEVEL, EXECUTION_STATUS, PLAN_STATUS };

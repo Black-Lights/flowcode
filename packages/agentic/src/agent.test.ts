@@ -58,8 +58,8 @@ describe('runReActLoop', () => {
     expect(MAX_ITERATIONS).toBe(10);
   });
 
-  it('exports STEP_TIMEOUT_MS as 5000', () => {
-    expect(STEP_TIMEOUT_MS).toBe(5_000);
+  it('exports STEP_TIMEOUT_MS as 30000', () => {
+    expect(STEP_TIMEOUT_MS).toBe(30_000);
   });
 
   it('completes a create_block goal successfully', async () => {

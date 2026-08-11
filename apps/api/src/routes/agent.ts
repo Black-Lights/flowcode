@@ -5,7 +5,13 @@ import type { WebSocket } from 'ws';
 import { z } from 'zod';
 
 import type { AgentSession } from '../services/agent-service';
-import { approvePlan, cancelSession, getSession, startSession } from '../services/agent-service';
+import {
+  approvePlan,
+  cancelSession,
+  drainBuffer,
+  getSession,
+  startSession,
+} from '../services/agent-service';
 
 // ============================================================
 //  Request Schemas
@@ -149,15 +155,24 @@ export const registerAgentRoutes = (app: FastifyInstance): void => {
       socket.close();
     };
 
+    const onPlan = (data: unknown): void => {
+      socket.send(JSON.stringify({ type: 'agent:plan', payload: data }));
+    };
+
     const cleanup = (): void => {
       emitter.off('agent:step', onStep);
+      emitter.off('agent:plan', onPlan);
       emitter.off('agent:artifact', onArtifact);
       emitter.off('agent:complete', onComplete);
     };
 
     emitter.on('agent:step', onStep);
+    emitter.on('agent:plan', onPlan);
     emitter.on('agent:artifact', onArtifact);
     emitter.on('agent:complete', onComplete);
+
+    // Replay any events that were buffered before WS connected
+    drainBuffer(session);
 
     // ── Handle messages from client ──
     socket.on('message', (raw: unknown) => {

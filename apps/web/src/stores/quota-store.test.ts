@@ -186,7 +186,7 @@ describe('useQuotaStore', () => {
     expect(state.creditsLimit).toBe(500);
     expect(state.tier).toBe('pro');
     expect(state.loading).toBe(false);
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/quota/credits');
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/quota');
   });
 
   it('should set error on failed fetchCredits', async () => {
