@@ -2,7 +2,7 @@
 
 // Core
 export { MAX_ITERATIONS, STEP_TIMEOUT_MS, runReActLoop } from './agent';
-export type { AgentLoopResult } from './agent';
+export type { AgentEvent, AgentLoopResult, OnAgentEvent, ReActLoopParams } from './agent';
 export { executeStep } from './executor';
 export { observe, observeAI, observeRuleBased } from './observer';
 export type { Observation } from './observer';

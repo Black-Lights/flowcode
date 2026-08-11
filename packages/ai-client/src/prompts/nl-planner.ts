@@ -55,6 +55,7 @@ Rules:
 4. Always specify the full tool input — never leave required fields empty.
 5. Order steps logically: create blocks first, then connect them.
 6. Estimate total credits, blocks, and connections accurately.
+7. CRITICAL: You MUST assign a unique 'id' (e.g., "node_1", "node_2") to every create_block step. Use these exact IDs in subsequent connect_ports steps (sourceNodeId/targetNodeId).
 
 Available tools:
 {toolList}
@@ -71,9 +72,9 @@ Respond with ONLY valid JSON matching this exact schema:
   "reasoning": "brief explanation of why this plan achieves the goal",
   "steps": [
     {
-      "toolName": "tool_name_here",
-      "input": { "param": "value" },
-      "description": "what this step does"
+      "toolName": "create_block",
+      "input": { "id": "node_1", "moduleName": "pandas.read_csv" },
+      "description": "Create node_1 for loading data"
     }
   ],
   "estimatedCredits": 3,

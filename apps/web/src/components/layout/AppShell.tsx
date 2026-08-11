@@ -255,13 +255,21 @@ export const AppShell = ({ className = '' }: AppShellProps) => {
           const store = useAgentStore.getState();
           store.startSession(input);
 
+          // Include current canvas state so the AI can reason about existing blocks
+          const canvasState = useCanvasStore.getState();
+
           // Call server to create session, then update with real ID
           fetch('/api/v1/agent/run', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({
               goal: input,
               autonomyLevel: store.autonomyLevel,
+              graphSnapshot: {
+                nodes: canvasState.nodes,
+                edges: canvasState.edges,
+              },
             }),
           })
             .then((res) => res.json())

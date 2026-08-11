@@ -39,8 +39,8 @@ export const SettingsPage = ({ onClose }: SettingsPageProps) => {
   const usagePercent = creditsLimit > 0 ? Math.round((creditsUsed / creditsLimit) * 100) : 0;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="w-full max-w-lg space-y-6 rounded-xl bg-surface p-8 shadow-lg">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-6 rounded-xl bg-surface p-8 shadow-lg">
         {/* Header */}
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-primary">Settings</h1>

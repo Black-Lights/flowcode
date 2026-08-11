@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid';
+import { z } from 'zod';
 
 import type { PatchOperation } from '@flowcode/ai-client';
 import {
@@ -119,6 +120,31 @@ export const createRuleBasedPlan = (
 const interpolate = (template: string, vars: Record<string, string>): string =>
   template.replace(/\{(\w+)\}/g, (_match: string, key: string): string => vars[key] ?? '');
 
+/**
+ * Helper to extract schema descriptions from tool definitions.
+ * This provides the AI with strict input requirements to prevent hallucinations.
+ */
+const getToolSignature = (tool: Tool): Record<string, unknown> => {
+  const schema = tool.inputSchema;
+  const params: Record<string, string> = {};
+
+  if (schema instanceof z.ZodObject) {
+    const shape = schema.shape as Record<string, z.ZodTypeAny>;
+    for (const [key, value] of Object.entries(shape)) {
+      params[key] = value.description ?? 'No description';
+      if (value.isOptional()) {
+        params[key] += ' (optional)';
+      }
+    }
+  }
+
+  return {
+    name: tool.name,
+    description: tool.description,
+    parameters: params,
+  };
+};
+
 // ============================================================
 //  Workspace File Matching
 // ============================================================
@@ -200,9 +226,7 @@ export const createAIPlan = async (
   availableTools: Tool[],
   aiProvider: AIProvider,
 ): Promise<AgentPlan> => {
-  const toolList = JSON.stringify(
-    availableTools.map((t) => ({ name: t.name, description: t.description })),
-  );
+  const toolList = JSON.stringify(availableTools.map(getToolSignature));
 
   const workspaceFiles = formatWorkspaceFiles(context.workspaceFiles);
 
@@ -326,9 +350,7 @@ export const createRefinementPlan = async (
   aiProvider: AIProvider,
   knowledgePatterns: string = '[]',
 ): Promise<RefinementPlan> => {
-  const toolList = JSON.stringify(
-    availableTools.map((t) => ({ name: t.name, description: t.description })),
-  );
+  const toolList = JSON.stringify(availableTools.map(getToolSignature));
 
   const currentPipeline = formatPipeline(currentGraph);
 

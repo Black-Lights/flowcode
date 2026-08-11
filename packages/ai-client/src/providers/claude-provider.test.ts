@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AIBlockGenResponse, FlowGraph } from '@flowcode/types';
+
 import { createClaudeProvider } from './claude-provider';
 
 // ── mock Anthropic SDK ────────────────────────────────────
@@ -287,34 +289,159 @@ describe('createClaudeProvider', () => {
     });
   });
 
-  // ── unimplemented methods ─────────────────────────────
+  // ── implemented methods ────────────────────────────────
 
-  describe('unimplemented methods', () => {
-    it('generatePipeline throws AIServiceError', async () => {
+  describe('generatePipeline', () => {
+    it('calls Claude and returns parsed JSON plan', async () => {
+      const planResponse = {
+        goal: 'test pipeline',
+        reasoning: 'Simple plan',
+        steps: [
+          {
+            toolName: 'create_block',
+            input: { moduleName: 'read_csv' },
+            description: 'Create CSV reader',
+          },
+        ],
+        estimatedCredits: 1,
+        estimatedBlocks: 1,
+        estimatedConnections: 0,
+      };
+      mockCreate.mockResolvedValueOnce(makeTextResponse(planResponse));
+
+      const provider = createClaudeProvider({ apiKey: 'test-key' });
+      const result = await provider.generatePipeline({
+        prompt: 'test prompt',
+        context: { nodes: [], edges: [] } as never,
+      });
+
+      expect(result).toEqual(planResponse);
+      expect(mockCreate).toHaveBeenCalledOnce();
+    });
+
+    it('handles JSON wrapped in code fences', async () => {
+      const planResponse = { goal: 'test', reasoning: 'r', steps: [] };
+      mockCreate.mockResolvedValueOnce({
+        content: [{ type: 'text', text: '```json\n' + JSON.stringify(planResponse) + '\n```' }],
+        usage: { input_tokens: 100, output_tokens: 50 },
+        stop_reason: 'end_turn',
+      });
+
+      const provider = createClaudeProvider({ apiKey: 'test-key' });
+      const result = await provider.generatePipeline({
+        prompt: 'test prompt',
+        context: { nodes: [], edges: [] } as never,
+      });
+
+      expect(result).toEqual(planResponse);
+    });
+
+    it('throws on invalid JSON response', async () => {
+      mockCreate.mockResolvedValueOnce({
+        content: [{ type: 'text', text: 'not json' }],
+        usage: { input_tokens: 10, output_tokens: 5 },
+        stop_reason: 'end_turn',
+      });
+
       const provider = createClaudeProvider({ apiKey: 'test-key' });
       await expect(
         provider.generatePipeline({
           prompt: 'test',
           context: { nodes: [], edges: [] } as never,
         }),
-      ).rejects.toThrow('not implemented');
+      ).rejects.toThrow('invalid JSON');
+    });
+  });
+
+  describe('generateCode', () => {
+    it('calls Claude and returns Python code', async () => {
+      mockCreate.mockResolvedValueOnce({
+        content: [{ type: 'text', text: 'import pandas as pd\ndf = pd.read_csv("data.csv")' }],
+        usage: { input_tokens: 100, output_tokens: 50 },
+        stop_reason: 'end_turn',
+      });
+
+      const provider = createClaudeProvider({ apiKey: 'test-key' });
+      const code = await provider.generateCode({
+        graph: {
+          id: 'g1',
+          version: '1.0',
+          name: 'test',
+          language: 'python',
+          nodes: [],
+          edges: [],
+          metadata: { createdAt: '', updatedAt: '', description: '', tags: [] },
+        },
+      });
+
+      expect(code).toContain('import pandas');
+      expect(mockCreate).toHaveBeenCalledOnce();
     });
 
+    it('strips markdown code fences from response', async () => {
+      mockCreate.mockResolvedValueOnce({
+        content: [{ type: 'text', text: '```python\nprint("hello")\n```' }],
+        usage: { input_tokens: 10, output_tokens: 5 },
+        stop_reason: 'end_turn',
+      });
+
+      const provider = createClaudeProvider({ apiKey: 'test-key' });
+      const code = await provider.generateCode({
+        graph: {
+          id: 'g1',
+          version: '1.0',
+          name: 'test',
+          language: 'python',
+          nodes: [],
+          edges: [],
+          metadata: { createdAt: '', updatedAt: '', description: '', tags: [] },
+        },
+      });
+
+      expect(code).toBe('print("hello")');
+    });
+
+    it('strips markdown code fences from JSON responses', async () => {
+      const mockFencedJSON =
+        '```json\n{"name":"test-block","displayName":"Test Block","description":"A test block","category":"test","packageName":"test","defaultPorts":{"inputs":[],"outputs":[]}}\n```';
+
+      mockCreate.mockResolvedValueOnce({
+        content: [{ type: 'text', text: mockFencedJSON }],
+        usage: { input_tokens: 10, output_tokens: 20 },
+        stop_reason: 'end_turn',
+      });
+
+      const provider = createClaudeProvider({ apiKey: 'test-key' });
+      const context: FlowGraph = {
+        id: 'test',
+        version: '1.0',
+        name: 'test',
+        language: 'python',
+        nodes: [],
+        edges: [],
+        metadata: { createdAt: '', updatedAt: '', description: '', tags: [] },
+      };
+
+      const result = (await provider.generateBlock({
+        moduleName: 'test',
+        context,
+        language: 'python',
+      })) as AIBlockGenResponse & { _raw: unknown };
+
+      expect(result.description).toBe('A test block');
+      expect(result._raw).toEqual(JSON.parse(mockFencedJSON.replace(/```json\n|```/g, '')));
+    });
+  });
+
+  // ── still-unimplemented methods ───────────────────────
+
+  describe('unimplemented methods', () => {
     it('analyzePipeline throws AIServiceError', async () => {
       const provider = createClaudeProvider({ apiKey: 'test-key' });
       await expect(
         provider.analyzePipeline({
           graph: { nodes: [], edges: [] } as never,
           analysisType: 'health',
-        }),
-      ).rejects.toThrow('not implemented');
-    });
-
-    it('generateCode throws AIServiceError', async () => {
-      const provider = createClaudeProvider({ apiKey: 'test-key' });
-      await expect(
-        provider.generateCode({
-          graph: { nodes: [], edges: [] } as never,
         }),
       ).rejects.toThrow('not implemented');
     });
