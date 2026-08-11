@@ -1,0 +1,76 @@
+# FlowCode — context for Claude Code
+
+Visual pipeline builder for data science. Wire module blocks into a directed graph on an
+infinite canvas; a graph engine validates the connections, a template-driven transpiler turns
+the graph into Python, and the result runs in a Docker sandbox. An agentic ReAct layer can
+assemble a whole pipeline from a plain-English prompt.
+
+**Owner:** Mohammad Ammar Mughees (github.com/Black-Lights). Sole author.
+**Repo:** public, github.com/Black-Lights/flowcode. **Local:** `C:\dev\FlowCode\FlowCode_V2_1`.
+
+## State as of 2026-08-11
+
+`main` is at v0.6.0 with Phase 2B merged and pushed. Before today the project had been dormant
+since 13 February: Phase 2B was finished on `fix/phase-2b-fixes` but never merged, the working
+tree was dirty with 13 files, and the README still advertised 2B as "Next". That is all resolved.
+
+- **1,015 tests across 84 files, all green.** Per package: types 75, graph-engine 65,
+  ai-client 99, code-gen 90, agentic 246, web 271, api 169. Verify with
+  `pnpm turbo test --force`. (The README's old "712" and the docs' "1010" are both stale.)
+- **The end-to-end chain is verified and reproducible**, which it never was before:
+  ```bash
+  docker build -f apps/api/Dockerfile.sandbox -t flowcode-sandbox:python3.11 apps/api
+  cd apps/api && npx tsx src/scripts/e2e-demo.ts
+  ```
+  It builds a three-node graph (`pandas.read_csv` → `DataFrame.describe` → `builtins.print`),
+  transpiles it, mounts a CSV at `/workspace/data/`, runs it in the container and prints the
+  real pandas output. Expect `status: success`, `exitCode: 0`, roughly 4 seconds.
+
+## Still open
+
+1. **The natural-language path has never been driven against the live Claude API.** It is merged
+   and unit-tested, but prompt → assembled pipeline has not been demonstrated end to end. Do not
+   claim it as demonstrated until it has been. `FLOWCODE_CLAUDE_API_KEY` is in `.env`.
+2. No demo GIF. The README quotes the run's generated code and output as text instead.
+3. Phase 2C (advanced export, pipeline health) and 3A (Tauri desktop companion) never started.
+   Decide whether to continue or declare 2B the delivered scope.
+4. Four pre-existing lint errors remain in files untouched today: `pattern-extractor.ts`,
+   `planner.test.ts` and friends (mostly `no-non-null-assertion` warnings plus a few errors).
+   They do not block commits because lint-staged only checks staged files.
+
+## Working rules
+
+- **Never bypass the git hooks.** Husky runs lint-staged (eslint --fix + prettier) on pre-commit
+  and commitlint on commit-msg. If a commit is rejected, fix the cause.
+- **commitlint enforces a scope enum.** Valid scopes only: `canvas, ai, agentic, graph, code-gen,
+execution, ui, api, quota, deps, ci`. `readme`, `docs` and similar are rejected.
+- ESLint is strict: no `any`, no unnecessary conditionals, `no-console` except `warn`/`error`.
+  When a rule fires, prefer fixing the types over silencing it. A real bug was found this way on
+  2026-08-11: `create-block` mapped parameters through `{ ...p, value: p.default }`, but
+  `Parameter` has no `default` field, so every AI-generated block got `value: undefined`. A
+  `(p: any)` cast was the only reason TypeScript stayed quiet.
+- Docker Desktop must be running for anything that executes a pipeline.
+- pnpm workspaces + Turborepo. `pnpm test`, `pnpm lint`, `pnpm type-check`, `pnpm dev`.
+
+## Layout
+
+```
+apps/web     React 18 + Vite + React Flow canvas
+apps/api     Fastify 5 + Prisma 7; execution-service.ts owns the Docker sandbox
+packages/    types, graph-engine, code-gen (transpiler), ai-client, agentic, ui, eslint-config
+```
+
+Key types live in `packages/types/src/graph.ts`: `FlowGraph`, `FlowNode`, `FlowNodeData`,
+`Parameter`, `Port`, `NodeCategory`. `ModuleDefinition` is in `modules.ts`.
+
+## Why this project matters beyond itself
+
+It is the lead item on Ammar's CV for GeoAI and workflow-engineering roles, in particular the
+Utrecht University GeoTrAnsQData application (Scientific Engineer, deadline 27 Aug 2026). The
+pitch there is that FlowCode is an untyped, informal version of the conceptual transformation
+graphs that Scheider's CCT algebra formalises. Anything claimed about this repo in an
+application has to be true of the pushed code, because the repo is public and the reader is
+exactly the sort of person who will clone it.
+
+The canonical record of the project lives in the career database at `C:\dev\career-db`
+(card: `projects/prj-flowcode.md`).
