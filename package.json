@@ -10,7 +10,8 @@
     "test": "turbo test",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
-    "prepare": "husky"
+    "prepare": "husky",
+    "flowcode": "node --import=tsx packages/indexer/src/cli/main.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.4.1",
@@ -21,6 +22,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^16.2.7",
     "prettier": "^3.x",
+    "tsx": "^4.x",
     "turbo": "^2.x",
     "typescript": "^5.x",
     "typescript-eslint": "^8.54.0"

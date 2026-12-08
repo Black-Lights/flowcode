@@ -1,0 +1,46 @@
+import type { CodeEdge, CodeGraph, CodeNode } from '@flowcode/types';
+
+import { buildCodeGraph } from '../graph/build';
+import { createPythonExtractor } from '../languages/python/extract';
+
+/**
+ * Builds a graph from in-memory Python files, for tests of cross-file behaviour.
+ * @param files - File content by POSIX path relative to the project root.
+ * @returns The graph for a project named `test`.
+ */
+export async function graphOf(files: Record<string, string>): Promise<CodeGraph> {
+  const extractor = await createPythonExtractor();
+  const facts = Object.entries(files).map(([path, text]) => extractor.extract(path, text));
+  return buildCodeGraph('test', facts);
+}
+
+/** Joins lines into file content with a trailing newline. */
+export function py(...lines: string[]): string {
+  return `${lines.join('\n')}\n`;
+}
+
+/** Finds a node by ID or fails the test. */
+export function nodeOf(graph: CodeGraph, id: string): CodeNode {
+  const node = graph.nodes.find((candidate) => candidate.id === id);
+  if (!node) throw new Error(`No node ${id}`);
+  return node;
+}
+
+/** Finds an edge by kind and endpoints, or returns undefined. */
+export function edgeOf(
+  graph: CodeGraph,
+  kind: CodeEdge['kind'],
+  source: string,
+  target: string,
+): CodeEdge | undefined {
+  return graph.edges.find(
+    (edge) => edge.kind === kind && edge.source === source && edge.target === target,
+  );
+}
+
+/** Lists edges of one kind as `source -> target` strings. */
+export function edgesOf(graph: CodeGraph, kind: CodeEdge['kind']): string[] {
+  return graph.edges
+    .filter((edge) => edge.kind === kind)
+    .map((edge) => `${edge.source} -> ${edge.target}`);
+}

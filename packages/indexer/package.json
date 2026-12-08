@@ -1,0 +1,50 @@
+{
+  "name": "@flowcode/indexer",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "flowcode": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc && tsup",
+    "dev": "tsc --watch",
+    "cli": "node --import=tsx src/cli/main.ts",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@flowcode/types": "workspace:*",
+    "ignore": "^7.x",
+    "tree-sitter-python": "^0.25.0",
+    "web-tree-sitter": "^0.27.2"
+  },
+  "devDependencies": {
+    "@flowcode/eslint-config": "workspace:*",
+    "@types/node": "^22.x",
+    "tsup": "^8.x",
+    "tsx": "^4.x",
+    "typescript": "^5.x",
+    "vitest": "^2.x"
+  },
+  "tsup": {
+    "entry": {
+      "cli": "src/cli/main.ts"
+    },
+    "format": [
+      "esm"
+    ],
+    "platform": "node",
+    "target": "node20",
+    "clean": false,
+    "dts": false,
+    "sourcemap": false,
+    "splitting": false,
+    "noExternal": [
+      "@flowcode/types"
+    ]
+  }
+}
