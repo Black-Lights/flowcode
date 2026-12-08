@@ -23,6 +23,8 @@ import { LocalModeConfigError } from './errors';
 import { buildLocalApp, resolveProjectRoot } from './local-server';
 
 const ORIGIN = 'http://localhost:5173';
+const TOKEN = 'token-of-this-test-run';
+const BEARER = { authorization: `Bearer ${TOKEN}` };
 
 interface Body {
   success: boolean;
@@ -40,17 +42,21 @@ describe('local server', () => {
   let app: FastifyInstance;
   let graph: CodeGraphService;
 
-  /** Sends a request the way the web app does, node ID URL-encoded. */
+  /**
+   * Sends a request the way the web app does, node ID URL-encoded, with the session token
+   * unless `withToken` is false.
+   */
   const call = async (
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'OPTIONS',
     url: string,
     payload?: unknown,
     headers: Record<string, string> = { origin: ORIGIN },
+    withToken = true,
   ): Promise<Answer> => {
     const response = await app.inject({
       method,
       url,
-      headers,
+      headers: withToken ? { ...BEARER, ...headers } : headers,
       ...(payload === undefined ? {} : { payload: payload as object }),
     });
     return { status: response.statusCode, body: response.json<Body>() };
@@ -60,7 +66,11 @@ describe('local server', () => {
 
   beforeEach(async () => {
     project = createTempProject();
-    ({ app, graph } = await buildLocalApp({ projectRoot: project.root, allowedOrigins: [ORIGIN] }));
+    ({ app, graph } = await buildLocalApp({
+      projectRoot: project.root,
+      allowedOrigins: [ORIGIN],
+      token: TOKEN,
+    }));
     await graph.reindex();
   });
 
@@ -398,6 +408,122 @@ describe('local server', () => {
     expect(status).toBe(200);
   });
 
+  // ── Session token ──
+
+  it('should refuse every route without the session token', async () => {
+    for (const url of [
+      '/api/v1/health',
+      '/api/v1/index',
+      `/api/v1/graph/${node('project:.')}`,
+      `/api/v1/source/${node('py:main.py')}`,
+      '/api/v1/search?q=cart',
+      '/api/v1/no-such-route',
+    ]) {
+      const answer = await call('GET', url, undefined, { origin: ORIGIN }, false);
+      expect(answer.status, url).toBe(401);
+      expect(answer.body.error?.code, url).toBe('SESSION_TOKEN_REQUIRED');
+      expect(answer.body.data, url).toBeUndefined();
+    }
+
+    const write = await call(
+      'PUT',
+      `/api/v1/layout/${node('project:.')}`,
+      { positions: { 'dir:shop': { x: 1, y: 2 } } },
+      { origin: ORIGIN },
+      false,
+    );
+    expect(write.status).toBe(401);
+    expect(existsSync(join(project.root, '.flowcode'))).toBe(false);
+  });
+
+  it('should refuse a wrong token and a token in the wrong place', async () => {
+    const wrong = await call('GET', '/api/v1/index', undefined, {
+      origin: ORIGIN,
+      authorization: 'Bearer not-the-token',
+    });
+    expect(wrong.status).toBe(401);
+
+    const basic = await call('GET', '/api/v1/index', undefined, {
+      origin: ORIGIN,
+      authorization: `Basic ${TOKEN}`,
+    });
+    expect(basic.status).toBe(401);
+
+    const inQuery = await call(
+      'GET',
+      `/api/v1/index?token=${TOKEN}`,
+      undefined,
+      { origin: ORIGIN },
+      false,
+    );
+    expect(inQuery.status).toBe(401);
+  });
+
+  it('should refuse a program that sends no Origin and no token', async () => {
+    const { status } = await call('GET', '/api/v1/index', undefined, {}, false);
+    expect(status).toBe(401);
+  });
+
+  it('should check the origin before the token, and need both', async () => {
+    const foreign = await call('GET', '/api/v1/index', undefined, {
+      origin: 'https://evil.example',
+    });
+    expect(foreign.status).toBe(403);
+    expect(foreign.body.error?.code).toBe('FORBIDDEN_ORIGIN');
+  });
+
+  it('should answer a CORS preflight, which cannot carry a token, without running a route', async () => {
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: `/api/v1/layout/${node('project:.')}`,
+      headers: {
+        origin: ORIGIN,
+        'access-control-request-method': 'PUT',
+        'access-control-request-headers': 'authorization,content-type',
+      },
+    });
+
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['access-control-allow-headers']).toContain('Authorization');
+    expect(response.body).toBe('');
+
+    // An OPTIONS request that is not a preflight is an ordinary request.
+    const plain = await call('OPTIONS', '/api/v1/index', undefined, { origin: ORIGIN }, false);
+    expect(plain.status).toBe(401);
+  });
+
+  it('should never send the token back', async () => {
+    const answers = await Promise.all([
+      app.inject({ method: 'GET', url: '/api/v1/health', headers: { ...BEARER, origin: ORIGIN } }),
+      app.inject({ method: 'GET', url: '/api/v1/index', headers: { ...BEARER, origin: ORIGIN } }),
+      app.inject({ method: 'GET', url: '/api/v1/index', headers: { origin: ORIGIN } }),
+    ]);
+    for (const answer of answers) {
+      expect(answer.body).not.toContain(TOKEN);
+      expect(JSON.stringify(answer.headers)).not.toContain(TOKEN);
+    }
+  });
+
+  it('should make a new token for every server unless one is given', async () => {
+    const other = createTempProject({});
+    const first = await buildLocalApp({ projectRoot: other.root, allowedOrigins: [ORIGIN] });
+    const second = await buildLocalApp({ projectRoot: other.root, allowedOrigins: [ORIGIN] });
+    try {
+      expect(first.token).not.toBe(second.token);
+      expect(first.token.length).toBeGreaterThanOrEqual(43);
+      const crossed = await second.app.inject({
+        method: 'GET',
+        url: '/api/v1/health',
+        headers: { origin: ORIGIN, authorization: `Bearer ${first.token}` },
+      });
+      expect(crossed.statusCode).toBe(401);
+    } finally {
+      await first.app.close();
+      await second.app.close();
+      other.remove();
+    }
+  });
+
   it('should not serve the hosted routes in local mode', async () => {
     const { status } = await call('GET', '/api/v1/quota');
     expect(status).toBe(404);
@@ -411,6 +537,7 @@ describe('local server before the index is ready', () => {
     const { app, graph } = await buildLocalApp({
       projectRoot: project.root,
       allowedOrigins: [ORIGIN],
+      token: TOKEN,
       index: () =>
         new Promise<CodeGraph>((resolve) => {
           finish = resolve;
@@ -418,16 +545,24 @@ describe('local server before the index is ready', () => {
     });
 
     try {
-      const status = await app.inject({ method: 'GET', url: '/api/v1/index' });
+      const status = await app.inject({ method: 'GET', url: '/api/v1/index', headers: BEARER });
       expect(IndexStatusSchema.parse(status.json<Body>().data).status).toBe('indexing');
 
-      const level = await app.inject({ method: 'GET', url: '/api/v1/graph/project%3A.' });
+      const level = await app.inject({
+        method: 'GET',
+        url: '/api/v1/graph/project%3A.',
+        headers: BEARER,
+      });
       expect(level.statusCode).toBe(503);
       expect(level.json<Body>().error?.code).toBe('INDEX_NOT_READY');
 
       finish(createTestCodeGraph());
       await graph.reindex();
-      const ready = await app.inject({ method: 'GET', url: '/api/v1/graph/project%3A.' });
+      const ready = await app.inject({
+        method: 'GET',
+        url: '/api/v1/graph/project%3A.',
+        headers: BEARER,
+      });
       expect(ready.statusCode).toBe(200);
     } finally {
       await app.close();

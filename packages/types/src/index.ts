@@ -5,6 +5,7 @@ export * from './graph';
 export * from './code-graph';
 export * from './code-level';
 export * from './code-commands';
+export * from './code-live';
 
 // Module definitions
 export * from './modules';

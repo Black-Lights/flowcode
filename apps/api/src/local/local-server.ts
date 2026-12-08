@@ -2,10 +2,11 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import cors from '@fastify/cors';
+import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 
-import { APP_MODE } from '@flowcode/types';
+import { APP_MODE, LOCAL_WS_PROTOCOL, SESSION_TOKEN_HASH_KEY } from '@flowcode/types';
 import type { CodeGraph, HealthStatus } from '@flowcode/types';
 
 import { PROJECT_ROOT_ENV, resolveTrustedOrigins } from '../config/mode';
@@ -18,6 +19,7 @@ import type { LayoutService } from '../services/layout-service';
 
 import { LocalModeConfigError } from './errors';
 import { createOriginGuard } from './origin-guard';
+import { createSessionToken, createTokenGuard } from './session-token';
 
 const DEFAULT_PORT = 3001;
 
@@ -37,12 +39,16 @@ export interface LocalAppOptions {
   logger?: boolean;
   /** Builds the graph. Replaced in tests. */
   index?: (root: string) => Promise<CodeGraph>;
+  /** The session token. A new random one is made when omitted; tests pass a fixed one. */
+  token?: string;
 }
 
 export interface LocalApp {
   app: FastifyInstance;
   graph: CodeGraphService;
   layout: LayoutService;
+  /** The token every request to this app must carry. */
+  token: string;
 }
 
 export interface StartLocalServerOptions {
@@ -60,6 +66,9 @@ export interface StartLocalServerOptions {
  * nothing that needs an account. Auth, quota, the database, file storage and the job
  * queue are not loaded.
  *
+ * Every request, HTTP or WebSocket, must come from the web app's origin (or from a program
+ * that is not a browser) and must carry the session token.
+ *
  * Indexing starts at once and runs in the background; until it finishes the graph routes
  * answer 503 `INDEX_NOT_READY` and `GET /index` reports `indexing`.
  *
@@ -68,17 +77,38 @@ export interface StartLocalServerOptions {
  */
 export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp> {
   const root = resolve(options.projectRoot);
-  const app = Fastify({ logger: options.logger ?? false });
+  const token = options.token ?? createSessionToken();
+  const app = Fastify({
+    logger: options.logger ?? false,
+    // Sockets stay open for hours; closing the server must not wait for them.
+    forceCloseConnections: true,
+  });
 
   app.setErrorHandler(createErrorHandler());
 
-  // Refuse requests that do not come from the web app before anything else runs.
+  // The WebSocket plugin is registered before the guards on purpose. Its own first hook
+  // only notes that a request is an upgrade; when a guard then refuses the request, the
+  // plugin knows to destroy the socket. With the guards first, a refused upgrade would
+  // leave its socket open and the server could not shut down.
+  await app.register(websocket, {
+    options: {
+      // The client offers the protocol and the token; only the protocol is answered, so
+      // the token is never echoed back.
+      handleProtocols: (protocols: Set<string>) =>
+        protocols.has(LOCAL_WS_PROTOCOL) ? LOCAL_WS_PROTOCOL : false,
+    },
+  });
+
+  // Refuse requests that do not come from the web app, then requests that do not carry
+  // this run's token. Both hooks run for every HTTP request and for every WebSocket
+  // upgrade, before a route or a socket handler is reached.
   app.addHook('onRequest', createOriginGuard({ allowedOrigins: options.allowedOrigins }));
+  app.addHook('onRequest', createTokenGuard(token));
 
   await app.register(cors, {
     origin: [...options.allowedOrigins],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
   const graph = createCodeGraphService({
@@ -104,7 +134,16 @@ export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp>
     else app.log.info(`Indexed ${root} in ${String(status.durationMs)} ms`);
   });
 
-  return { app, graph, layout };
+  return { app, graph, layout, token };
+}
+
+/**
+ * The link that opens the web app with the session token. The token is in the fragment,
+ * which a browser keeps to itself: it is not sent to the web server and is not logged.
+ * @param webOrigin - Where the web app is served, e.g. `http://localhost:5173`.
+ */
+export function sessionLink(webOrigin: string, token: string): string {
+  return `${webOrigin.replace(/\/+$/, '')}/#${SESSION_TOKEN_HASH_KEY}=${token}`;
 }
 
 /**
@@ -117,13 +156,18 @@ export async function startLocalServer(options: StartLocalServerOptions): Promis
   const projectRoot = resolveProjectRoot(options);
   const port = Number(options.env['FLOWCODE_API_PORT']) || DEFAULT_PORT;
 
-  const { app } = await buildLocalApp({
-    projectRoot,
-    allowedOrigins: resolveTrustedOrigins(options.env),
-    logger: true,
-  });
+  const allowedOrigins = resolveTrustedOrigins(options.env);
+  const { app, token } = await buildLocalApp({ projectRoot, allowedOrigins, logger: true });
   await app.listen({ port, host: LOOPBACK_ADDRESS });
   app.log.info(`FlowCode local mode: serving ${projectRoot}`);
+  // Printed once, outside the request log, like the link a notebook server prints.
+  const [webOrigin] = allowedOrigins;
+  if (webOrigin !== undefined) {
+    process.stdout.write(
+      '\nOpen the canvas with this link. It carries the token of this session:\n' +
+        `  ${sessionLink(webOrigin, token)}\n\n`,
+    );
+  }
 }
 
 /**
