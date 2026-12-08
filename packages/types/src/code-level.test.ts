@@ -190,6 +190,7 @@ describe('NodeSourceSchema', () => {
       range: { startLine: 1, endLine: 2, startByte: 0, endByte: 20 },
       text: 'def main():\n    pass\n',
       stale: false,
+      hash: 'abc123',
     };
     expect(NodeSourceSchema.safeParse(source).success).toBe(true);
   });
@@ -202,6 +203,7 @@ describe('NodeSourceSchema', () => {
       range: { startLine: 1, endLine: 1, startByte: 0, endByte: 0 },
       text: '',
       stale: false,
+      hash: 'abc123',
     };
     expect(NodeSourceSchema.safeParse(source).success).toBe(false);
   });
@@ -303,6 +305,8 @@ describe('CanvasCommandSchema', () => {
     { type: 'filter-level', text: '' },
     { type: 'mark-seen', nodeId: 'py:src/app.py::main' },
     { type: 'mark-seen', nodeId: null },
+    { type: 'save-source', nodeId: 'py:src/app.py', text: '', baseHash: 'abc123' },
+    { type: 'discard-source' },
   ];
 
   it('should accept every command', () => {

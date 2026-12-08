@@ -7,6 +7,8 @@ import {
   GROUP_KIND,
   INDEX_STATE,
   LEVEL_VIEW_MODE,
+  SOURCE_CONFLICT,
+  SourceConflictSchema,
   WATCH_MESSAGE,
   createGroupId,
   defaultLevelViewMode,
@@ -63,6 +65,26 @@ export interface FocusState {
   error: string | null;
 }
 
+/** An edit of the file in the code panel that is not saved yet. */
+export interface DraftState {
+  /** The node whose file is being edited. */
+  nodeId: string;
+  /** POSIX path of that file. */
+  path: string;
+  /** The edited text of the whole file. */
+  text: string;
+  /** Hash of the file the edit started from. */
+  baseHash: string;
+}
+
+/** The file changed on disk under an unsaved edit: both versions wait for a choice. */
+export interface ConflictState {
+  path: string;
+  /** The file on disk now. */
+  diskText: string;
+  diskHash: string;
+}
+
 export interface CodeCanvasState {
   /** State of the server's index, or null before the first answer. */
   index: IndexStatus | null;
@@ -93,6 +115,14 @@ export interface CodeCanvasState {
 
   /** The last command that failed, for a message to the user. */
   commandError: string | null;
+
+  /** The unsaved edit of the file in the code panel, or null. */
+  draft: DraftState | null;
+  /** Set when the edited file changed on disk; cleared by saving over it or discarding. */
+  conflict: ConflictState | null;
+  saving: boolean;
+  /** Why the last save failed, when it was not a conflict. */
+  saveError: string | null;
 
   /** State of the connection that brings changes of the files on disk. */
   watch: WatchState;
@@ -125,6 +155,12 @@ export interface CodeCanvasActions {
   receive: (message: WatchMessage) => Promise<void>;
   /** Records the state of the connection to the change stream. */
   setWatch: (state: WatchState) => void;
+  /**
+   * Records what the code panel holds while the user types. It is not a command: nothing
+   * is done until `save-source` or `discard-source`.
+   * @param text - The edited text of the file in focus, or null when it equals the file.
+   */
+  setDraft: (text: string | null) => void;
 }
 
 export type CodeCanvasStore = StoreApi<CodeCanvasState & CodeCanvasActions>;
@@ -146,6 +182,10 @@ const INITIAL: CodeCanvasState = {
   selectedId: null,
   focus: null,
   commandError: null,
+  draft: null,
+  conflict: null,
+  saving: false,
+  saveError: null,
   watch: WATCH_STATE.CONNECTING,
   lastChange: null,
 };
@@ -209,6 +249,18 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
         ]);
         if (request !== focusRequest) return;
         set({ focus: { nodeId: node.id, load: LOAD_STATE.READY, details, source, error: null } });
+        // The file was read again while an edit of it is open: if it is no longer the file
+        // the edit started from, someone else wrote it. Keep both and let the user choose.
+        const { draft, conflict } = get();
+        if (
+          draft &&
+          source &&
+          conflict === null &&
+          draft.path === source.path &&
+          draft.baseHash !== source.hash
+        ) {
+          set({ conflict: { path: source.path, diskText: source.text, diskHash: source.hash } });
+        }
         await markViewed(node.id, source !== null);
       } catch (error) {
         if (request !== focusRequest) return;
@@ -263,6 +315,42 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
             }
           : {}),
       });
+    };
+
+    const saveSource = async (nodeId: string, text: string, baseHash: string): Promise<void> => {
+      set({ saving: true, saveError: null });
+      try {
+        const saved = await deps.api.saveSource(nodeId, text, baseHash);
+        const { focus } = get();
+        set({
+          saving: false,
+          draft: null,
+          conflict: null,
+          // Until the changed graph arrives the panel shows what was just written.
+          ...(focus?.source && focus.source.path === saved.path
+            ? { focus: { ...focus, source: { ...focus.source, text, hash: saved.hash } } }
+            : {}),
+        });
+      } catch (error) {
+        const conflict =
+          error instanceof CodeApiError && error.code === SOURCE_CONFLICT
+            ? SourceConflictSchema.safeParse(error.details)
+            : null;
+        if (!conflict?.success) {
+          set({ saving: false, saveError: messageOf(error) });
+          return;
+        }
+        // Nothing was written. The edit is kept beside the file as it is on disk now.
+        set({
+          saving: false,
+          draft: { nodeId, path: conflict.data.path, text, baseHash },
+          conflict: {
+            path: conflict.data.path,
+            diskText: conflict.data.text,
+            diskHash: conflict.data.hash,
+          },
+        });
+      }
     };
 
     const openLevel = async (
@@ -390,6 +478,13 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
             case CANVAS_COMMAND.MARK_SEEN:
               await markSeen(command.nodeId);
               break;
+            case CANVAS_COMMAND.SAVE_SOURCE:
+              await saveSource(command.nodeId, command.text, command.baseHash);
+              break;
+            case CANVAS_COMMAND.DISCARD_SOURCE:
+              set({ draft: null, conflict: null, saveError: null });
+              await loadFocus();
+              break;
             case CANVAS_COMMAND.SELECT_NODE: {
               const { level } = get();
               const known =
@@ -421,6 +516,26 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
 
       setWatch: (state) => {
         set({ watch: state });
+      },
+
+      setDraft: (text) => {
+        const { focus, draft, conflict } = get();
+        const source = focus?.source;
+        if (!focus || !source) return;
+        // An edit of another file is still open: the panel does not edit this one.
+        if (draft && draft.path !== source.path) return;
+        if (text === null || (text === source.text && conflict === null)) {
+          if (draft) set({ draft: null, saveError: null });
+          return;
+        }
+        set({
+          draft: {
+            nodeId: focus.nodeId,
+            path: source.path,
+            text,
+            baseHash: draft?.baseHash ?? source.hash,
+          },
+        });
       },
 
       receive: async (message) => {

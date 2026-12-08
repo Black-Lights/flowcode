@@ -232,6 +232,10 @@ export const LevelCanvas = () => {
         edgesFocusable={false}
         zoomOnDoubleClick={false}
         deleteKeyCode={null}
+        // React Flow would take the space key on the whole page for "hold space to pan",
+        // and the code editor beside the canvas would never see a space. Dragging the
+        // paper pans without it.
+        panActivationKeyCode={null}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
         onlyRenderVisibleElements

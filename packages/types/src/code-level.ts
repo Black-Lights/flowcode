@@ -243,7 +243,42 @@ export interface NodeSource {
   text: string;
   /** True when the file has changed since it was indexed, so `range` may be off. */
   stale: boolean;
+  /**
+   * Hash of the file as it was read for this answer. A save sends it back, and the server
+   * refuses the save when the file on disk no longer has this hash.
+   */
+  hash: string;
 }
+
+/** Body of `PUT /source/:nodeId`: the whole file of a node, edited. */
+export interface SaveSourceRequest {
+  /** The new text of the whole file. */
+  text: string;
+  /** `hash` of the `NodeSource` the edit started from. */
+  baseHash: string;
+}
+
+export interface SaveSourceResult {
+  /** POSIX path of the file that was written, relative to the project root. */
+  path: string;
+  /** Hash of the file as written. */
+  hash: string;
+}
+
+/**
+ * Details of the `SOURCE_CONFLICT` error: the file changed on disk after the edit began,
+ * so nothing was written. The file as it is now comes back, for the user to compare.
+ */
+export interface SourceConflict {
+  path: string;
+  /** The file on disk now. */
+  text: string;
+  /** Its hash: the `baseHash` to send to overwrite it knowingly. */
+  hash: string;
+}
+
+/** Error code of a save refused because the file changed on disk. */
+export const SOURCE_CONFLICT = 'SOURCE_CONFLICT';
 
 // ============================================================
 //  Interfaces: search
@@ -445,6 +480,23 @@ export const NodeSourceSchema = z.object({
   range: SourceRangeSchema,
   text: z.string(),
   stale: z.boolean(),
+  hash: z.string().min(1),
+});
+
+export const SaveSourceRequestSchema = z.object({
+  text: z.string(),
+  baseHash: z.string().min(1),
+});
+
+export const SaveSourceResultSchema = z.object({
+  path: z.string().min(1),
+  hash: z.string().min(1),
+});
+
+export const SourceConflictSchema = z.object({
+  path: z.string().min(1),
+  text: z.string(),
+  hash: z.string().min(1),
 });
 
 export const CodeGraphSummarySchema = z.object({

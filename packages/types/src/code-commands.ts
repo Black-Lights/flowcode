@@ -20,6 +20,8 @@ export const CANVAS_COMMAND = {
   SET_VIEW: 'set-view',
   FILTER_LEVEL: 'filter-level',
   MARK_SEEN: 'mark-seen',
+  SAVE_SOURCE: 'save-source',
+  DISCARD_SOURCE: 'discard-source',
 } as const;
 
 export type CanvasCommandType = (typeof CANVAS_COMMAND)[keyof typeof CANVAS_COMMAND];
@@ -89,6 +91,25 @@ export interface MarkSeenCommand {
   nodeId: string | null;
 }
 
+/**
+ * Write the edited file of a node. Nothing is written when the file changed on disk since
+ * `baseHash` was read; the canvas then shows both versions.
+ */
+export interface SaveSourceCommand {
+  type: typeof CANVAS_COMMAND.SAVE_SOURCE;
+  /** A node of the file to write. */
+  nodeId: string;
+  /** The new text of the whole file. */
+  text: string;
+  /** Hash of the file the edit started from. */
+  baseHash: string;
+}
+
+/** Drop the unsaved edit of the file in the code panel and show the file on disk. */
+export interface DiscardSourceCommand {
+  type: typeof CANVAS_COMMAND.DISCARD_SOURCE;
+}
+
 export type CanvasCommand =
   | OpenLevelCommand
   | SelectNodeCommand
@@ -97,7 +118,9 @@ export type CanvasCommand =
   | ReindexCommand
   | SetViewCommand
   | FilterLevelCommand
-  | MarkSeenCommand;
+  | MarkSeenCommand
+  | SaveSourceCommand
+  | DiscardSourceCommand;
 
 // ============================================================
 //  Zod Schemas (Mirror Every Interface)
@@ -145,6 +168,17 @@ export const MarkSeenCommandSchema = z.object({
   nodeId: z.string().min(1).nullable(),
 });
 
+export const SaveSourceCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.SAVE_SOURCE),
+  nodeId: z.string().min(1),
+  text: z.string(),
+  baseHash: z.string().min(1),
+});
+
+export const DiscardSourceCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.DISCARD_SOURCE),
+});
+
 export const CanvasCommandSchema = z.discriminatedUnion('type', [
   OpenLevelCommandSchema,
   SelectNodeCommandSchema,
@@ -154,6 +188,8 @@ export const CanvasCommandSchema = z.discriminatedUnion('type', [
   SetViewCommandSchema,
   FilterLevelCommandSchema,
   MarkSeenCommandSchema,
+  SaveSourceCommandSchema,
+  DiscardSourceCommandSchema,
 ]);
 
 // ============================================================

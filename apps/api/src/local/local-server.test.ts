@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
@@ -11,6 +11,7 @@ import {
   NodeDetailsSchema,
   NodeSourceSchema,
   SearchResultSchema,
+  SourceConflictSchema,
   WatchMessageSchema,
   createTestCodeGraph,
   sessionProtocols,
@@ -496,6 +497,86 @@ describe('local server', () => {
     const { body } = await call('GET', `/api/v1/graph/${node('dir:shop')}`);
     expect(LevelViewSchema.parse(body.data).positions).toEqual({
       'py:shop/basket.py': { x: 7, y: 9 },
+    });
+  });
+
+  // ── Editing ──
+
+  describe('saving a file', () => {
+    const MAIN = `/api/v1/source/${node('py:main.py')}`;
+    const read = async (): Promise<{ text: string; hash: string }> =>
+      NodeSourceSchema.parse((await call('GET', MAIN)).body.data);
+    const onDisk = (): string => readFileSync(join(project.root, 'main.py'), 'utf8');
+
+    it('should write the file and rebuild the graph', async () => {
+      const { hash } = await read();
+      const text = 'def started():\n    return 1\n';
+      const changed = new Promise<string[]>((resolve) => {
+        graph.onChange((change) => {
+          resolve(change.diff.added);
+        });
+      });
+
+      const saved = await call('PUT', MAIN, { text, baseHash: hash });
+
+      expect(saved.status).toBe(200);
+      expect(onDisk()).toBe(text);
+      const after = await read();
+      expect(saved.body.data).toEqual({ path: 'main.py', hash: after.hash });
+      expect(await changed).toEqual(['py:main.py::started']);
+      expect(existsSync(join(project.root, '.main.py.flowcode-tmp'))).toBe(false);
+    });
+
+    it('should not overwrite a file that changed on disk, and send back what is there', async () => {
+      const { hash } = await read();
+      project.write('main.py', 'print("changed by someone else")\n');
+
+      const refused = await call('PUT', MAIN, { text: 'print("mine")\n', baseHash: hash });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error?.code).toBe('SOURCE_CONFLICT');
+      const conflict = SourceConflictSchema.parse(refused.body.error?.details);
+      expect(conflict.text).toBe('print("changed by someone else")\n');
+      expect(onDisk()).toBe('print("changed by someone else")\n');
+
+      // Sending the hash of what is there now is the user's choice to overwrite it.
+      const forced = await call('PUT', MAIN, { text: 'print("mine")\n', baseHash: conflict.hash });
+      expect(forced.status).toBe(200);
+      expect(onDisk()).toBe('print("mine")\n');
+    });
+
+    it('should keep the byte-order mark of a file that has one', async () => {
+      project.write('main.py', '\uFEFFprint("bom")\n');
+      const { hash, text } = await read();
+      expect(text).toBe('print("bom")\n');
+
+      await call('PUT', MAIN, { text: 'print("still bom")\n', baseHash: hash });
+
+      expect(onDisk()).toBe('\uFEFFprint("still bom")\n');
+    });
+
+    it('should refuse a malformed save, a folder, a deleted file and a missing token', async () => {
+      const { hash } = await read();
+      expect((await call('PUT', MAIN, { text: 'x' })).status).toBe(400);
+      expect((await call('PUT', MAIN, { baseHash: hash })).status).toBe(400);
+      expect(
+        (await call('PUT', `/api/v1/source/${node('dir:shop')}`, { text: 'x', baseHash: hash }))
+          .status,
+      ).toBe(400);
+      const unauthorised = await call(
+        'PUT',
+        MAIN,
+        { text: 'x', baseHash: hash },
+        { origin: ORIGIN },
+        false,
+      );
+      expect(unauthorised.status).toBe(401);
+      expect(onDisk()).toContain('make_item');
+
+      unlinkSync(join(project.root, 'main.py'));
+      const gone = await call('PUT', MAIN, { text: 'x', baseHash: hash });
+      expect(gone.status).toBe(404);
+      expect(existsSync(join(project.root, 'main.py'))).toBe(false);
     });
   });
 

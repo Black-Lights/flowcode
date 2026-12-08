@@ -1,4 +1,5 @@
-import { FlowCodeError } from '@flowcode/types';
+import { FlowCodeError, SOURCE_CONFLICT } from '@flowcode/types';
+import type { SourceConflict } from '@flowcode/types';
 
 /** Thrown when the graph is asked for before the first index has finished. */
 export class IndexNotReadyError extends FlowCodeError {
@@ -21,6 +22,29 @@ export class SourceUnavailableError extends FlowCodeError {
   constructor(nodeId: string, path: string) {
     super(`Cannot read ${path}; index the project again`, 'SOURCE_UNAVAILABLE', { nodeId, path });
     this.name = 'SourceUnavailableError';
+  }
+}
+
+/**
+ * Thrown when a save is refused because the file changed on disk after the edit began.
+ * The context carries the file as it is now, so the user can compare and choose.
+ */
+export class SourceConflictError extends FlowCodeError {
+  constructor(conflict: SourceConflict) {
+    super(
+      `${conflict.path} changed on disk since it was opened; nothing was written`,
+      SOURCE_CONFLICT,
+      { ...conflict },
+    );
+    this.name = 'SourceConflictError';
+  }
+}
+
+/** Thrown when a save request is malformed or the file cannot be written. */
+export class SourceWriteError extends FlowCodeError {
+  constructor(message: string, context?: Record<string, unknown>) {
+    super(message, 'INVALID_SOURCE', context);
+    this.name = 'SourceWriteError';
   }
 }
 

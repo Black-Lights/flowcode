@@ -104,6 +104,7 @@ function sourceFor(nodeId: string): NodeSource {
     range: { startLine: 1, endLine: 2, startByte: 0, endByte: 20 },
     text: 'def main():\n    helper()\n',
     stale: false,
+    hash: 'abc123',
   };
 }
 
@@ -126,6 +127,9 @@ function createFakeApi(): { [K in keyof CodeApi]: ReturnType<typeof vi.fn<CodeAp
     ),
     resetLayout: vi.fn<CodeApi['resetLayout']>(() => Promise.resolve({ saved: 0 })),
     markSeen: vi.fn<CodeApi['markSeen']>(() => Promise.resolve({ unseenChanges: 0 })),
+    saveSource: vi.fn<CodeApi['saveSource']>(() =>
+      Promise.resolve({ path: 'src/app.py', hash: 'saved1' }),
+    ),
     search: vi.fn<CodeApi['search']>((text) =>
       Promise.resolve({ query: text, total: 0, items: [] }),
     ),
@@ -416,6 +420,128 @@ describe('code canvas store', () => {
     it('should record the state of the connection', () => {
       store.getState().setWatch('offline');
       expect(store.getState().watch).toBe('offline');
+    });
+  });
+
+  // ── Editing ──
+
+  describe('editing the file in the code panel', () => {
+    const EDITED = 'def main():\n    helper()\n    helper()\n';
+    const conflictError = (): CodeApiError =>
+      new CodeApiError('changed on disk', 'SOURCE_CONFLICT', 409, {
+        path: 'src/app.py',
+        text: 'def main():\n    pass\n',
+        hash: 'disk2',
+      });
+
+    beforeEach(async () => {
+      await run({ type: 'open-level', nodeId: FILE, select: MAIN });
+    });
+
+    it('should hold what is typed as a draft and drop it when the text is the file again', () => {
+      store.getState().setDraft(EDITED);
+      expect(store.getState().draft).toEqual({
+        nodeId: MAIN,
+        path: 'src/app.py',
+        text: EDITED,
+        baseHash: 'abc123',
+      });
+
+      store.getState().setDraft(sourceFor(MAIN).text);
+      expect(store.getState().draft).toBeNull();
+    });
+
+    it('should save the draft against the hash the edit started from', async () => {
+      store.getState().setDraft(EDITED);
+      await run({ type: 'save-source', nodeId: MAIN, text: EDITED, baseHash: 'abc123' });
+      const state = store.getState();
+
+      expect(api.saveSource).toHaveBeenCalledWith(MAIN, EDITED, 'abc123');
+      expect(state.draft).toBeNull();
+      expect(state.saving).toBe(false);
+      expect(state.focus?.source).toMatchObject({ text: EDITED, hash: 'saved1' });
+    });
+
+    it('should keep the edit and show the file on disk when the save meets a conflict', async () => {
+      api.saveSource.mockRejectedValueOnce(conflictError());
+      store.getState().setDraft(EDITED);
+
+      await run({ type: 'save-source', nodeId: MAIN, text: EDITED, baseHash: 'abc123' });
+      const state = store.getState();
+
+      expect(state.draft?.text).toBe(EDITED);
+      expect(state.conflict).toEqual({
+        path: 'src/app.py',
+        diskText: 'def main():\n    pass\n',
+        diskHash: 'disk2',
+      });
+      expect(state.saveError).toBeNull();
+
+      // Keeping the edit means saving over the file as it is now.
+      await run({ type: 'save-source', nodeId: MAIN, text: EDITED, baseHash: 'disk2' });
+      expect(api.saveSource).toHaveBeenLastCalledWith(MAIN, EDITED, 'disk2');
+      expect(store.getState().conflict).toBeNull();
+      expect(store.getState().draft).toBeNull();
+    });
+
+    it('should drop the edit and read the file again on discard', async () => {
+      api.saveSource.mockRejectedValueOnce(conflictError());
+      store.getState().setDraft(EDITED);
+      await run({ type: 'save-source', nodeId: MAIN, text: EDITED, baseHash: 'abc123' });
+      api.getSource.mockClear();
+
+      await run({ type: 'discard-source' });
+
+      expect(store.getState().draft).toBeNull();
+      expect(store.getState().conflict).toBeNull();
+      expect(api.getSource).toHaveBeenCalledWith(MAIN);
+    });
+
+    it('should report a save that failed for another reason and keep the edit', async () => {
+      api.saveSource.mockRejectedValueOnce(new CodeApiError('disk full', 'INVALID_SOURCE', 400));
+      store.getState().setDraft(EDITED);
+
+      await run({ type: 'save-source', nodeId: MAIN, text: EDITED, baseHash: 'abc123' });
+
+      expect(store.getState().saveError).toBe('disk full');
+      expect(store.getState().draft?.text).toBe(EDITED);
+      expect(store.getState().conflict).toBeNull();
+    });
+
+    it('should notice that the file changed on disk while it was being edited', async () => {
+      store.getState().setDraft(EDITED);
+      api.getSource.mockResolvedValue({ ...sourceFor(MAIN), text: 'changed\n', hash: 'disk9' });
+
+      await store.getState().receive({
+        type: 'graph-changed',
+        paths: ['src/app.py'],
+        diff: {
+          added: [],
+          removed: [],
+          changed: [MAIN],
+          moved: [],
+          edges: { added: 0, removed: 0 },
+        },
+        status: READY,
+        tookMs: 5,
+      });
+
+      expect(store.getState().draft?.text).toBe(EDITED);
+      expect(store.getState().conflict).toEqual({
+        path: 'src/app.py',
+        diskText: 'changed\n',
+        diskHash: 'disk9',
+      });
+    });
+
+    it('should not take a draft for a file while another file has an unsaved edit', async () => {
+      store.getState().setDraft(EDITED);
+      api.getSource.mockResolvedValue({ ...sourceFor(HELPER), path: 'src/other.py' });
+      await run({ type: 'select-node', nodeId: HELPER });
+
+      store.getState().setDraft('something else');
+
+      expect(store.getState().draft).toMatchObject({ path: 'src/app.py', text: EDITED });
     });
   });
 

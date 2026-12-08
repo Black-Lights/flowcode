@@ -17,6 +17,9 @@ import type { ResolvedTheme } from './code-theme';
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
 
+/** The key that saves the file in the editor: Ctrl+S, or Cmd+S on a Mac. */
+export const SAVE_KEYBINDING = monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS;
+
 /** Names of the editor themes that follow the code canvas. */
 export const CODE_THEME_NAME: Record<ResolvedTheme, string> = {
   light: 'flowcode-whiteprint',

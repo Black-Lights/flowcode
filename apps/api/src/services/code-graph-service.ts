@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import {
   NodeNotFoundError,
@@ -34,10 +34,17 @@ import type {
   LevelView,
   NodeDetails,
   NodeSource,
+  SaveSourceResult,
   SearchResult,
 } from '@flowcode/types';
 
-import { IndexNotReadyError, NotASourceNodeError, SourceUnavailableError } from '../local/errors';
+import {
+  IndexNotReadyError,
+  NotASourceNodeError,
+  SourceConflictError,
+  SourceUnavailableError,
+  SourceWriteError,
+} from '../local/errors';
 
 const BOM = 0xfeff;
 
@@ -130,6 +137,18 @@ export interface CodeGraphService {
   getDetails(nodeId: string): NodeDetails;
   /** @throws IndexNotReadyError | NodeNotFoundError | NotASourceNodeError | SourceUnavailableError */
   getSource(nodeId: string): NodeSource;
+  /**
+   * Writes the edited file of a node. The file is written only when it still has the hash
+   * the edit started from; it is written beside itself and renamed into place, so a crash
+   * leaves either the old file or the new one. The graph is rebuilt right after.
+   * @param text - The new text of the whole file.
+   * @param baseHash - `hash` of the `NodeSource` the edit started from.
+   * @throws IndexNotReadyError | NodeNotFoundError | NotASourceNodeError
+   * @throws SourceUnavailableError when the file is gone
+   * @throws SourceConflictError when the file changed on disk since it was read
+   * @throws SourceWriteError when the file is outside the project or cannot be written
+   */
+  saveSource(nodeId: string, text: string, baseHash: string): SaveSourceResult;
   /**
    * The sidecar key of every block a level can show, by block ID. A block of a node's
    * level is stored under its own ID. A block shown in a group's level is stored under
@@ -245,6 +264,13 @@ export function createCodeGraphService(options: CodeGraphServiceOptions): CodeGr
     }
     unseenBelow = counts;
     return counts;
+  };
+
+  let knownRealRoot: string | null = null;
+  /** The project folder with links resolved, to compare real file locations against. */
+  const realRoot = (): string => {
+    knownRealRoot ??= realpathSync(root);
+    return knownRealRoot;
   };
 
   /** The nodes an ID stands for: the node itself, or the blocks of a virtual group. */
@@ -394,7 +420,56 @@ export function createCodeGraphService(options: CodeGraphServiceOptions): CodeGr
         range: node.range,
         text: raw.charCodeAt(0) === BOM ? raw.slice(1) : raw,
         stale: file?.hash !== hashText(raw),
+        hash: hashText(raw),
       };
+    },
+
+    saveSource(nodeId: string, text: string, baseHash: string): SaveSourceResult {
+      const graphIndex = requireIndex();
+      getChildren(graphIndex, nodeId);
+      const node = graphIndex.nodes.get(nodeId);
+      if (!node?.range || node.language === null) throw new NotASourceNodeError(nodeId);
+
+      // The path comes from the graph, never from the request. The scan does not follow
+      // links, but the file may have been replaced by one since: check where it really is.
+      const target = resolve(root, node.path);
+      let raw: string;
+      try {
+        const real = realpathSync(target);
+        if (real !== realRoot() && !real.startsWith(realRoot() + sep)) {
+          throw new SourceWriteError(`${node.path} is not inside the project folder`, { nodeId });
+        }
+        raw = readFileSync(real, 'utf8');
+      } catch (cause) {
+        if (cause instanceof SourceWriteError) throw cause;
+        throw new SourceUnavailableError(nodeId, node.path);
+      }
+
+      const hasBom = raw.charCodeAt(0) === BOM;
+      const diskHash = hashText(raw);
+      if (diskHash !== baseHash) {
+        throw new SourceConflictError({
+          path: node.path,
+          text: hasBom ? raw.slice(1) : raw,
+          hash: diskHash,
+        });
+      }
+
+      // A file that began with a byte-order mark keeps it.
+      const next = hasBom && text.charCodeAt(0) !== BOM ? String.fromCharCode(BOM) + text : text;
+      const temporary = join(dirname(target), `.${basename(target)}.flowcode-tmp`);
+      try {
+        writeFileSync(temporary, next, 'utf8');
+        renameSync(temporary, target);
+      } catch (cause) {
+        throw new SourceWriteError(
+          `Cannot write ${node.path}: ${cause instanceof Error ? cause.message : String(cause)}`,
+          { nodeId, path: node.path },
+        );
+      }
+      // Do not wait for the watcher: the graph follows the save at once.
+      void enqueue(() => run([node.path]));
+      return { path: node.path, hash: hashText(next) };
     },
   };
 }

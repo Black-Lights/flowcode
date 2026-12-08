@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { LEVEL_VIEW_MODE, SaveLayoutRequestSchema } from '@flowcode/types';
+import { LEVEL_VIEW_MODE, SaveLayoutRequestSchema, SaveSourceRequestSchema } from '@flowcode/types';
 import type {
   IndexStatus,
   LevelPosition,
@@ -8,11 +8,12 @@ import type {
   NodeDetails,
   NodeSource,
   SaveLayoutResult,
+  SaveSourceResult,
   SearchResult,
   SeenResult,
 } from '@flowcode/types';
 
-import { LayoutValidationError } from '../local/errors';
+import { LayoutValidationError, SourceWriteError } from '../local/errors';
 import { LAYOUT_SCOPE } from '../services/code-graph-service';
 import type { CodeGraphService } from '../services/code-graph-service';
 import type { LayoutService } from '../services/layout-service';
@@ -44,6 +45,9 @@ interface Envelope<T> {
 
 const ok = <T>(data: T): Envelope<T> => ({ success: true, data });
 
+/** A source file may be as large as the indexer reads (2 MB), plus the JSON around it. */
+const SOURCE_BODY_LIMIT = 6 * 1024 * 1024;
+
 // ============================================================
 //  Route registration
 // ============================================================
@@ -61,6 +65,7 @@ const ok = <T>(data: T): Envelope<T> => ({ success: true, data });
  * POST   /seen             Mark every change in the project as looked at.
  * GET    /node/:nodeId     One node as a block: rolled-up calls and edges across its boundary.
  * GET    /source/:nodeId   Text of the node's file and the node's range in it.
+ * PUT    /source/:nodeId   Write the edited file, unless it changed on disk meanwhile.
  * PUT    /layout/:nodeId   Save positions of blocks of that node's level.
  * DELETE /layout/:nodeId   Forget the saved positions of that node's level.
  *
@@ -112,6 +117,20 @@ export const registerCodeGraphRoutes = (app: FastifyInstance, deps: CodeGraphRou
   app.get<NodeParams>(
     '/api/v1/source/:nodeId',
     (request): Envelope<NodeSource> => ok(graph.getSource(request.params.nodeId)),
+  );
+
+  app.put<NodeParams>(
+    '/api/v1/source/:nodeId',
+    { bodyLimit: SOURCE_BODY_LIMIT },
+    (request): Envelope<SaveSourceResult> => {
+      const parsed = SaveSourceRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new SourceWriteError(
+          `Invalid save: ${parsed.error.issues[0]?.message ?? 'malformed body'}`,
+        );
+      }
+      return ok(graph.saveSource(request.params.nodeId, parsed.data.text, parsed.data.baseHash));
+    },
   );
 
   app.put<NodeParams>('/api/v1/layout/:nodeId', (request): Envelope<SaveLayoutResult> => {

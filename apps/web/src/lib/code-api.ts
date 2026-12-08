@@ -7,6 +7,7 @@ import {
   NodeDetailsSchema,
   NodeSourceSchema,
   SaveLayoutResultSchema,
+  SaveSourceResultSchema,
   SearchResultSchema,
   SeenResultSchema,
 } from '@flowcode/types';
@@ -18,6 +19,7 @@ import type {
   NodeDetails,
   NodeSource,
   SaveLayoutResult,
+  SaveSourceResult,
   SearchResult,
   SeenResult,
 } from '@flowcode/types';
@@ -47,6 +49,11 @@ export interface CodeApi {
     positions: Record<string, LevelPosition>,
   ) => Promise<SaveLayoutResult>;
   /**
+   * Writes the edited file of a node. Fails with code `SOURCE_CONFLICT`, and the file on
+   * disk in `details`, when the file changed since `baseHash` was read.
+   */
+  saveSource: (nodeId: string, text: string, baseHash: string) => Promise<SaveSourceResult>;
+  /**
    * Marks changes as looked at: those in one node or group, or all of them with null.
    */
   markSeen: (nodeId: string | null) => Promise<SeenResult>;
@@ -62,6 +69,8 @@ export class CodeApiError extends Error {
     message: string,
     public readonly code: string,
     public readonly status: number,
+    /** What the server sent with the error, unchecked. */
+    public readonly details?: unknown,
   ) {
     super(message);
     this.name = 'CodeApiError';
@@ -134,13 +143,14 @@ export function createCodeApi(
     const envelope = json as {
       success?: boolean;
       data?: unknown;
-      error?: { code?: string; message?: string };
+      error?: { code?: string; message?: string; details?: unknown };
     } | null;
     if (!envelope?.success) {
       throw new CodeApiError(
         envelope?.error?.message ?? 'The request failed',
         envelope?.error?.code ?? 'UNKNOWN',
         response.status,
+        envelope?.error?.details,
       );
     }
     const parsed = schema.safeParse(envelope.data);
@@ -172,6 +182,8 @@ export function createCodeApi(
     getSource: (nodeId) => request('GET', nodePath('source', nodeId), NodeSourceSchema),
     saveLayout: (levelId, positions) =>
       request('PUT', nodePath('layout', levelId), SaveLayoutResultSchema, { positions }),
+    saveSource: (nodeId, text, baseHash) =>
+      request('PUT', nodePath('source', nodeId), SaveSourceResultSchema, { text, baseHash }),
     markSeen: (nodeId) =>
       request(
         'POST',
