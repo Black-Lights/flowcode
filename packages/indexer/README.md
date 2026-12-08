@@ -85,6 +85,22 @@ On `DeepAgentsApp` in the test repository (701 methods): by name gives 40 groups
 largest of 253, by calls gives 36 groups with a largest of 59, so the calls division is
 used. Grouping that level takes about 30 ms.
 
+## Indexing again, and what changed
+
+`createProjectIndexer(root)` indexes a folder more than once. It keeps the facts of every
+file by language and content hash, so `indexAll()` after the first run, and
+`update(paths)` after a change, parse only the files whose content is new. A file that was
+moved or renamed is not parsed again. The cross-file pass is still done over all files.
+
+`diffGraphs(before, after)` gives the added, removed and changed node IDs and the nodes
+that moved: a removed and an added node with the same kind and hash are one node under a
+new ID (files first, then what they define, then the folders around them). A file moved
+and edited in one step is reported as removed and added. `getChangeLoci` narrows a diff to
+the innermost changed nodes, the places a reader has to look at.
+
+On the test repository an update after one changed file takes about 1.1 s and the diff
+0.09 s.
+
 ## Search
 
 `query find` (and `searchNodes` in code) searches names and paths. The text is split into

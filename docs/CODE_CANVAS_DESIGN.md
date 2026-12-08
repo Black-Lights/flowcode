@@ -176,6 +176,45 @@ view reports centred text on buttons, the code face on identifiers, and one inse
 that belongs to the code editor. Not checked: a touch screen, a screen reader, the
 reduced-motion path, Lighthouse numbers.
 
+## 6b. Live code: changes, editing, terminal (added 2026-12-09)
+
+Source looked up first: how drawings mark what changed.
+[Engineers Edge on drawing changes](https://engineersedge.com/drafting/drawing_changes.htm)
+and the [SOLIDWORKS note on revision clouds](https://help.solidworks.com/2016/English/SOLIDWORKS/sldworks/c_Revision_Cloud_Overview.htm):
+a changed area is enclosed in a cloud, and the cloud marks changes since the latest
+revision only. Taken: the mark and its lifetime.
+
+- **A changed block has a revision cloud round it**, in redline, with the word "changed"
+  (or the number of changes) on the block. It is drawn outside the outline, so the outline
+  still says the kind. The mark is on every level above the change too, so it can be
+  followed down from the project. It goes when the block is selected and its code is on
+  screen. Opening a file does not clear the marks inside it, because the reader has not
+  yet seen which of its blocks changed. The status bar counts the marks and can clear all.
+- **Nothing pulses.** The plan said "changed blocks pulse". A mark that stays until looked
+  at says the same and needs no motion.
+- **The status bar says what the last change did** and how long the redraw took, and says
+  in redline when the connection to the server is lost.
+- **Editing.** The code panel is the editor; there is no separate edit mode. An unsaved
+  edit shows a bar with Save and Discard. A second file is not shown while an edit of the
+  first is unsaved, so an edit cannot be lost by clicking elsewhere.
+- **A conflict shows both versions** in the editor's own comparison, with two buttons that
+  say what each does. Nothing is written until one is pressed.
+- **Terminal.** A panel under the canvas, opened with a header button or Ctrl+`, resizable,
+remembered. Its ground and text are the canvas tokens and the cursor does not blink. The
+sixteen ANSI colours are the one place with colours that are not the canvas's own:
+programs choose them. Each set is checked at 4.5 to 1 on its paper
+(`terminal-theme.test.ts`).
+- **The session link page.** A tab without the token is told what is missing and where the
+  link is, in sentences, instead of an error code.
+
+Fixed on the way: React Flow took the space key on the whole page for "hold space to pan",
+so the editor never received a space; and the editor kept the other theme's colours when
+the theme was switched without a reload.
+
+Checked in Chrome on Windows, both themes: the session link page, a save, a conflict, the
+change marks at three levels, the terminal. Not checked: a touch screen, a screen reader,
+other browsers, the terminal with a full-screen program such as an editor inside it.
+
 ## 7. Motion
 
 One movement: when a level opens, the view glides to it in 220 ms. It shows where the new

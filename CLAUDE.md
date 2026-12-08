@@ -98,10 +98,10 @@ typed command usable by agents.
 Progress on `feat/code-canvas`: Step 0 (Graphify), Step 1 (Python indexer,
 `packages/indexer`, `pnpm flowcode index|query`), Step 2 (local mode and the drill-down
 canvas), the UI pass (`docs/CODE_CANVAS_DESIGN.md`), Step 3 (JS/TS indexing) and the
-large-level work (search, filter, list view, virtual groups) done 2026-12-08. Open: the
-first Step 2 follow-up in the plan (boundary pins for edges that leave a level), and
-Step 4 (editor, terminal, live updates).
-The branch has 1,499 tests (types 131, indexer 255, api 229, web 384, the rest unchanged);
+large-level work (search, filter, list view, virtual groups) done 2026-12-08; Step 4
+(session token, live updates, editing, terminal) done 2026-12-09. Open: the first Step 2
+follow-up in the plan (boundary pins for edges that leave a level), then Step 5.
+The branch has 1,592 tests (types 131, indexer 265, api 278, web 418, the rest unchanged);
 `main` is still at 1,015.
 
 **For code-structure questions about this repository, use `flowcode query` first** (since
@@ -127,11 +127,16 @@ pnpm canvas <folder>          # API in local mode on 127.0.0.1:3001, indexes at 
 pnpm --filter web dev         # UI on http://localhost:5173
 ```
 
+`pnpm canvas` prints a link that ends in `#token=...`. Open the canvas through that link:
+the server answers only requests that carry the token of its current run. Never paste the
+token into a file that is committed.
+
 Local mode (`FLOWCODE_MODE=local`, or `pnpm canvas`) loads no database, auth, quota or
 storage code: `apps/api/src/index.ts` picks `local/local-server.ts` or `cloud-server.ts`.
-It has no accounts, so it binds to loopback and refuses requests that do not come from the
-web app (`local/origin-guard.ts`). Keep it read-only apart from `.flowcode/layout.json`
-until Step 4 adds the per-session token (plan, section 5.4).
+It has no accounts, so it binds to loopback, refuses requests that do not come from the
+web app (`local/origin-guard.ts`) and requires a per-session token on every HTTP request
+and WebSocket (`local/session-token.ts`). Register any new route after those two guards,
+and register the WebSocket plugin before them (see the note in `local-server.ts`).
 
 ## graphify
 

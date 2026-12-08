@@ -151,6 +151,7 @@ Local mode has no accounts, so the server must not be reachable by other web pag
   (`FLOWCODE_TRUSTED_ORIGINS`, default the dev server on port 5173). A request with no
   `Origin` is refused when the browser marks it as made by another site
   (`Sec-Fetch-Site`). Programs that are not browsers (curl, an agent) pass.
+- _Since Step 4 the per-session token below is in place and required on every request._
 - **That is enough for read-only routes and the layout sidecar, and not enough for
   Step 4.** `/file` writes and `/terminal` give whoever reaches them the user's shell, and
   a browser does not apply the same-origin policy to WebSocket connections. Step 4 adds a
@@ -404,6 +405,49 @@ only parses what changed. Before the terminal or any write route is reachable, a
 per-session token for HTTP and WebSocket described in 5.4; the Step 2 origin guard alone
 does not protect a WebSocket. Done when running Claude Code in the built-in terminal
 visibly updates the graph.
+
+_Status: done 2026-12-09 on `feat/code-canvas`._
+
+- **node-pty first.** Version 1.1.0 installs from a prebuilt Windows binary (no compiler)
+  and was run on the development machine before anything was built on it.
+- **Session token** (`apps/api/src/local/session-token.ts`). Made when the server starts,
+  32 random bytes. Every HTTP request and every WebSocket upgrade must carry it, after the
+  origin guard: HTTP as a bearer token, a WebSocket as a subprotocol it offers
+  (`flowcode.token.<token>`; the server answers `flowcode.v1` only). No route hands it
+  out. `pnpm canvas` prints a link with the token in the URL fragment; the web app keeps
+  it for the tab and removes it from the address. Only a CORS preflight is exempt. The
+  WebSocket plugin has to be registered before the guards, or a refused upgrade leaves
+  its socket open.
+- **Fact cache and updates** (`packages/indexer/src/project-indexer.ts`). Facts are kept
+  in memory by language and content hash; `update(paths)` parses only changed files and a
+  moved file is not parsed at all. There is no cache on disk: the facts of a large project
+  are tens of megabytes of JSON, and reading them back would cost about what parsing does.
+- **Watcher and diff.** chokidar reports changes (120 ms after the last event), the graph
+  is rebuilt, and `diffGraphs` gives added, removed, changed and moved node IDs, pushed on
+  the `/watch` WebSocket. Moved nodes are found by kind and hash, files first; the layout
+  sidecar is re-keyed from them.
+- **Marks.** The server keeps the innermost changed nodes nobody has looked at
+  (`LevelBlock.changes`, `IndexStatus.unseenChanges`, `POST /seen`). The canvas draws a
+  revision cloud round a block that holds one; selecting the block shows its code and
+  clears the mark. In a level the user arranged, a new block is placed beside the blocks it
+  is connected to and nothing else moves.
+- **Editing.** The code panel is an editor. `PUT /source/:nodeId` carries the hash of the
+  file the edit started from; when the file on disk no longer has it the server writes
+  nothing and answers 409 with the file as it is, and the panel compares the two and lets
+  the user keep one. The write is atomic and the real path must be inside the project.
+- **Terminal.** One shell per server through node-pty, in the project folder, kept across
+  page reloads with its last output; `/terminal` WebSocket; xterm.js panel under the
+  canvas. The shell's environment carries `FLOWCODE_API_URL` and `FLOWCODE_TOKEN`, so an
+  agent run in it can query the graph.
+- **Measured on deepagents** (1,328 files): from the file event to the new graph, nine
+  saves took 1.29 to 1.75 s, median 1.41 s, of which about 1.1 s is the cross-file pass
+  over all files, 0.09 s the diff and 0.12 s the wait for further events. A 33,000-line
+  file took 1.73 s.
+- **Checked in Chrome:** a command typed in the built-in terminal appended a function to a
+  Python file and wrote a TypeScript file (deepagents has no TypeScript of its own); the
+  graph followed both and the new blocks were marked.
+- **Left for later:** the cross-file pass is redone in full on every change, which is
+  where the 1.1 s goes; canvas commands are still not in the `agentic` tool registry.
 
 **Step 5 - HTML + dogfooding.**
 Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use
