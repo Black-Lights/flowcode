@@ -50,6 +50,15 @@ execution, ui, api, quota, deps, ci, indexer, terminal` (the last two exist on
   2026-08-11: `create-block` mapped parameters through `{ ...p, value: p.default }`, but
   `Parameter` has no `default` field, so every AI-generated block got `value: undefined`. A
   `(p: any)` cast was the only reason TypeScript stayed quiet.
+- **On `feat/code-canvas`, work without stopping for approval** (rule set by Ammar on
+  2026-12-08). Make design decisions yourself using `docs/CODE_CANVAS_PLAN.md` and list them
+  in the final summary under "Decisions I made". When a piece of work passes tests, lint and
+  type-check, commit it and push to `feat/code-canvas` without asking. Stop and ask only if
+  something contradicts the plan, cannot be undone, touches `main`, opens a PR, adds a paid
+  service, or needs a secret.
+- **All UI work must follow `C:\dev\design-without-ai-slop.md`; read it before any UI
+  change.** That file stays outside this repository. The decisions taken from it for the
+  code canvas are recorded in `docs/CODE_CANVAS_DESIGN.md`.
 - Docker Desktop must be running for anything that executes a pipeline.
 - pnpm workspaces + Turborepo. `pnpm test`, `pnpm lint`, `pnpm type-check`, `pnpm dev`.
 
@@ -90,7 +99,7 @@ Progress on `feat/code-canvas`: Step 0 (Graphify), Step 1 (Python indexer,
 `packages/indexer`, `pnpm flowcode index|query`) and Step 2 (local mode and the drill-down
 canvas) done 2026-12-08. Next is the first Step 2 follow-up in the plan (boundary pins for
 edges that leave a level), then Step 3 (JS/TS indexing, moved ahead of the editor step).
-The branch has 1,354 tests (types 124, indexer 179, api 225, web 326, the rest unchanged);
+The branch has 1,383 tests (types 124, indexer 180, api 225, web 354, the rest unchanged);
 `main` is still at 1,015.
 
 Running the code canvas on a Python project (the indexer reads Python only until Step 3):

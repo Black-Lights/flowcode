@@ -1,0 +1,177 @@
+# Code canvas: design record
+
+Written 2026-12-08 after the first UI pass. It records what the code canvas looks like, why,
+what was looked up first, and what was rejected. Read it before changing anything under
+`apps/web/src/components/code-canvas/` or `apps/web/src/styles/code-canvas.css`.
+
+The design standard for this project is a file kept outside the repository (see `CLAUDE.md`).
+This document is the project's own record of the decisions taken from it.
+
+## 1. Subject, audience, main job
+
+- **Subject.** A codebase drawn as a hierarchy of blocks: project, folder, file, class,
+  function. The model is a schematic editor, where you descend into a sub-circuit.
+- **Audience.** A programmer, and the coding agents working beside them, who read call
+  graphs, UML and compiler output every day.
+- **Main job.** See what one level holds and how its parts depend on each other, know which
+  of those links are certain and which are guesses, and go one level in.
+
+## 2. What was looked up, and what was taken
+
+| Source                                                                                                                                                                                                                                                                                                                                                                       | What was taken                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schematic drawing guides: [University of Southampton](https://southampton.ac.uk/~bim/notes/cad/guides/schematics.html), [Carnegie Mellon IDeATe](https://courses.ideate.cmu.edu/60-223/s2021/reference/schematics), [TU Delft](https://icdvm5.ewi.tudelft.nl/parts/appendices/schematics), [Altium](https://resources.altium.com/p/creating-elegant-and-readable-schematics) | Signals run left to right, inputs enter on the left and outputs leave on the right. Wires are straight runs with right-angle corners. So a level is layered left to right, callers before what they call, and edges are drawn as wires.       |
+| UML notation: [Virginia Tech OpenDSA](https://opendsa-server.cs.vt.edu/OpenDSA/Books/CS2/html/IntroUML.html), [University of Maryland](https://terpconnect.umd.edu/~austin/nsf-crcd/uml-diagrams.html), [Visual Paradigm guide](https://s.visual-paradigm.com/guide/comprehensive-guide-to-uml-basic-notations/)                                                             | A package is a rectangle with a tab; a class is a box with a rule under its name; inheritance ends in a hollow triangle at the parent; a dependency ends in an open arrowhead. These became the folder and class outlines and the arrowheads. |
+| Flowchart symbols, ISO 5807:1985: [ISO catalogue entry](https://www.iso.org/standard/11955.html), [Lucid's symbol reference](https://lucid.co/lucidchart/flowchart-symbols)                                                                                                                                                                                                  | The "predefined process", a rectangle with a second vertical line inside each end, stands for a routine defined elsewhere. It became the outline of a function and of a method.                                                               |
+| Sourcetrail and its fork [NumbatUI](https://github.com/quarkslab/NumbatUI), [Sourcetrail changelog](https://www.softpedia.com/progChangelog/COATI-Changelog-253758.html)                                                                                                                                                                                                     | One level of dependencies at a time limits clutter, and edges must be kept from crossing nodes. The canvas already shows one level; the second point became routed wires.                                                                     |
+| Edge bundling surveys: [Utrecht, visual exploration of software dependencies](https://webspace.science.uu.nl/~telea001/SoftVis/Dependencies), [yFiles bundling notes](https://docs.yworks.com/yfiles-html/dguide/layout-edge_bundling/)                                                                                                                                      | Bundled curves hide which nodes an edge connects. Rejected for this canvas: lifting already merges edges, and a wire you can follow matters more than a smooth bundle.                                                                        |
+
+No code was copied from any of these tools.
+
+## 3. The idea
+
+The canvas is an **engineering drawing of the code**. Three things follow from that and are
+the whole visual system.
+
+1. **A block's outline is its kind.** Folder, file, class and function are drawn with the
+   symbols programmers already know from UML and flowcharts (`BlockShape.tsx`). The kind is
+   also written in a word on the block. It is never a colour.
+2. **Ink, pencil, redline.** On a drawing, ink is final, pencil is provisional and red marks
+   what a reviewer must look at. Here ink is what the indexer knows for certain (text,
+   outlines, exact edges), pencil is a guess (edges matched by name only, dashed), and
+   redline is what needs a look (calls that got no edge, failures). Nothing else is coloured.
+3. **Guesses do not shape the drawing.** The layout is computed from exact edges first
+   (section 6), so one wrong name match cannot rearrange a level.
+
+The one bold element is the set of block outlines. Everything around them is plain.
+
+## 4. Tokens
+
+All colours are in `apps/web/src/styles/code-canvas.css`, set on the canvas root (`.cc`).
+The two themes are the two ways engineering drawings were reproduced: a whiteprint (dark blue
+lines on white) and a blueprint (pale lines on Prussian blue).
+
+| Token     | Role                                        | Light     | Dark      |
+| --------- | ------------------------------------------- | --------- | --------- |
+| `paper`   | The canvas                                  | `#f1f4f9` | `#0e2746` |
+| `sheet`   | Bars, the side panel, the inside of a block | `#fbfcfe` | `#133258` |
+| `wash`    | Hover, the selected block                   | `#e4e9f2` | `#1c406d` |
+| `rule`    | Dividers                                    | `#b9c3d6` | `#34588a` |
+| `ink`     | Text, outlines, exact wires                 | `#16245a` | `#e7eef9` |
+| `ink-2`   | Secondary text                              | `#36456f` | `#c0d0e6` |
+| `pencil`  | Guessed wires, notes                        | `#5b6781` | `#9bb0cc` |
+| `redline` | Unresolved calls, failures                  | `#b3261e` | `#ffa294` |
+| `literal` | Strings and numbers, in the code panel only | `#7a4e00` | `#f2c879` |
+
+- Light is the unconditional default. Dark applies when the system asks for it and nothing is
+  stored, or when dark is chosen. The choice (system, light, dark) is stored and applied by
+  `index.html` before the first paint.
+- `code-theme.test.ts` reads the stylesheet and checks every text colour against every ground
+  in both themes: all pairs are at 4.5 to 1 or better.
+- **These tokens do not reuse the pipeline builder's.** The existing tokens in
+  `apps/web/src/index.css` are a single dark theme with a lavender and cyan palette. The
+  design standard asks for light, dark and system, and lists that palette among the defaults
+  to avoid, so the code canvas has its own set. The pipeline builder is unchanged.
+
+**Type.** The interface uses the system font stack: this is a local tool that sits beside an
+editor and a terminal, it must work offline, and it loads no font file. Code identifiers
+(block names, node IDs, paths, signatures) use a monospace stack, the same one the code panel
+is given, so a name on a block and the same name in the editor look alike. Monospace is used
+for those data values only, never for a label or a sentence.
+
+**Sizes.** Interface text is 14 px or larger. Two things are smaller, on purpose: the second
+and third line of a block are 13 px and the count on a wire is 12 px. Both are dense data on
+a canvas that zooms, and a block at 14 px throughout would need to be a fifth larger, which
+costs more on a level of fifty blocks than it gains.
+
+## 5. Layout of the page
+
+One sentence: the canvas takes the width, a bar above it holds the path of the open level,
+the side panel holds the code of the node in focus, and a bar below holds the index facts.
+
+- The breadcrumb uses the separators of a node ID: `/` between folders and files, `::`
+  between a file and a name in it, `.` between names. It reads like the ID of the open node.
+- A place in a file is written `path:line`, as compilers and editors write it.
+- Below 1024 px the side panel moves under the canvas. Checked at 390 and 800 px: no sideways
+  page scroll.
+- State that survives a refresh: the open level and the selected block (URL hash), the theme,
+  the panel width, the open tab, and whether the legend is open (local storage).
+- The legend is closed by default: the kind is written on every block, so the drawing can be
+  read without it. Opening it shows each symbol itself.
+- The overview map appears only from 30 blocks. A smaller level is all on screen after a fit.
+
+## 6. Layout of a level
+
+- Up to 150 blocks: layered, left to right, by elkjs, with orthogonal routing. The wires use
+  the routes elkjs returns.
+- **Two passes.** First only wires with at least one exact edge are laid out; that fixes the
+  layers. Then the wires that are only name matches are added, each pointing the way the first
+  pass already runs. On `libs` in the test repository, 10 exact wires form four clean layers
+  and 10 guessed wires close cycles between them; with one pass the level came out as one row.
+- A wire with exact edges is weighted by their number when elkjs has to break a cycle.
+- A guess between two blocks of the same layer is drawn straight between them.
+- Above 150 blocks: a grid in source order.
+- Once the user moves a block, the level is theirs: positions are saved and wires run from
+  block to block, because a route is right only for the positions it was computed with.
+
+## 7. Motion
+
+One movement: when a level opens, the view glides to it in 220 ms. It shows where the new
+level is. It is skipped under `prefers-reduced-motion`. Nothing moves at rest, nothing fades
+in, and no control animates.
+
+## 8. Decisions that could look like mistakes
+
+- **Dashes mean "guessed", not "dependency".** UML draws a dependency dashed. Here the kind of
+  an edge is its arrowhead and the dash is kept for the one thing a reader must not miss: that
+  the edge may be wrong.
+- **Monospace on the canvas.** Only for identifiers, which are code.
+- **Hover text exists, and nothing lives only there.** A block's tooltip repeats its ID and
+  call split, both of which are in the side panel. A wire's tooltip gives its breakdown by
+  kind; the same edges are listed one by one under "Uses" and "Used by".
+- **The handles React Flow needs are invisible** (`opacity-0` in `CodeBlockNode.tsx`). They
+  are attachment points, not content; wires draw their own ends.
+- **A single guessed edge has no label.** Its dashes already say it.
+
+## 9. What the pass removed
+
+Found by auditing the previous version against the standard:
+
+| Was                                                                               | Rule it broke                                   | Now                                         |
+| --------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------- |
+| A coloured stripe on the left edge of every block                                 | Edge stripes                                    | Outline by kind                             |
+| Kind in capitals with letter-spacing above the name, on blocks and in the panel   | Capital labels; a label above a title           | Name first, kind in a word under it         |
+| Seven kind colours and three edge colours                                         | Colour as the only signal; colour as decoration | Shape and word; three roles of colour       |
+| A coloured square before each breadcrumb part, `›` between parts and after counts | Decoration; an arrow on every item              | The ID's own separators                     |
+| Facts joined with middle dots in the bar, the header, on blocks and on wires      | Meta strings joined by dots                     | Labelled values; sentences; commas          |
+| One dark theme, grey text                                                         | A permanent dark mode                           | Light, dark and system                      |
+| Text at 10 and 11 px almost everywhere                                            | Text under 14 px                                | 14 px, with the two exceptions in section 4 |
+| Same rounded rectangle and soft shadow on blocks, legend and labels               | One radius and shadow on everything             | No shadows; shapes carry meaning            |
+| Click-to-copy on the ID with no visible control                                   | A control must say what it does                 | A "Copy ID" button                          |
+| "Loading…", "Indexing…" with ellipses; errors as bare messages                    | States must say what happened and what to do    | Each error names what failed                |
+| Curved edges through the middle of other blocks                                   | Field convention (wires go around parts)        | Routed right-angle wires                    |
+| A dotted grid behind the canvas                                                   | Decorative grid                                 | Plain paper                                 |
+| Monaco loaded with its default dark theme and indent guides                       | Library defaults left unchanged                 | Themes built from the tokens                |
+
+## 10. Options rejected
+
+- **An icon per kind.** Icons at 14 px are harder to tell apart than outlines at block size,
+  and they are what every code tool already does.
+- **Merging the two directions between a pair of blocks into one wire.** It halves the wires
+  but hides which direction a count belongs to.
+- **A web font.** A network request, or a bundled file, for a tool that must open offline.
+- **A drawing title block in the corner** for the index facts. It would be decoration: a bar
+  with labelled values says the same in less space.
+- **Keeping the legend open.** It cost a quarter of the height of a tall level.
+
+## 11. Checked, and not checked
+
+Checked in Chrome on Windows at 1920 px wide, in both themes, on the `deepagents` test
+repository: the project level, a dense folder level, a file level with a selection, and a
+class with 701 methods. Also: the stacked layout at 390 and 800 px (inside frames of that
+width), a visible focus ring on the breadcrumb, Enter to select and to open a block, the
+theme and the selection surviving a refresh.
+
+Not checked: any browser other than Chrome; a real phone; a screen reader; the
+reduced-motion path in a browser (the code path is one condition); Lighthouse numbers, which
+were not measured.

@@ -308,8 +308,9 @@ _Status: done 2026-12-08 on `feat/code-canvas`._ Start it with `pnpm canvas <fol
   URL hash (`#/code/<node ID>`). A lifted edge is dashed only when every edge behind it
   is heuristic; a mixed edge is solid and its label gives the guessed share. A block's
   badge counts `ambiguous` calls only; the tooltip gives the full split.
-- **Layout.** elkjs layered layout in a web worker for levels up to 150 blocks, a grid in
-  source order above that. The first drag in a level saves the position of every block of
+- **Layout.** elkjs layered layout in a web worker for levels up to 150 blocks (in two
+  passes since the UI pass: exact edges fix the layers, guessed edges are routed after), a
+  grid in source order above that. The first drag in a level saves the position of every block of
   that level to `.flowcode/layout.json` (flat map by node ID, sorted keys); "Reset
   layout" forgets them.
 - **Commands.** `open-level`, `select-node`, `set-positions`, `reset-layout` and
@@ -329,11 +330,16 @@ _Status: done 2026-12-08 on `feat/code-canvas`._ Start it with `pnpm canvas <fol
    and today they are only a pair of counts on the block. Draw them as pins on the edge of
    the canvas, one per outside block at the nearest shared ancestor level, like the pins
    of a sub-circuit, so a level shows what it depends on without opening the side panel.
-2. Large levels: zooming a level of several hundred blocks is slow because every edge is
-   its own SVG element. Hide edge labels and thin edges when zoomed out, or group blocks.
-3. Layout quality on dense levels (`libs` has 6 blocks and 20 edges in one row).
-4. A node's `signature` can carry a trailing comment from the source line
-   (`create_deep_agent( # noqa: ...`); strip comments in the extractor.
+2. Large levels. After the UI pass zooming the 701-block level takes about 38 ms per frame
+   in the dev build (it was about 150 ms): wires no longer carry a second hit-test path and
+   their labels are not drawn when zoomed out. It is still a wall of 701 blocks; grouping
+   them (by prefix, or by what calls what) is the real fix.
+
+_Done in the UI pass of 2026-12-08 (`docs/CODE_CANVAS_DESIGN.md`):_ the canvas was redrawn
+against the project's design standard (block outlines by kind, ink / pencil / redline, light
+and dark themes); dense levels are laid out in two passes so that guessed edges cannot
+collapse the layers (`libs`: from one row to four layers), with wires routed at right angles;
+and a signature no longer carries comments from the source line.
 
 **Step 3 - Indexer (JS/TS).**
 Moved here on 2026-12-08 from the last step, ahead of the editor and terminal. FlowCode is
