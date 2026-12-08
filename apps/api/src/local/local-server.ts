@@ -12,11 +12,14 @@ import type { CodeGraph, HealthStatus } from '@flowcode/types';
 import { PROJECT_ROOT_ENV, resolveTrustedOrigins } from '../config/mode';
 import { createErrorHandler } from '../middleware/error-handler';
 import { registerCodeGraphRoutes } from '../routes/code-graph';
+import { registerCodeTerminalRoute } from '../routes/code-terminal';
 import { registerCodeWatchRoute } from '../routes/code-watch';
 import { createCodeGraphService } from '../services/code-graph-service';
 import type { CodeGraphService } from '../services/code-graph-service';
 import { createLayoutService } from '../services/layout-service';
 import type { LayoutService } from '../services/layout-service';
+import { createTerminalService } from '../services/terminal-service';
+import type { TerminalService, TerminalServiceOptions } from '../services/terminal-service';
 
 import { LocalModeConfigError } from './errors';
 import { createOriginGuard } from './origin-guard';
@@ -49,6 +52,11 @@ export interface LocalAppOptions {
    * started for use; off by default here, so a test decides when the graph changes.
    */
   watch?: boolean;
+  /**
+   * Serve the built-in terminal: a shell in the project folder. Off unless asked for.
+   * The options choose the shell and its environment; tests pass a fake one.
+   */
+  terminal?: Partial<TerminalServiceOptions> | false;
 }
 
 export interface LocalApp {
@@ -59,6 +67,8 @@ export interface LocalApp {
   token: string;
   /** The file watcher, or null when the app was built without one. */
   watcher: ProjectWatcher | null;
+  /** The built-in terminal, or null when the app was built without one. */
+  terminal: TerminalService | null;
 }
 
 export interface StartLocalServerOptions {
@@ -146,6 +156,14 @@ export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp>
   });
   registerCodeWatchRoute(app, { graph });
 
+  // The terminal is the user's shell. It is registered here, after the two guards, and
+  // its socket is refused like any other request without the origin and the token.
+  let terminal: TerminalService | null = null;
+  if (options.terminal !== undefined && options.terminal !== false) {
+    terminal = createTerminalService({ cwd: root, env: process.env, ...options.terminal });
+    registerCodeTerminalRoute(app, { terminal });
+  }
+
   let watcher: ProjectWatcher | null = null;
   if (options.watch === true) {
     watcher = createProjectWatcher({
@@ -173,7 +191,7 @@ export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp>
     else app.log.info(`Indexed ${root} in ${String(status.durationMs)} ms`);
   });
 
-  return { app, graph, layout, token, watcher };
+  return { app, graph, layout, token, watcher, terminal };
 }
 
 /**
@@ -196,11 +214,21 @@ export async function startLocalServer(options: StartLocalServerOptions): Promis
   const port = Number(options.env['FLOWCODE_API_PORT']) || DEFAULT_PORT;
 
   const allowedOrigins = resolveTrustedOrigins(options.env);
-  const { app, token } = await buildLocalApp({
+  const token = createSessionToken();
+  const { app } = await buildLocalApp({
     projectRoot,
     allowedOrigins,
+    token,
     logger: true,
     watch: true,
+    // Programs run in the terminal, a coding agent for one, can ask this server about the
+    // code instead of reading files: they are given its address and the session token.
+    terminal: {
+      extraEnv: {
+        FLOWCODE_API_URL: `http://${LOOPBACK_ADDRESS}:${String(port)}/api/v1`,
+        FLOWCODE_TOKEN: token,
+      },
+    },
   });
   await app.listen({ port, host: LOOPBACK_ADDRESS });
   app.log.info(`FlowCode local mode: serving ${projectRoot}`);

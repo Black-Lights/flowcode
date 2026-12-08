@@ -12,13 +12,15 @@ import {
   NodeSourceSchema,
   SearchResultSchema,
   SourceConflictSchema,
+  TerminalServerMessageSchema,
   WatchMessageSchema,
   createTestCodeGraph,
   sessionProtocols,
 } from '@flowcode/types';
-import type { CodeGraph, WatchMessage } from '@flowcode/types';
+import type { CodeGraph, TerminalServerMessage, WatchMessage } from '@flowcode/types';
 
 import type { CodeGraphService } from '../services/code-graph-service';
+import type { PtyProcess } from '../services/terminal-service';
 import { createTempProject } from '../test-utils/temp-project';
 import type { TempProject } from '../test-utils/temp-project';
 
@@ -736,6 +738,151 @@ describe('local server before the index is ready', () => {
         headers: BEARER,
       });
       expect(ready.statusCode).toBe(200);
+    } finally {
+      await app.close();
+      project.remove();
+    }
+  });
+});
+
+describe('local server with the terminal on', () => {
+  const SOCKET_HEADERS = {
+    host: 'localhost:3001',
+    origin: ORIGIN,
+    'sec-websocket-protocol': sessionProtocols(TOKEN).join(', '),
+  };
+
+  /** A shell the test can watch: it records its input and never prints by itself. */
+  const fakeShell = (): {
+    written: string[];
+    sizes: number[][];
+    killed: boolean;
+    pty: PtyProcess;
+  } => {
+    const state = { written: [] as string[], sizes: [] as number[][], killed: false };
+    const pty: PtyProcess = {
+      onData: (listener) => {
+        listener('ready> ');
+      },
+      onExit: () => undefined,
+      write: (data) => state.written.push(data),
+      resize: (cols, rows) => state.sizes.push([cols, rows]),
+      kill: () => {
+        state.killed = true;
+      },
+    };
+    return Object.assign(state, { pty });
+  };
+
+  it('should give a shell only to a socket with the origin and the token', async () => {
+    const project = createTempProject();
+    const shell = fakeShell();
+    let spawned = 0;
+    const { app } = await buildLocalApp({
+      projectRoot: project.root,
+      allowedOrigins: [ORIGIN],
+      token: TOKEN,
+      terminal: {
+        spawn: () => {
+          spawned += 1;
+          return shell.pty;
+        },
+      },
+    });
+    await app.ready();
+    const open = (headers: Record<string, string>): Promise<string> =>
+      app.injectWS('/api/v1/terminal', { headers }).then(
+        (socket) => {
+          socket.terminate();
+          return 'open';
+        },
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+
+    try {
+      expect(await open({ host: 'localhost:3001', origin: ORIGIN })).toContain('401');
+      expect(
+        await open({
+          host: 'localhost:3001',
+          origin: ORIGIN,
+          'sec-websocket-protocol': sessionProtocols('wrong-token').join(', '),
+        }),
+      ).toContain('401');
+      expect(await open({ ...SOCKET_HEADERS, origin: 'https://evil.example' })).toContain('403');
+      expect(await open({ ...SOCKET_HEADERS, host: 'evil.example' })).toContain('403');
+      // Not one of the refused sockets reached the shell.
+      expect(spawned).toBe(0);
+
+      expect(await open(SOCKET_HEADERS)).toBe('open');
+      expect(spawned).toBe(1);
+    } finally {
+      await app.close();
+      project.remove();
+    }
+    expect(shell.killed).toBe(true);
+  });
+
+  it('should carry keys and sizes to the shell and its output back', async () => {
+    const project = createTempProject();
+    const shell = fakeShell();
+    const { app } = await buildLocalApp({
+      projectRoot: project.root,
+      allowedOrigins: [ORIGIN],
+      token: TOKEN,
+      terminal: { spawn: () => shell.pty, shell: { file: 'test-shell', args: [] } },
+    });
+    await app.ready();
+    const messages: TerminalServerMessage[] = [];
+
+    try {
+      const socket = await app.injectWS(
+        '/api/v1/terminal',
+        { headers: SOCKET_HEADERS },
+        {
+          onInit: (client) => {
+            client.on('message', (data: Buffer) => {
+              messages.push(TerminalServerMessageSchema.parse(JSON.parse(data.toString())));
+            });
+          },
+        },
+      );
+      await vi.waitFor(() => {
+        expect(messages).toHaveLength(2);
+      });
+      expect(messages[0]).toMatchObject({ type: 'ready', shell: 'test-shell' });
+      expect(messages[1]).toEqual({ type: 'output', data: 'ready> ' });
+
+      socket.send(JSON.stringify({ type: 'input', data: 'echo hi\r' }));
+      socket.send(JSON.stringify({ type: 'resize', cols: 120, rows: 40 }));
+      socket.send('not json');
+      socket.send(JSON.stringify({ type: 'resize', cols: 100000, rows: 1 }));
+      socket.send(JSON.stringify({ type: 'run', command: 'rm -rf' }));
+      await vi.waitFor(() => {
+        expect(shell.sizes).toEqual([[120, 40]]);
+      });
+      expect(shell.written).toEqual(['echo hi\r']);
+      socket.terminate();
+    } finally {
+      await app.close();
+      project.remove();
+    }
+  });
+
+  it('should serve no terminal unless it is asked for', async () => {
+    const project = createTempProject();
+    const { app, terminal } = await buildLocalApp({
+      projectRoot: project.root,
+      allowedOrigins: [ORIGIN],
+      token: TOKEN,
+    });
+    try {
+      expect(terminal).toBeNull();
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/v1/terminal',
+        headers: { ...BEARER, origin: ORIGIN },
+      });
+      expect(response.statusCode).toBe(404);
     } finally {
       await app.close();
       project.remove();

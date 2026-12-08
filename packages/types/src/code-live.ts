@@ -146,3 +146,54 @@ export const WatchMessageSchema = z.discriminatedUnion('type', [
 export const SeenResultSchema = z.object({
   unseenChanges: z.number().int().min(0),
 });
+
+// ============================================================
+//  The built-in terminal
+// ============================================================
+
+/** Messages on the `/terminal` WebSocket, in both directions. */
+export const TERMINAL_MESSAGE = {
+  /** Client to server: keys typed, as the terminal emulator encodes them. */
+  INPUT: 'input',
+  /** Client to server: the size of the terminal in character cells. */
+  RESIZE: 'resize',
+  /** Server to client: once per connection, before any output. */
+  READY: 'ready',
+  /** Server to client: what the shell printed. */
+  OUTPUT: 'output',
+  /** Server to client: the shell ended. The next input starts a new one. */
+  EXIT: 'exit',
+} as const;
+
+export interface TerminalInputMessage {
+  type: typeof TERMINAL_MESSAGE.INPUT;
+  data: string;
+}
+
+export interface TerminalResizeMessage {
+  type: typeof TERMINAL_MESSAGE.RESIZE;
+  cols: number;
+  rows: number;
+}
+
+export type TerminalClientMessage = TerminalInputMessage | TerminalResizeMessage;
+
+export type TerminalServerMessage =
+  | { type: typeof TERMINAL_MESSAGE.READY; cwd: string; shell: string }
+  | { type: typeof TERMINAL_MESSAGE.OUTPUT; data: string }
+  | { type: typeof TERMINAL_MESSAGE.EXIT; code: number };
+
+export const TerminalClientMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal(TERMINAL_MESSAGE.INPUT), data: z.string().max(65536) }),
+  z.object({
+    type: z.literal(TERMINAL_MESSAGE.RESIZE),
+    cols: z.number().int().min(2).max(500),
+    rows: z.number().int().min(1).max(300),
+  }),
+]);
+
+export const TerminalServerMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal(TERMINAL_MESSAGE.READY), cwd: z.string(), shell: z.string() }),
+  z.object({ type: z.literal(TERMINAL_MESSAGE.OUTPUT), data: z.string() }),
+  z.object({ type: z.literal(TERMINAL_MESSAGE.EXIT), code: z.number().int() }),
+]);
