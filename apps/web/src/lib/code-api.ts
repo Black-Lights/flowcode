@@ -20,6 +20,8 @@ import type {
   SearchResult,
 } from '@flowcode/types';
 
+import { readSessionToken } from './session-token';
+
 // ============================================================
 //  Types
 // ============================================================
@@ -75,13 +77,21 @@ export function nodePath(route: string, nodeId: string): string {
   return `${BASE}/${route}/${encodeURIComponent(nodeId)}`;
 }
 
+/** Error code of a request the local server refused for want of the session token. */
+export const SESSION_TOKEN_REQUIRED = 'SESSION_TOKEN_REQUIRED';
+
 /**
  * Creates the API client. Every answer is checked against its schema, so a server and a
  * web app that disagree on a shape fail loudly instead of drawing a wrong canvas.
  * @param fetcher - The fetch function. Replaced in tests.
+ * @param getToken - Gives the session token of the local server, or null. Every request
+ *   carries it when there is one.
  * @returns The client.
  */
-export function createCodeApi(fetcher: Fetch = (input, init) => fetch(input, init)): CodeApi {
+export function createCodeApi(
+  fetcher: Fetch = (input, init) => fetch(input, init),
+  getToken: () => string | null = readSessionToken,
+): CodeApi {
   const request = async <T>(
     method: string,
     path: string,
@@ -90,11 +100,15 @@ export function createCodeApi(fetcher: Fetch = (input, init) => fetch(input, ini
   ): Promise<T> => {
     let response: Response;
     try {
+      const token = getToken();
+      const headers: Record<string, string> = {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
+      };
       response = await fetcher(path, {
         method,
-        ...(body === undefined
-          ? {}
-          : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        ...(Object.keys(headers).length === 0 ? {} : { headers }),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
       throw new CodeApiError('Cannot reach the FlowCode server', 'UNREACHABLE', 0);

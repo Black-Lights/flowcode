@@ -54,6 +54,26 @@ describe('createCodeApi', () => {
     ]);
   });
 
+  it('should carry the session token on every request when the tab has one', async () => {
+    const fetcher = vi.fn(() =>
+      Promise.resolve(answer(200, { success: true, data: { saved: 1 } })),
+    );
+    const api = createCodeApi(fetcher, () => 'abc123');
+
+    await api.resetLayout('dir:src');
+    await api.saveLayout('dir:src', {});
+
+    expect(fetcher).toHaveBeenNthCalledWith(1, '/api/v1/layout/dir%3Asrc', {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer abc123' },
+    });
+    expect(fetcher).toHaveBeenNthCalledWith(2, '/api/v1/layout/dir%3Asrc', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer abc123' },
+      body: '{"positions":{}}',
+    });
+  });
+
   it('should send layout positions as JSON', async () => {
     const fetcher = vi.fn(() =>
       Promise.resolve(answer(200, { success: true, data: { saved: 1 } })),
