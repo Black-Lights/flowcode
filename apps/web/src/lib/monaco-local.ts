@@ -2,7 +2,9 @@ import { loader } from '@monaco-editor/react';
 // Editor features (find, folding, selection) without any language service.
 import 'monaco-editor/esm/vs/editor/editor.all.js';
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js';
+import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution.js';
 import 'monaco-editor/esm/vs/basic-languages/python/python.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution.js';
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker';
 
 import type { ResolvedTheme } from './code-theme';
@@ -71,6 +73,7 @@ export function defineCodeThemes(): void {
         { token: 'string', foreground: bare(t.literal) },
         { token: 'number', foreground: bare(t.literal) },
         { token: 'keyword', foreground: bare(t.ink), fontStyle: 'bold' },
+        { token: 'type', foreground: bare(t['ink-2']) },
         { token: 'delimiter', foreground: bare(t['ink-2']) },
       ],
       colors: {
