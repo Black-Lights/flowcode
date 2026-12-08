@@ -11,7 +11,8 @@
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
     "prepare": "husky",
-    "flowcode": "node --import=tsx packages/indexer/src/cli/main.ts"
+    "flowcode": "node --import=tsx packages/indexer/src/cli/main.ts",
+    "canvas": "node --import=tsx apps/api/src/local/main.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.4.1",

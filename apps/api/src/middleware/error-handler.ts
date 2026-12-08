@@ -19,6 +19,13 @@ const ERROR_STATUS_MAP: ReadonlyMap<string, number> = new Map([
   ['EXECUTION_ERROR', 500],
   ['QUOTA_EXCEEDED', 429],
   ['STORAGE_QUOTA_EXCEEDED', 413],
+  // Code canvas (local mode)
+  ['CODE_NODE_NOT_FOUND', 404],
+  ['CODE_NODE_AMBIGUOUS', 400],
+  ['INDEX_NOT_READY', 503],
+  ['NOT_A_SOURCE_NODE', 400],
+  ['SOURCE_UNAVAILABLE', 404],
+  ['INVALID_LAYOUT', 400],
 ]);
 
 // ============================================================
@@ -53,7 +60,10 @@ export const createErrorHandler = () => {
     }
 
     // Fastify validation errors (body/query/params)
-    if ('validation' in error && Array.isArray((error as unknown as Record<string, unknown>)['validation'])) {
+    if (
+      'validation' in error &&
+      Array.isArray((error as unknown as Record<string, unknown>)['validation'])
+    ) {
       void reply.status(400).send({
         success: false,
         error: {
@@ -65,7 +75,10 @@ export const createErrorHandler = () => {
     }
 
     // Fastify 404 — route not found
-    if ('statusCode' in error && (error as unknown as Record<string, unknown>)['statusCode'] === 404) {
+    if (
+      'statusCode' in error &&
+      (error as unknown as Record<string, unknown>)['statusCode'] === 404
+    ) {
       void reply.status(404).send({
         success: false,
         error: {
