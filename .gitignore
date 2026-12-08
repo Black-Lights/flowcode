@@ -7,3 +7,13 @@ dist/
 .DS_Store
 coverage/
 .next/
+
+# Graphify knowledge graph (dev tooling, rebuilt locally)
+graphify-out/
+
+# FlowCode code-canvas sidecar (layout, index cache)
+.flowcode/
+
+# Machine-specific Claude Code hooks (absolute local paths)
+.claude/settings.json
+.claude/settings.local.json
