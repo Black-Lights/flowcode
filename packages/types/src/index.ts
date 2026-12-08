@@ -3,6 +3,8 @@ export * from './graph';
 
 // Code graph types (code canvas)
 export * from './code-graph';
+export * from './code-level';
+export * from './code-commands';
 
 // Module definitions
 export * from './modules';

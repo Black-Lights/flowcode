@@ -11,6 +11,12 @@ import { scanProject } from './scan/scan';
 
 const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
+/**
+ * Parsing is synchronous. A server that indexes in the background still has to answer
+ * requests, so the loop gives the event loop a turn after this many files.
+ */
+const FILES_PER_TURN = 20;
+
 export interface IndexProjectOptions {
   /** Files larger than this are skipped and reported as a diagnostic. Default 2 MB. */
   maxFileBytes?: number;
@@ -44,9 +50,12 @@ export async function indexProject(
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const facts: FileFacts[] = [];
   const diagnostics: CodeDiagnostic[] = [];
+  let visited = 0;
   for (const file of scanProject(absoluteRoot, { languageByExtension })) {
     const extractor = extractors.get(file.language);
     if (!extractor) continue;
+    visited += 1;
+    if (visited % FILES_PER_TURN === 0) await nextTurn();
     try {
       const size = statSync(file.absolutePath).size;
       if (size > maxFileBytes) {
@@ -68,6 +77,13 @@ export async function indexProject(
   }
 
   return buildCodeGraph(basename(absoluteRoot), facts, diagnostics);
+}
+
+/** Resolves after pending I/O callbacks have run. */
+function nextTurn(): Promise<void> {
+  return new Promise((resolve) => {
+    setImmediate(resolve);
+  });
 }
 
 function isDirectory(path: string): boolean {

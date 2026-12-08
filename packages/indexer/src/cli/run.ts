@@ -6,6 +6,7 @@ import { CodeGraphSchema, CodeNodeKindSchema, FlowCodeError } from '@flowcode/ty
 import type { CodeGraph, CodeNode } from '@flowcode/types';
 
 import { IndexerError } from '../errors';
+import { getLevelView } from '../graph/level';
 import {
   createGraphIndex,
   findNodes,
@@ -25,6 +26,7 @@ import { indexProject } from '../index-project';
 import {
   formatHits,
   formatImports,
+  formatLevel,
   formatNode,
   formatNodes,
   formatOutline,
@@ -51,6 +53,7 @@ Query (what):
   importers <node>     which files import its file
   outline <node>       the tree below it        [--depth <n>]
   children <node>      one level below it
+  level <node>         one level as the canvas draws it: blocks and lifted edges
   node <node>          details of one node
   path <from> <to>     shortest path along calls, imports and inheritance
   find <text>          search nodes by name      [--kind <kind>] [--limit <n>]
@@ -256,6 +259,22 @@ function answer(index: GraphIndex, what: string, refs: readonly string[], flags:
       return {
         text: formatNodes(`Children of ${node.id}`, children),
         data: { node: node.id, children: children.map(nodeData) },
+      };
+    }
+    case 'level': {
+      const view = getLevelView(index, one().id);
+      return {
+        text: formatLevel(view),
+        data: {
+          container: view.container.id,
+          breadcrumbs: view.breadcrumbs.map((crumb) => crumb.id),
+          blocks: view.blocks.map((block) => ({
+            ...nodeData(block.node),
+            calls: block.calls,
+            external: block.external,
+          })),
+          edges: view.edges,
+        },
       };
     }
     case 'node': {

@@ -349,12 +349,62 @@ describe('flowcode errors', () => {
     });
   });
 
+  it('should print one level as blocks and lifted edges', async () => {
+    const result = await run(['query', 'level', 'shop']);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      [
+        'Level dir:shop: 5 blocks, 8 edges',
+        '  dir:shop/util  [folder]  2 inside  outside: 3 in, 0 out',
+        '  py:shop/__init__.py  [file]  L1-4  outside: 2 in, 0 out',
+        '  py:shop/cart.py  [file]  L1-30  1 inside  outside: 2 in, 0 out',
+        '  py:shop/models.py  [file]  L1-18  2 inside',
+        '  py:shop/pricing.py  [file]  L1-24  4 inside  outside: 3 in, 0 out',
+        'Edges:',
+        '  dir:shop/util -> py:shop/cart.py  1 calls  heuristic',
+        '  py:shop/__init__.py -> py:shop/cart.py  1 imports  exact',
+        '  py:shop/__init__.py -> py:shop/pricing.py  1 imports  exact',
+        '  py:shop/cart.py -> dir:shop/util  2 calls, 1 imports  1 heuristic',
+        '  py:shop/cart.py -> py:shop/__init__.py  1 imports  exact',
+        '  py:shop/cart.py -> py:shop/models.py  3 calls, 1 imports, 1 inherits  exact',
+        '  py:shop/cart.py -> py:shop/pricing.py  2 calls, 1 imports  exact',
+        '  py:shop/pricing.py -> py:shop/models.py  1 calls, 1 imports  exact',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('should print a level as JSON with rolled-up calls and outside edge counts', async () => {
+    const result = await run(['query', 'level', 'project:.', '--json']);
+    const data = parse(result) as {
+      container: string;
+      breadcrumbs: string[];
+      blocks: { id: string; calls: { ambiguous: number } | null; external: unknown }[];
+      edges: { id: string; count: number }[];
+    };
+
+    expect(result.code).toBe(0);
+    expect(data.container).toBe('project:.');
+    expect(data.breadcrumbs).toEqual(['project:.']);
+    expect(data.blocks.map((block) => block.id)).toEqual([
+      'dir:scripts',
+      'dir:shop',
+      'py:broken.py',
+      'py:main.py',
+    ]);
+    expect(data.blocks[0]?.calls?.ambiguous).toBe(1);
+    expect(data.blocks[0]?.external).toEqual({ in: 0, out: 0 });
+    expect(data.edges.map((edge) => edge.id)).toContain('dir:scripts=>dir:shop');
+  });
+
   it.each([
     [[], 'No command given'],
     [['bogus'], 'Unknown command: bogus'],
     [['query'], 'query needs a kind'],
     [['query', 'bogus', 'x'], 'Unknown query: bogus'],
     [['query', 'callers'], 'query callers takes one node'],
+    [['query', 'level'], 'query level takes one node'],
     [['query', 'path', 'main.py'], 'query path takes two nodes'],
     [['query', 'find', 'x', '--kind', 'statement'], '--kind must be one of'],
     [['query', 'find', 'x', '--limit', '0'], '--limit must be a positive integer'],

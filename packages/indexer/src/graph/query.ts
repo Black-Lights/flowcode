@@ -2,6 +2,7 @@ import type {
   CodeEdge,
   CodeEdgeKind,
   CodeGraph,
+  CodeGraphSummary,
   CodeNode,
   CodeNodeKind,
   ExternalImport,
@@ -63,19 +64,8 @@ export interface FindOptions {
   limit?: number;
 }
 
-export interface GraphSummary {
-  files: number;
-  nodes: number;
-  edges: number;
-  edgesByKind: Partial<Record<CodeEdgeKind, number>>;
-  heuristicEdges: number;
-  callSites: number;
-  resolvedCalls: number;
-  ambiguousCalls: number;
-  unmatchedCalls: number;
-  externalImports: number;
-  diagnostics: number;
-}
+/** Counts for a whole graph. The shape is shared with the API, so it lives in the types package. */
+export type GraphSummary = CodeGraphSummary;
 
 /**
  * Builds the lookup tables for a graph.

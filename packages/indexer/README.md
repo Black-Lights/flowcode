@@ -22,6 +22,7 @@ pnpm flowcode query imports <node>
 pnpm flowcode query importers <node>
 pnpm flowcode query outline <node> [--depth n]
 pnpm flowcode query children <node>
+pnpm flowcode query level <node>             # one canvas level: blocks and lifted edges
 pnpm flowcode query node <node>
 pnpm flowcode query path <from> <to>
 pnpm flowcode query find <text> [--kind class] [--limit n]
@@ -39,6 +40,17 @@ Exit codes: 0 success, 1 failure (unknown or ambiguous node, unreadable folder),
 `<node>` is a full node ID, the end of one, or a name: `py:shop/cart.py::Cart.total`,
 `cart.py::Cart.total`, `Cart.total` and `total` all work when they match one node. An ambiguous
 reference lists the candidates.
+
+## Levels
+
+`query level` (and `getLevelView` in code) answers what the canvas draws for one container:
+its direct children as blocks, and every graph edge lifted onto those blocks. A call from
+`a.py::f` to `b.py::g` shows as `a.py -> b.py` on the level that holds the two files, and as
+`pkg -> lib` one level up. A lifted edge carries the number of edges behind it per kind and how
+many are `exact` and `heuristic`; it is a guess only when none is exact. Edges inside one block
+are left out, edges with one end outside the container are counted on the block
+(`external.in`, `external.out`), and each block carries the call stats of everything inside it.
+`getNodeDetails` lists the edges that cross one node's boundary.
 
 ## Node IDs
 
@@ -108,7 +120,7 @@ src/
   languages/language.ts   FileFacts: what one file says on its own
   languages/python/       extraction, module resolution, builtin names
   resolve/                symbol tables, then imports, calls and inherits edges
-  graph/                  graph assembly and queries
+  graph/                  graph assembly, queries, and levels with lifted edges
   cli/                    the flowcode command
 fixtures/sample-project/  a small Python project the integration tests index
 scripts/                  checks of a whole real repository against Python's ast

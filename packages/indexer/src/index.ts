@@ -28,6 +28,13 @@ export type {
   PathStep,
 } from './graph/query';
 
+// One level of the canvas
+export { getBreadcrumbs, getLevelView, getNodeDetails, getSubtreeCallStats } from './graph/level';
+export type { NodeDetailsOptions } from './graph/level';
+
+// Hashing, for callers that compare a file on disk with its indexed node
+export { hashText, prepareSource } from './parse/text';
+
 // Per-file facts, for callers that re-index single files
 export { createPythonExtractor } from './languages/python/extract';
 export type {

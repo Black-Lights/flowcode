@@ -1,0 +1,119 @@
+import { z } from 'zod';
+
+import { LevelPositionSchema } from './code-level';
+import type { LevelPosition } from './code-level';
+
+// ============================================================
+//  Const Objects (Not Enums!)
+// ============================================================
+
+/**
+ * Everything a user can do on the code canvas. The UI performs an action only by
+ * dispatching one of these, so the same command can later come from an agent.
+ */
+export const CANVAS_COMMAND = {
+  OPEN_LEVEL: 'open-level',
+  SELECT_NODE: 'select-node',
+  SET_POSITIONS: 'set-positions',
+  RESET_LAYOUT: 'reset-layout',
+  REINDEX: 'reindex',
+} as const;
+
+export type CanvasCommandType = (typeof CANVAS_COMMAND)[keyof typeof CANVAS_COMMAND];
+
+// ============================================================
+//  Interfaces
+// ============================================================
+
+/** Show the children of a container node: descend, ascend or jump. */
+export interface OpenLevelCommand {
+  type: typeof CANVAS_COMMAND.OPEN_LEVEL;
+  /** ID of the node whose children to show. */
+  nodeId: string;
+  /** ID of a block of that level to select once it is shown. */
+  select?: string;
+}
+
+/** Select one block of the current level, or clear the selection with null. */
+export interface SelectNodeCommand {
+  type: typeof CANVAS_COMMAND.SELECT_NODE;
+  nodeId: string | null;
+}
+
+/** Store where blocks of a level sit. */
+export interface SetPositionsCommand {
+  type: typeof CANVAS_COMMAND.SET_POSITIONS;
+  /** ID of the level's container node. */
+  levelId: string;
+  positions: Record<string, LevelPosition>;
+}
+
+/** Forget the stored positions of a level and lay it out automatically again. */
+export interface ResetLayoutCommand {
+  type: typeof CANVAS_COMMAND.RESET_LAYOUT;
+  /** ID of the level's container node. */
+  levelId: string;
+}
+
+/** Read the project folder again and rebuild the graph. */
+export interface ReindexCommand {
+  type: typeof CANVAS_COMMAND.REINDEX;
+}
+
+export type CanvasCommand =
+  | OpenLevelCommand
+  | SelectNodeCommand
+  | SetPositionsCommand
+  | ResetLayoutCommand
+  | ReindexCommand;
+
+// ============================================================
+//  Zod Schemas (Mirror Every Interface)
+// ============================================================
+
+export const OpenLevelCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.OPEN_LEVEL),
+  nodeId: z.string().min(1),
+  select: z.string().min(1).optional(),
+});
+
+export const SelectNodeCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.SELECT_NODE),
+  nodeId: z.string().min(1).nullable(),
+});
+
+export const SetPositionsCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.SET_POSITIONS),
+  levelId: z.string().min(1),
+  positions: z.record(z.string().min(1), LevelPositionSchema),
+});
+
+export const ResetLayoutCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.RESET_LAYOUT),
+  levelId: z.string().min(1),
+});
+
+export const ReindexCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.REINDEX),
+});
+
+export const CanvasCommandSchema = z.discriminatedUnion('type', [
+  OpenLevelCommandSchema,
+  SelectNodeCommandSchema,
+  SetPositionsCommandSchema,
+  ResetLayoutCommandSchema,
+  ReindexCommandSchema,
+]);
+
+// ============================================================
+//  Type Guards
+// ============================================================
+
+/**
+ * Checks if the given data is a valid canvas command.
+ * @param data - Unknown data to validate.
+ * @returns True if the data is a valid CanvasCommand.
+ */
+export function isCanvasCommand(data: unknown): data is CanvasCommand {
+  return CanvasCommandSchema.safeParse(data).success;
+}

@@ -8,6 +8,9 @@ import type {
   FlowEdge,
   FlowGraph,
   FlowNode,
+  LevelBlock,
+  LevelView,
+  LiftedEdge,
   Parameter,
   PlanArtifact,
   Port,
@@ -237,6 +240,78 @@ export function createTestCodeGraph(overrides?: Partial<CodeGraph>): CodeGraph {
     edges: [],
     externalImports: [],
     diagnostics: [],
+    ...overrides,
+  };
+}
+
+/**
+ * Creates a test LevelBlock around a CodeNode, with no calls and no outside edges.
+ * @param overrides - Partial overrides for any block property.
+ * @returns A complete LevelBlock for testing.
+ */
+export function createTestLevelBlock(overrides?: Partial<LevelBlock>): LevelBlock {
+  const node = overrides?.node ?? createTestCodeNode();
+  return {
+    node,
+    calls: node.callStats,
+    external: { in: 0, out: 0 },
+    ...overrides,
+  };
+}
+
+/**
+ * Creates a test LiftedEdge standing for one exact call.
+ * @param overrides - Partial overrides for any edge property.
+ * @returns A complete LiftedEdge for testing.
+ */
+export function createTestLiftedEdge(overrides?: Partial<LiftedEdge>): LiftedEdge {
+  const source = overrides?.source ?? 'py:src/app.py::main';
+  const target = overrides?.target ?? 'py:src/app.py::helper';
+  return {
+    id: `${source}=>${target}`,
+    source,
+    target,
+    count: 1,
+    kinds: { calls: 1 },
+    exact: 1,
+    heuristic: 0,
+    ...overrides,
+  };
+}
+
+/**
+ * Creates a test LevelView of a file that holds two functions, `main` calling `helper`.
+ * @param overrides - Partial overrides for any view property.
+ * @returns A complete LevelView for testing.
+ */
+export function createTestLevelView(overrides?: Partial<LevelView>): LevelView {
+  const container = createTestCodeNode({
+    id: 'py:src/app.py',
+    kind: 'file',
+    parentId: 'dir:src',
+    label: 'app.py',
+    range: { startLine: 1, endLine: 6, startByte: 0, endByte: 60 },
+    childCount: 2,
+  });
+  return {
+    container,
+    breadcrumbs: [
+      { id: 'project:.', label: 'test-project', kind: 'project' },
+      { id: 'dir:src', label: 'src', kind: 'folder' },
+      { id: container.id, label: container.label, kind: container.kind },
+    ],
+    blocks: [
+      createTestLevelBlock(),
+      createTestLevelBlock({
+        node: createTestCodeNode({
+          id: 'py:src/app.py::helper',
+          label: 'helper',
+          range: { startLine: 4, endLine: 5, startByte: 30, endByte: 55 },
+        }),
+      }),
+    ],
+    edges: [createTestLiftedEdge()],
+    positions: {},
     ...overrides,
   };
 }

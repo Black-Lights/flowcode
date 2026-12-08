@@ -1,4 +1,4 @@
-import type { CodeDiagnostic, CodeNode } from '@flowcode/types';
+import type { CodeDiagnostic, CodeNode, LevelView } from '@flowcode/types';
 
 import type { EdgeHit, GraphSummary, ImportsResult, OutlineEntry, PathStep } from '../graph/query';
 
@@ -119,6 +119,39 @@ export function formatNode(node: CodeNode): string {
       `${INDENT}call sites: ${String(stats.total)} total, ${String(stats.resolved)} resolved, ` +
         `${String(stats.ambiguous)} ambiguous (dropped), ${String(stats.unmatched)} unmatched`,
     );
+  }
+  return lines.join('\n');
+}
+
+/** One level: a line per block, then a line per lifted edge. */
+export function formatLevel(view: LevelView): string {
+  const lines = [
+    `Level ${view.container.id}: ${count(view.blocks.length, 'block')}, ` +
+      count(view.edges.length, 'edge'),
+  ];
+  for (const block of view.blocks) {
+    const parts = [formatNodeLine(block.node)];
+    if (block.node.childCount > 0) parts.push(`${String(block.node.childCount)} inside`);
+    if (block.calls && block.calls.ambiguous > 0) {
+      parts.push(`${String(block.calls.ambiguous)} ambiguous calls`);
+    }
+    if (block.external.in > 0 || block.external.out > 0) {
+      parts.push(`outside: ${String(block.external.in)} in, ${String(block.external.out)} out`);
+    }
+    lines.push(INDENT + parts.join('  '));
+  }
+  if (view.edges.length > 0) lines.push('Edges:');
+  for (const edge of view.edges) {
+    const kinds = Object.entries(edge.kinds)
+      .map(([kind, value]) => `${String(value)} ${kind}`)
+      .join(', ');
+    const confidence =
+      edge.exact === 0
+        ? 'heuristic'
+        : edge.heuristic === 0
+          ? 'exact'
+          : `${String(edge.heuristic)} heuristic`;
+    lines.push(`${INDENT}${edge.source} -> ${edge.target}  ${kinds}  ${confidence}`);
   }
   return lines.join('\n');
 }
