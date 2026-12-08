@@ -129,6 +129,11 @@ export interface LevelBlock {
   group?: string;
   /** Labels of the blocks a group stands for, in source order. On group blocks only. */
   members?: string[];
+  /**
+   * Changed places in or below this block that nobody has looked at since the files
+   * changed on disk. Absent when there are none.
+   */
+  changes?: number;
 }
 
 /** One virtual group of a level, as the level's own summary lists it. */
@@ -293,6 +298,8 @@ export interface IndexStatus {
   summary: CodeGraphSummary | null;
   /** Why the last index failed, or null. */
   error: string | null;
+  /** Changed places in the project that nobody has looked at yet. */
+  unseenChanges: number;
 }
 
 /** Answer of the health route. */
@@ -358,6 +365,7 @@ export const LevelBlockSchema = z.object({
   }),
   group: z.string().min(1).optional(),
   members: z.array(z.string()).optional(),
+  changes: z.number().int().min(1).optional(),
 });
 
 export const LevelGroupInfoSchema = z.object({
@@ -462,6 +470,7 @@ export const IndexStatusSchema = z.object({
   durationMs: z.number().min(0).nullable(),
   summary: CodeGraphSummarySchema.nullable(),
   error: z.string().nullable(),
+  unseenChanges: z.number().int().min(0),
 });
 
 export const HealthStatusSchema = z.object({

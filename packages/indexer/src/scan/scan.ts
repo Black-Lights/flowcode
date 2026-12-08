@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import ignore from 'ignore';
@@ -59,6 +59,51 @@ export function scanProject(root: string, options: ScanOptions): ScannedFile[] {
   const files: ScannedFile[] = [];
   walk(root, '', [], options, files);
   return files.sort((a, b) => compare(a.path, b.path));
+}
+
+/**
+ * Decides whether one path is a source file `scanProject` would list, without walking the
+ * project: used when a single file changes. The same rules apply: no dependency or cache
+ * folders, nothing a `.gitignore` above it matches, no symbolic links.
+ * @param root - Absolute path of the project folder.
+ * @param path - POSIX path relative to the root.
+ * @param options - Which extensions to index.
+ * @returns The file, or null when it does not exist or is not indexed.
+ */
+export function scanPath(root: string, path: string, options: ScanOptions): ScannedFile | null {
+  const parts = path.split('/').filter(Boolean);
+  const name = parts.at(-1);
+  if (name === undefined) return null;
+  const language = options.languageByExtension.get(extensionOf(name));
+  if (language === undefined) return null;
+
+  let active: readonly IgnoreRules[] = withLocalRules(root, '', []);
+  let relative = '';
+  let absolute = root;
+  for (const folder of parts.slice(0, -1)) {
+    relative = relative === '' ? folder : `${relative}/${folder}`;
+    absolute = join(absolute, folder);
+    if (IGNORED_DIRECTORIES.has(folder) || folder.endsWith(IGNORED_DIRECTORY_SUFFIX)) return null;
+    if (isIgnored(relative, true, active)) return null;
+    active = withLocalRules(absolute, relative, active);
+  }
+  if (isIgnored(path, false, active)) return null;
+
+  const absolutePath = join(absolute, name);
+  try {
+    if (!lstatSync(absolutePath).isFile()) return null;
+  } catch {
+    return null;
+  }
+  return { path, absolutePath, language };
+}
+
+/**
+ * Tells whether a folder name alone rules a path out, whatever any `.gitignore` says. A
+ * file watcher uses it to stay out of `node_modules` and the like.
+ */
+export function isIgnoredFolderName(name: string): boolean {
+  return IGNORED_DIRECTORIES.has(name) || name.endsWith(IGNORED_DIRECTORY_SUFFIX);
 }
 
 function walk(

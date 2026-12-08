@@ -221,6 +221,7 @@ describe('IndexStatusSchema', () => {
     durationMs: null,
     summary: null,
     error: null,
+    unseenChanges: 0,
   };
 
   it('should accept a status before the first index finishes', () => {

@@ -1,6 +1,10 @@
 // Indexing
-export { indexProject } from './index-project';
-export type { IndexProjectOptions } from './index-project';
+export { createProjectIndexer, indexProject } from './project-indexer';
+export type { IndexProjectOptions, IndexRun, ProjectIndexer } from './project-indexer';
+export { isIgnoredFolderName } from './scan/scan';
+
+// What changed between two graphs
+export { diffGraphs, getChangeLoci } from './graph/diff';
 export { buildCodeGraph } from './graph/build';
 export type { ProjectConfig } from './graph/build';
 
