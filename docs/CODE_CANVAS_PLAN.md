@@ -81,6 +81,13 @@ a terminal, a file watcher, a code editor component (only `CodeViewer`).
   `loads-script` / `loads-style` / `links-to`.
 - **Stable node IDs derived from the code, not random:**
   `py:src/app/parser.py::Parser.parse`. Layout, agents and URLs all key on this.
+  - **Known limit: IDs are path-based, so they change when a file is moved or renamed**
+    (and when a symbol is renamed). After a move, the old IDs disappear and new ones
+    appear; saved layout and any agent reference to the old ID are orphaned.
+  - **Fix, in Step 3:** every node carries a `hash` of its source text. The graph diff
+    pairs a removed node with an added node of the same kind and hash and reports it as
+    `moved { from, to }` instead of remove + add, and the layout sidecar is re-keyed from
+    that. A file moved and edited in the same change falls back to remove + add.
 - Every node carries `{ filePath, startLine, endLine, startByte, endByte }`.
 - Every edge carries `confidence`: `exact` (resolved import) or `heuristic` (name match).
   Later an LSP pass (Pyright / tsserver) upgrades heuristic edges.
@@ -238,6 +245,26 @@ tests on fixtures and on the FlowCode-independent sample repo. Done when
 `flowcode index <some python repo> --json` is correct on a real repo and
 `flowcode query callers <id>` works.
 
+_Status: done 2026-12-08 on `feat/code-canvas`. Details in `packages/indexer/README.md`._
+
+- Checked against `langchain-ai/deepagents` at commit `8b778a3` (1,296 Python files,
+  30 MB), using Python's own `ast` module as the reference: all 36,517 definitions found
+  with the same kind and start line; all 199,823 call sites counted in the same scope;
+  all 18,651 import statements accounted for; every byte range slices to its lines. 18
+  definitions end later than in `ast` because trailing comment lines in the body are
+  kept.
+- Edges on that repo: all 4,643 import edges point at a module the statement names. Of
+  59,001 call sites on `exact` edges, 58,913 have the target's name on the call line and
+  the other 88 are import aliases. `heuristic` call edges (6,256) are name matches and
+  their precision was not measured.
+- Dropped calls are counted per node (`callStats`), not lost: 66,769 resolved, 27,828
+  ambiguous, 105,226 unmatched on that repo.
+- Speed: about 10 s for that repo, 7.5 s of it in per-file extraction. A query re-indexes
+  every time unless given `--graph`. Per-file extraction is pure, so caching facts by
+  file hash is the first thing to do in Step 3.
+- `flowcode query` cannot be dogfooded on FlowCode itself until Step 4 adds JS/TS;
+  Graphify stays the way to navigate this repo until then.
+
 **Step 2 - Local mode + drill-down UI.**
 `FLOWCODE_MODE=local`; `/index` and `/graph/:nodeId`; level view, double-click descend,
 breadcrumbs, edge lifting, elkjs layout, layout sidecar. Read-only code panel.
@@ -260,6 +287,8 @@ with probes (local runner first, Docker optional) → MCP server → LSP edges �
 ## 10. Known risks
 
 - Python call resolution is fuzzy in dynamic code; label heuristic edges visibly.
+- Path-based node IDs change on file move or rename; hash matching in the Step 3 graph
+  diff is the fix (see 5.1). Until then a move looks like remove + add.
 - Large repos need lazy loading per level and incremental indexing from the start.
 - Auto layout usually needs several iterations to look good.
 - `node-pty` needs native build tools on Windows (the dev machine is Windows:

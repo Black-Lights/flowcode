@@ -85,6 +85,10 @@ or opening files; if it is missing, do Step 0 of the plan first.
 Code is the single source of truth; the graph is derived. Every user action must be a
 typed command usable by agents.
 
+Progress on `feat/code-canvas`: Step 0 (Graphify) and Step 1 (Python indexer,
+`packages/indexer`, `pnpm flowcode index|query`) done 2026-12-08. Next is Step 2. The branch
+has 1,194 tests (types 98, indexer 156, the rest unchanged); `main` is still at 1,015.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
