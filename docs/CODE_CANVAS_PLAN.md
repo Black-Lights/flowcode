@@ -142,6 +142,21 @@ Edges between deep nodes are **lifted** when viewing a higher level: a call from
 (children of a node), `/file` read/write by range, `/terminal` (WebSocket), `/watch`
 (WebSocket graph diffs).
 
+Local mode has no accounts, so the server must not be reachable by other web pages:
+
+- It listens on `127.0.0.1` only.
+- Every request passes an origin guard (`apps/api/src/local/origin-guard.ts`, since
+  Step 2). The `Host` header must name this machine, which stops DNS rebinding. A request
+  with an `Origin` header must come from the web app's own origin
+  (`FLOWCODE_TRUSTED_ORIGINS`, default the dev server on port 5173). A request with no
+  `Origin` is refused when the browser marks it as made by another site
+  (`Sec-Fetch-Site`). Programs that are not browsers (curl, an agent) pass.
+- **That is enough for read-only routes and the layout sidecar, and not enough for
+  Step 4.** `/file` writes and `/terminal` give whoever reaches them the user's shell, and
+  a browser does not apply the same-origin policy to WebSocket connections. Step 4 adds a
+  per-session token: created at server start, handed to the web app, and required on
+  every HTTP request and on the WebSocket upgrade, in addition to the origin guard.
+
 ## 6. Designed for agents (the main goal)
 
 1. **Headless core.** Indexer, graph queries and code edits are plain packages with a CLI.
@@ -272,6 +287,54 @@ the checks below are repeatable with the scripts in `packages/indexer/scripts/`.
 breadcrumbs, edge lifting, elkjs layout, layout sidecar. Read-only code panel.
 Done when you can open a folder and navigate project → function.
 
+_Status: done 2026-12-08 on `feat/code-canvas`._ Start it with `pnpm canvas <folder>`
+(API, local mode, port 3001) and `pnpm --filter web dev` (UI, port 5173).
+
+- **Routes** (all under `/api/v1`, shapes in `packages/types/src/code-level.ts`):
+  `GET /index` and `POST /index` (state, summary, index again); `GET /graph/:nodeId` (one
+  level: blocks, lifted edges, saved positions); `GET /node/:nodeId` (one block's edges
+  across its boundary); `GET /source/:nodeId` (file text and the node's range);
+  `PUT` and `DELETE /layout/:nodeId`. `GET /health` reports `mode`, which is how the web
+  app chooses between the code canvas and the pipeline builder.
+- **Index once, in memory.** The server indexes at start and on `POST /index`. It answers
+  while it indexes (the graph routes answer 503 until the first graph is ready) and keeps
+  the previous graph when a later index fails.
+- **Lifting is headless.** `getLevelView` lives in `packages/indexer`
+  (`flowcode query level <node>`), so an agent reads the same level the canvas draws.
+  Edges inside one block are left out; edges with one end outside the level are counted
+  on the block (`external.in` / `external.out`) and listed in the side panel.
+- **Canvas.** Double-click descends (into a leaf too, where the code panel shows its
+  text), the breadcrumb and the browser's back button ascend, and the open level is in the
+  URL hash (`#/code/<node ID>`). A lifted edge is dashed only when every edge behind it
+  is heuristic; a mixed edge is solid and its label gives the guessed share. A block's
+  badge counts `ambiguous` calls only; the tooltip gives the full split.
+- **Layout.** elkjs layered layout in a web worker for levels up to 150 blocks, a grid in
+  source order above that. The first drag in a level saves the position of every block of
+  that level to `.flowcode/layout.json` (flat map by node ID, sorted keys); "Reset
+  layout" forgets them.
+- **Commands.** `open-level`, `select-node`, `set-positions`, `reset-layout` and
+  `reindex` are a Zod union (`packages/types/src/code-commands.ts`) and the store's
+  `dispatch` is the only way the UI acts. They are not in the `agentic` tool registry
+  yet: no channel from an agent to an open canvas exists before Step 4.
+- **Measured on deepagents** (1,296 files, 37,975 nodes, 61,530 edges; dev build):
+  indexing takes about 10 s at server start; a level answers in 6 to 65 ms; five
+  double-clicks lead from the project to a function in `graph.py`. The largest level, a
+  class with 701 methods and 1,424 lifted edges, opens in about 0.5 s on the grid but
+  zooming it runs at about 0.15 s per frame, against 7 ms on a 10-block level.
+
+**Follow-ups after Step 2, in order:**
+
+1. **Boundary pins for edges that leave the level.** Most edges cross the level boundary
+   (in `libs/code/tests/unit_tests`, 12 edges stay inside the level and 14,893 leave it),
+   and today they are only a pair of counts on the block. Draw them as pins on the edge of
+   the canvas, one per outside block at the nearest shared ancestor level, like the pins
+   of a sub-circuit, so a level shows what it depends on without opening the side panel.
+2. Large levels: zooming a level of several hundred blocks is slow because every edge is
+   its own SVG element. Hide edge labels and thin edges when zoomed out, or group blocks.
+3. Layout quality on dense levels (`libs` has 6 blocks and 20 edges in one row).
+4. A node's `signature` can carry a trailing comment from the source line
+   (`create_deep_agent( # noqa: ...`); strip comments in the extractor.
+
 **Step 3 - Indexer (JS/TS).**
 Moved here on 2026-12-08 from the last step, ahead of the editor and terminal. FlowCode is
 almost all TypeScript, so until the indexer reads it neither `flowcode query` nor the
@@ -292,8 +355,10 @@ Done when `flowcode index .` is correct on FlowCode itself and `flowcode query c
 **Step 4 - Editor, terminal, live updates.**
 Monaco per block with save; xterm.js + node-pty; chokidar + incremental re-index + graph
 diff stream; change highlights. Cache per-file facts by file hash first, so a re-index
-only parses what changed. Done when running Claude Code in the built-in terminal visibly
-updates the graph.
+only parses what changed. Before the terminal or any write route is reachable, add the
+per-session token for HTTP and WebSocket described in 5.4; the Step 2 origin guard alone
+does not protect a WebSocket. Done when running Claude Code in the built-in terminal
+visibly updates the graph.
 
 **Step 5 - HTML + dogfooding.**
 Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use
@@ -315,6 +380,9 @@ with probes (local runner first, Docker optional) → MCP server → LSP edges �
 - `node-pty` needs native build tools on Windows (the dev machine is Windows:
   `C:\dev\FlowCode\FlowCode_V2_1`). Verify this early in Step 4.
 - tree-sitter in Node: prefer `web-tree-sitter` (WASM) to avoid native builds on Windows.
+- Local mode has no accounts. Until Step 4 adds the per-session token, the origin guard
+  and the loopback address are the only protection, and the server must stay read-only
+  apart from the layout sidecar.
 
 ## 11. Repo rules that still apply
 

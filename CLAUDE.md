@@ -86,10 +86,26 @@ or opening files; if it is missing, do Step 0 of the plan first.
 Code is the single source of truth; the graph is derived. Every user action must be a
 typed command usable by agents.
 
-Progress on `feat/code-canvas`: Step 0 (Graphify) and Step 1 (Python indexer,
-`packages/indexer`, `pnpm flowcode index|query`) done 2026-12-08. Next is Step 2 (local mode
-and drill-down UI), then Step 3 (JS/TS indexing, moved ahead of the editor step). The branch
-has 1,194 tests (types 98, indexer 156, the rest unchanged); `main` is still at 1,015.
+Progress on `feat/code-canvas`: Step 0 (Graphify), Step 1 (Python indexer,
+`packages/indexer`, `pnpm flowcode index|query`) and Step 2 (local mode and the drill-down
+canvas) done 2026-12-08. Next is the first Step 2 follow-up in the plan (boundary pins for
+edges that leave a level), then Step 3 (JS/TS indexing, moved ahead of the editor step).
+The branch has 1,354 tests (types 124, indexer 179, api 225, web 326, the rest unchanged);
+`main` is still at 1,015.
+
+Running the code canvas on a Python project (the indexer reads Python only until Step 3):
+
+```bash
+pnpm --filter @flowcode/types build && pnpm --filter @flowcode/indexer build
+pnpm canvas <folder>          # API in local mode on 127.0.0.1:3001, indexes at start
+pnpm --filter web dev         # UI on http://localhost:5173
+```
+
+Local mode (`FLOWCODE_MODE=local`, or `pnpm canvas`) loads no database, auth, quota or
+storage code: `apps/api/src/index.ts` picks `local/local-server.ts` or `cloud-server.ts`.
+It has no accounts, so it binds to loopback and refuses requests that do not come from the
+web app (`local/origin-guard.ts`). Keep it read-only apart from `.flowcode/layout.json`
+until Step 4 adds the per-session token (plan, section 5.4).
 
 ## graphify
 
