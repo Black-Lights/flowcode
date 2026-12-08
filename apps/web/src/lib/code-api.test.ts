@@ -28,6 +28,32 @@ describe('createCodeApi', () => {
     expect(fetcher).toHaveBeenCalledWith('/api/v1/graph/py%3Asrc%2Fapp.py', { method: 'GET' });
   });
 
+  it('should ask for the groups of a level, search, and reset the groups view', async () => {
+    const view = createTestLevelView();
+    const found = { query: 'on mount', total: 0, items: [] };
+    const fetcher = vi.fn((path: string) =>
+      Promise.resolve(
+        answer(200, {
+          success: true,
+          data: path.includes('/search') ? found : path.includes('/layout') ? { saved: 0 } : view,
+        }),
+      ),
+    );
+    const api = createCodeApi(fetcher);
+
+    await api.getLevel('py:a.py::A', true);
+    await expect(api.search('on mount', 40)).resolves.toEqual(found);
+    await api.search('a&b');
+    await api.resetLayout('py:a.py::A', true);
+
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual([
+      '/api/v1/graph/py%3Aa.py%3A%3AA?view=groups',
+      '/api/v1/search?q=on%20mount&limit=40',
+      '/api/v1/search?q=a%26b',
+      '/api/v1/layout/py%3Aa.py%3A%3AA?view=groups',
+    ]);
+  });
+
   it('should send layout positions as JSON', async () => {
     const fetcher = vi.fn(() =>
       Promise.resolve(answer(200, { success: true, data: { saved: 1 } })),

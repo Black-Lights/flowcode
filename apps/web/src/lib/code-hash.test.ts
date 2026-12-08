@@ -12,7 +12,11 @@ describe('code hash', () => {
       'py:a.py::f~2',
       'py:dir with space/ünï.py::x',
     ]) {
-      expect(parseCodeHash(formatCodeHash(id))).toEqual({ levelId: id, selectId: null });
+      expect(parseCodeHash(formatCodeHash(id))).toEqual({
+        levelId: id,
+        selectId: null,
+        view: null,
+      });
     }
   });
 
@@ -23,6 +27,26 @@ describe('code hash', () => {
     expect(parseCodeHash(hash)).toEqual({
       levelId: 'py:src/app.py',
       selectId: 'py:src/app.py::main',
+      view: null,
+    });
+  });
+
+  it('should round-trip a view and the ID of a group', () => {
+    const group = 'py:src/app.py::App#prefix:on_key';
+
+    expect(formatCodeHash('py:src/app.py::App', null, 'groups')).toBe(
+      '#/code/py%3Asrc%2Fapp.py%3A%3AApp?view=groups',
+    );
+    expect(parseCodeHash(formatCodeHash(group, `${group}x`, 'list'))).toEqual({
+      levelId: group,
+      selectId: `${group}x`,
+      view: 'list',
+    });
+    // A view this version does not know is ignored, not an error.
+    expect(parseCodeHash('#/code/project%3A.?view=tree')).toEqual({
+      levelId: 'project:.',
+      selectId: null,
+      view: null,
     });
   });
 
@@ -34,10 +58,15 @@ describe('code hash', () => {
   });
 
   it('should accept a hash without the leading # and an empty selection', () => {
-    expect(parseCodeHash('/code/project%3A.')).toEqual({ levelId: 'project:.', selectId: null });
+    expect(parseCodeHash('/code/project%3A.')).toEqual({
+      levelId: 'project:.',
+      selectId: null,
+      view: null,
+    });
     expect(parseCodeHash('#/code/project%3A.?select=')).toEqual({
       levelId: 'project:.',
       selectId: null,
+      view: null,
     });
   });
 

@@ -1,3 +1,5 @@
+import type { LevelNodeKind } from '@flowcode/types';
+
 import {
   EDGE_KIND_HEAD,
   LEGEND_EDGE_KINDS,
@@ -9,6 +11,12 @@ import { BlockShape } from './BlockShape';
 import { wireHeadId } from './WireHeads';
 
 const COLUMN = 'grid grid-cols-[auto_1fr] content-start items-center gap-x-2.5 gap-y-1.5';
+
+/** Kinds whose legend entry says more than the kind's word. */
+const LEGEND_LABEL: Partial<Record<LevelNodeKind, string>> = {
+  function: 'function or method',
+  group: 'group: made by this view, not in the code',
+};
 
 interface CanvasLegendProps {
   readonly open: boolean;
@@ -32,10 +40,7 @@ export const CanvasLegend = ({ open, onToggle }: CanvasLegendProps) => {
       <div className="flex gap-5 border-t border-cc-rule px-2.5 py-2">
         <div className={COLUMN}>
           {LEGEND_NODE_KINDS.map((kind) => (
-            <LegendRow
-              key={kind}
-              label={kind === 'function' ? 'function or method' : NODE_KIND_WORD[kind]}
-            >
+            <LegendRow key={kind} label={LEGEND_LABEL[kind] ?? NODE_KIND_WORD[kind]}>
               <BlockShape kind={kind} className="h-[18px] w-[44px]" />
             </LegendRow>
           ))}

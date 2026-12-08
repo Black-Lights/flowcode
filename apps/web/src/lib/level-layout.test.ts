@@ -16,6 +16,7 @@ import {
   computeLevelLayout,
   gridLayout,
   toElkGraph,
+  wiresToDraw,
 } from './level-layout';
 import type { ElkGraph, LayoutEngine } from './level-layout';
 
@@ -45,6 +46,49 @@ function overlaps(positions: Record<string, { x: number; y: number }>): boolean 
 const failingEngine: LayoutEngine = {
   layout: () => Promise.reject(new Error('worker crashed')),
 };
+
+describe('wiresToDraw', () => {
+  const blocks = (count: number): LevelView['blocks'] =>
+    Array.from({ length: count }, (_, index) =>
+      createTestLevelBlock({ node: createTestCodeNode({ id: `py:a.py::f${String(index)}` }) }),
+    );
+  const edges = (counts: readonly number[]): LevelView['edges'] =>
+    counts.map((count, index) =>
+      createTestLiftedEdge({
+        source: `py:a.py::f${String(index)}`,
+        target: `py:a.py::g${String(index)}`,
+        count,
+      }),
+    );
+
+  it('should draw every wire of a level that is not dense', () => {
+    const view = { blocks: blocks(10), edges: edges(Array.from({ length: 60 }, () => 1)) };
+
+    expect(wiresToDraw(view)).toEqual({ edges: view.edges, minCount: 1 });
+  });
+
+  it('should keep the heaviest wires of a dense level, two per block at most', () => {
+    // 40 blocks allow 80 wires. 70 wires stand for 3 edges, 20 for 2 and 30 for 1.
+    const counts = [
+      ...Array.from({ length: 70 }, () => 3),
+      ...Array.from({ length: 20 }, () => 2),
+      ...Array.from({ length: 30 }, () => 1),
+    ];
+    const drawn = wiresToDraw({ blocks: blocks(40), edges: edges(counts) });
+
+    // The wires of 2 would only fit in part, so none of them is drawn.
+    expect(drawn.minCount).toBe(3);
+    expect(drawn.edges).toHaveLength(70);
+  });
+
+  it('should keep the order of the level', () => {
+    const counts = [...Array.from({ length: 61 }, () => 1), 5, 4];
+    const drawn = wiresToDraw({ blocks: blocks(2), edges: edges(counts) });
+
+    expect(drawn.minCount).toBe(2);
+    expect(drawn.edges.map((edge) => edge.count)).toEqual([5, 4]);
+  });
+});
 
 describe('gridLayout', () => {
   it('should place blocks in rows without overlap, in the order given', () => {

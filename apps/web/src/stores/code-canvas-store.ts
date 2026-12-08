@@ -1,12 +1,20 @@
 import { createStore } from 'zustand/vanilla';
 import type { StoreApi } from 'zustand/vanilla';
 
-import { CANVAS_COMMAND, CanvasCommandSchema, INDEX_STATE } from '@flowcode/types';
+import {
+  CANVAS_COMMAND,
+  CanvasCommandSchema,
+  GROUP_KIND,
+  INDEX_STATE,
+  LEVEL_VIEW_MODE,
+  defaultLevelViewMode,
+} from '@flowcode/types';
 import type {
   CanvasCommand,
   IndexStatus,
   LevelPosition,
   LevelView,
+  LevelViewMode,
   NodeDetails,
   NodeSource,
 } from '@flowcode/types';
@@ -64,6 +72,13 @@ export interface CodeCanvasState {
   /** Corner points of the edges the layout routed, by lifted edge ID. */
   routes: Record<string, LevelPosition[]>;
   layoutMode: LayoutMode | null;
+  /**
+   * How the loaded level is shown. In the groups view `level` holds the level's virtual
+   * groups as its blocks; in the other two it holds every block.
+   */
+  viewMode: LevelViewMode;
+  /** The text of the level's filter box. Empty when nothing is filtered. */
+  filter: string;
 
   /** ID of the selected block of the loaded level, or null. */
   selectedId: string | null;
@@ -84,8 +99,13 @@ export interface CodeCanvasActions {
    * Waits for the server's index, then opens a level.
    * @param initialNodeId - The level to open; the project when omitted or unknown.
    * @param initialSelectId - A block of that level to select.
+   * @param initialView - How to show that level.
    */
-  boot: (initialNodeId?: string, initialSelectId?: string) => Promise<void>;
+  boot: (
+    initialNodeId?: string,
+    initialSelectId?: string,
+    initialView?: LevelViewMode,
+  ) => Promise<void>;
 }
 
 export type CodeCanvasStore = StoreApi<CodeCanvasState & CodeCanvasActions>;
@@ -102,6 +122,8 @@ const INITIAL: CodeCanvasState = {
   positions: {},
   routes: {},
   layoutMode: null,
+  viewMode: LEVEL_VIEW_MODE.DRAWING,
+  filter: '',
   selectedId: null,
   focus: null,
   commandError: null,
@@ -180,11 +202,16 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
       }
     };
 
-    const openLevel = async (nodeId: string, select?: string): Promise<void> => {
+    const openLevel = async (
+      nodeId: string,
+      select?: string,
+      view?: LevelViewMode,
+    ): Promise<void> => {
       const request = ++levelRequest;
+      const sameLevel = get().level?.container.id === nodeId;
       set({ levelId: nodeId, levelLoad: LOAD_STATE.LOADING, levelError: null });
       try {
-        const level = await deps.api.getLevel(nodeId);
+        const level = await deps.api.getLevel(nodeId, view === LEVEL_VIEW_MODE.GROUPS);
         if (request !== levelRequest) return;
         const layout = await deps.layout(level);
         if (request !== levelRequest) return;
@@ -198,6 +225,9 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
           routes: layout.routes,
           layoutMode: layout.mode,
           levelLoad: LOAD_STATE.READY,
+          viewMode: resolveViewMode(level, view),
+          // A filter belongs to the level it was typed for.
+          filter: sameLevel ? get().filter : '',
           selectedId,
         });
         await loadFocus();
@@ -227,8 +257,25 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
       await deps.api.saveLayout(levelId, positions);
     };
 
+    const setView = async (view: LevelViewMode): Promise<void> => {
+      const { level, viewMode, selectedId } = get();
+      if (!level || view === viewMode) return;
+      const toGroups = view === LEVEL_VIEW_MODE.GROUPS;
+      if (toGroups && !level.grouping) {
+        set({ commandError: `${level.container.label} is not divided into groups` });
+        return;
+      }
+      // The drawing and the list show the same blocks. The groups view shows other
+      // blocks, so going to it or leaving it reads the level again.
+      if (toGroups || viewMode === LEVEL_VIEW_MODE.GROUPS) {
+        await openLevel(level.container.id, toGroups ? undefined : (selectedId ?? undefined), view);
+      } else {
+        set({ viewMode: view });
+      }
+    };
+
     const resetLayout = async (levelId: string): Promise<void> => {
-      await deps.api.resetLayout(levelId);
+      await deps.api.resetLayout(levelId, get().viewMode === LEVEL_VIEW_MODE.GROUPS);
       const { level } = get();
       if (level?.container.id !== levelId) return;
       const cleared: LevelView = { ...level, positions: {} };
@@ -245,10 +292,10 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
     const reindex = async (): Promise<void> => {
       set({ index: await deps.api.reindex(), indexError: null });
       const status = await waitForIndex();
-      const { levelId, selectedId } = get();
+      const { levelId, selectedId, viewMode } = get();
       if (status?.summary === null || status === null || levelId === null) return;
 
-      await openLevel(levelId, selectedId ?? undefined);
+      await openLevel(levelId, selectedId ?? undefined, viewMode);
       // The open level may be gone: its file was deleted, or the symbol renamed.
       if (get().levelLoad === LOAD_STATE.ERROR && levelId !== status.rootId) {
         await openLevel(status.rootId);
@@ -269,7 +316,13 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
         try {
           switch (command.type) {
             case CANVAS_COMMAND.OPEN_LEVEL:
-              await openLevel(command.nodeId, command.select);
+              await openLevel(command.nodeId, command.select, command.view);
+              break;
+            case CANVAS_COMMAND.SET_VIEW:
+              await setView(command.view);
+              break;
+            case CANVAS_COMMAND.FILTER_LEVEL:
+              set({ filter: command.text });
               break;
             case CANVAS_COMMAND.SELECT_NODE: {
               const { level } = get();
@@ -300,10 +353,10 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
         }
       },
 
-      boot: async (initialNodeId, initialSelectId) => {
+      boot: async (initialNodeId, initialSelectId, initialView) => {
         const status = await waitForIndex();
         if (!status || status.summary === null) return;
-        await openLevel(initialNodeId ?? status.rootId, initialSelectId);
+        await openLevel(initialNodeId ?? status.rootId, initialSelectId, initialView);
         // A link to a node that no longer exists falls back to the project.
         if (
           get().levelLoad === LOAD_STATE.ERROR &&
@@ -315,6 +368,29 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
       },
     };
   });
+}
+
+/**
+ * The view a loaded level is shown in. The groups view holds only when the level came
+ * back as groups: a level that is not large has none, and is shown as it opens by itself.
+ */
+function resolveViewMode(level: LevelView, asked: LevelViewMode | undefined): LevelViewMode {
+  const showsGroups = level.blocks.some((block) => block.node.kind === GROUP_KIND);
+  if (showsGroups) return LEVEL_VIEW_MODE.GROUPS;
+  if (asked === undefined || asked === LEVEL_VIEW_MODE.GROUPS) {
+    return defaultLevelViewMode(level.blocks.length);
+  }
+  return asked;
+}
+
+/**
+ * Tells whether a level is shown the way it opens when no view is asked for. The URL
+ * leaves the view out then.
+ */
+export function isDefaultViewMode(level: LevelView, viewMode: LevelViewMode): boolean {
+  return (
+    viewMode !== LEVEL_VIEW_MODE.GROUPS && viewMode === defaultLevelViewMode(level.blocks.length)
+  );
 }
 
 function messageOf(error: unknown): string {

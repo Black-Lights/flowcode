@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { createTestLevelBlock, createTestLevelView, createTestLiftedEdge } from '@flowcode/types';
+import {
+  createTestCodeNode,
+  createTestLevelBlock,
+  createTestLevelView,
+  createTestLiftedEdge,
+} from '@flowcode/types';
 
+import { filterLevel } from './block-filter';
 import { describeChildren, formatCount, formatLocation } from './code-node-style';
 import {
   describeCalls,
@@ -33,6 +39,43 @@ describe('toFlowNodes', () => {
   it('should mark the selected block', () => {
     const nodes = toFlowNodes(createTestLevelView(), {}, 'py:src/app.py::helper');
     expect(nodes.map((node) => node.selected)).toEqual([false, true]);
+  });
+});
+
+describe('a level under a filter', () => {
+  it('should dim the blocks that do not match and the edges that touch them', () => {
+    const view = createTestLevelView();
+    const [first, second] = view.blocks.map((block) => block.node.id);
+    const filter = filterLevel(view, 'helper');
+
+    const nodes = toFlowNodes(view, {}, null, filter);
+    expect(nodes.map((node) => [node.id, node.data.dimmed])).toEqual([
+      [first, true],
+      [second, false],
+    ]);
+    expect(toFlowEdges(view, {}, filter)[0]?.data?.dimmed).toBe(true);
+    expect(toFlowEdges(view, {}, null)[0]?.data?.dimmed).toBe(false);
+    expect(toFlowNodes(view, {}, null)[0]?.data.dimmed).toBe(false);
+  });
+
+  it('should say on a group how many of its blocks match', () => {
+    const view = createTestLevelView({
+      blocks: [
+        createTestLevelBlock({
+          node: {
+            ...createTestCodeNode({ id: 'py:a.py::A#prefix:on', label: 'on_*' }),
+            kind: 'group',
+          },
+          members: ['on_key', 'on_mount', 'on_exit'],
+        }),
+      ],
+      edges: [],
+    });
+
+    expect(toFlowNodes(view, {}, null, filterLevel(view, 'key'))[0]?.data.matchNote).toBe(
+      '1 of 3 match',
+    );
+    expect(toFlowNodes(view, {}, null)[0]?.data.matchNote).toBe('');
   });
 });
 

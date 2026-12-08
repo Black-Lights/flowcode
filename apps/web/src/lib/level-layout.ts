@@ -1,3 +1,4 @@
+import { LARGE_LEVEL_BLOCKS } from '@flowcode/types';
 import type { LevelPosition, LevelView, LiftedEdge } from '@flowcode/types';
 
 // ============================================================
@@ -12,7 +13,13 @@ export const BLOCK_HEIGHT = 96;
  * Above this many blocks a level is laid out on a grid. A layered layout of several
  * hundred blocks takes seconds and is no easier to read than rows.
  */
-export const GRID_LAYOUT_THRESHOLD = 150;
+export const GRID_LAYOUT_THRESHOLD = LARGE_LEVEL_BLOCKS;
+
+/**
+ * The most wires a drawing shows: two per block, and never fewer than 60. Beyond that the
+ * wires cover each other and the blocks, and none of them can be followed.
+ */
+const maxWires = (blocks: number): number => Math.max(60, blocks * 2);
 
 const GRID_GAP_X = 32;
 const GRID_GAP_Y = 28;
@@ -96,6 +103,37 @@ export const ELK_OPTIONS: Record<string, string> = {
 /** How strongly a wire with exact edges pulls its two blocks together, against a guess. */
 const EXACT_SHORTNESS = '10';
 const GUESS_SHORTNESS = '1';
+
+// ============================================================
+//  Which wires are drawn
+// ============================================================
+
+export interface DrawnWires {
+  /** The lifted edges the drawing shows, in the order of the level. */
+  edges: LiftedEdge[];
+  /** Every drawn wire stands for at least this many graph edges. 1 when all are drawn. */
+  minCount: number;
+}
+
+/**
+ * Chooses the wires a drawing shows. A level with few edges shows them all. A dense one
+ * (36 groups with 212 edges between them) shows the heaviest: the smallest count is found
+ * at which no more than two wires per block remain, and thinner wires are left out. They
+ * are still counted on the blocks and listed in the side panel.
+ * @param view - The level.
+ * @returns The wires to draw and the count the thinnest of them has.
+ */
+export function wiresToDraw(view: Pick<LevelView, 'blocks' | 'edges'>): DrawnWires {
+  const limit = maxWires(view.blocks.length);
+  if (view.edges.length <= limit) return { edges: view.edges, minCount: 1 };
+
+  const counts = view.edges.map((edge) => edge.count).sort((a, b) => b - a);
+  // The count of the last wire that fits, raised by one when wires of that count would
+  // only fit in part: all wires of one count are drawn, or none.
+  let minCount = counts[limit - 1] ?? 1;
+  if ((counts[limit] ?? 0) === minCount) minCount += 1;
+  return { edges: view.edges.filter((edge) => edge.count >= minCount), minCount };
+}
 
 // ============================================================
 //  Layout
@@ -221,8 +259,9 @@ async function layeredLayout(
   view: LevelView,
   engine: LayoutEngine,
 ): Promise<Pick<LevelLayout, 'positions' | 'routes'>> {
-  const certain = view.edges.filter((edge) => edge.exact > 0);
-  const guesses = view.edges.filter((edge) => edge.exact === 0);
+  const drawn = wiresToDraw(view).edges;
+  const certain = drawn.filter((edge) => edge.exact > 0);
+  const guesses = drawn.filter((edge) => edge.exact === 0);
 
   // With no exact edge at all there is no skeleton to protect: the guesses are all there is.
   const chosen = (certain.length > 0 ? certain : guesses).map((edge) => ({

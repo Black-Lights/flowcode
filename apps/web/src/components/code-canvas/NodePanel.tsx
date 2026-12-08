@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 
-import type { CallStats, CodeNode } from '@flowcode/types';
+import type { CallStats, LevelNode } from '@flowcode/types';
 
 import { usePersistentState } from '../../hooks/use-persistent-state';
 import { NODE_KIND_WORD, formatCount, formatLocation } from '../../lib/code-node-style';
@@ -117,7 +117,7 @@ const NodeHeader = ({
   node,
   calls,
 }: {
-  readonly node: CodeNode;
+  readonly node: LevelNode;
   readonly calls: CallStats | null;
 }) => {
   const [copied, setCopied] = useState(false);

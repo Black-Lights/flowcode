@@ -22,7 +22,7 @@ const HANDLE_CLASS = '!h-px !w-px !min-w-0 !border-0 !bg-transparent !opacity-0'
  * that leave the level, and calls that got no edge.
  */
 export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNode>) => {
-  const { block } = data;
+  const { block, dimmed, matchNote } = data;
   const { node } = block;
   const inside = describeChildren(node.kind, node.childCount);
   const outside = describeOutside(block);
@@ -32,6 +32,7 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
     <div
       className="cc-block relative"
       data-selected={selected}
+      data-dimmed={dimmed}
       title={`${node.id}\n${describeCalls(block)}`}
       style={{ width: BLOCK_WIDTH, height: BLOCK_HEIGHT }}
     >
@@ -59,7 +60,7 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
         </div>
 
         <div className="mt-auto flex items-center justify-between gap-2 text-[13px] leading-[18px]">
-          <span className="truncate text-cc-pencil">{outside}</span>
+          <span className="truncate text-cc-pencil">{matchNote === '' ? outside : matchNote}</span>
           {unresolved > 0 && (
             <span className="flex shrink-0 items-center gap-1 font-semibold text-cc-redline">
               <svg aria-hidden width="11" height="10" viewBox="0 0 11 10">

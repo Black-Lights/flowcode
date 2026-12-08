@@ -1,4 +1,4 @@
-import type { CodeNodeKind } from '@flowcode/types';
+import type { LevelNodeKind } from '@flowcode/types';
 
 /**
  * The outline of a block. Its shape is its kind, taken from the notations programmers
@@ -9,6 +9,9 @@ import type { CodeNodeKind } from '@flowcode/types';
  * - class: the UML class box, with a rule under the name compartment
  * - function and method: the flowchart "predefined process" (ISO 5807), a rectangle with
  *   a second vertical line inside each end, which stands for a routine defined elsewhere
+ * - group: a frame in a long-dash, short-dash line, the way a circuit diagram marks parts
+ *   that belong together without being one component. A group is made by the view and is
+ *   not in the code, so its outline is the one that is not a solid line.
  *
  * The drawing uses a 248 by 96 box and stretches to its container; strokes keep their
  * width. Colours come from the stylesheet (`cc-block-outline`, `cc-block-detail`).
@@ -25,9 +28,11 @@ export const SHAPE_INSET = { FOLDER_TAB: 12, CLASS_RULE: 42 } as const;
 interface ShapePaths {
   outline: string;
   detail?: string;
+  /** Draw the outline as a boundary frame: long dash, short dash. */
+  frame?: boolean;
 }
 
-const SHAPES: Record<CodeNodeKind, ShapePaths> = {
+const SHAPES: Record<LevelNodeKind, ShapePaths> = {
   project: { outline: `M 1 1 H ${String(R)} V ${String(B)} H 1 Z` },
   folder: {
     outline:
@@ -50,10 +55,11 @@ const SHAPES: Record<CodeNodeKind, ShapePaths> = {
     outline: `M 1 1 H ${String(R)} V ${String(B)} H 1 Z`,
     detail: `M 9 1 V ${String(B)} M ${String(R - 8)} 1 V ${String(B)}`,
   },
+  group: { outline: `M 1 1 H ${String(R)} V ${String(B)} H 1 Z`, frame: true },
 };
 
 interface BlockShapeProps {
-  readonly kind: CodeNodeKind;
+  readonly kind: LevelNodeKind;
   readonly className?: string;
 }
 
@@ -66,7 +72,7 @@ export const BlockShape = ({ kind, className }: BlockShapeProps) => {
       viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
       preserveAspectRatio="none"
     >
-      <path className="cc-block-outline" d={shape.outline} />
+      <path className="cc-block-outline" data-frame={shape.frame === true} d={shape.outline} />
       {shape.detail !== undefined && <path className="cc-block-detail" d={shape.detail} />}
     </svg>
   );

@@ -1,4 +1,4 @@
-import type { CodeEdgeKind, CodeNodeKind } from '@flowcode/types';
+import type { CodeEdgeKind, LevelNodeKind } from '@flowcode/types';
 
 /**
  * How kinds are told apart on the code canvas. A kind is never a colour: a block's kind
@@ -7,13 +7,14 @@ import type { CodeEdgeKind, CodeNodeKind } from '@flowcode/types';
  */
 
 /** The word for each kind of node, as written on a block and in the side panel. */
-export const NODE_KIND_WORD: Record<CodeNodeKind, string> = {
+export const NODE_KIND_WORD: Record<LevelNodeKind, string> = {
   project: 'project',
   folder: 'folder',
   file: 'file',
   class: 'class',
   function: 'function',
   method: 'method',
+  group: 'group',
 };
 
 /** Arrowhead shapes. They follow UML: a filled head for a call, an open head for a
@@ -39,24 +40,31 @@ export const EDGE_KIND_HEAD: Record<CodeEdgeKind, EdgeHead> = {
 /** Edge kinds the legend lists: the ones the indexer emits today. */
 export const LEGEND_EDGE_KINDS: readonly CodeEdgeKind[] = ['calls', 'imports', 'inherits'];
 
-/** Node kinds that can appear as a block, in the order the legend lists them. */
-export const LEGEND_NODE_KINDS: readonly CodeNodeKind[] = ['folder', 'file', 'class', 'function'];
+/** Kinds that can appear as a block, in the order the legend lists them. */
+export const LEGEND_NODE_KINDS: readonly LevelNodeKind[] = [
+  'folder',
+  'file',
+  'class',
+  'function',
+  'group',
+];
 
 /** Word for what a node of a kind holds, for "12 items" style counts. */
-const CHILD_NOUN: Record<CodeNodeKind, [singular: string, plural: string]> = {
+const CHILD_NOUN: Record<LevelNodeKind, [singular: string, plural: string]> = {
   project: ['item', 'items'],
   folder: ['item', 'items'],
   file: ['definition', 'definitions'],
   class: ['member', 'members'],
   function: ['nested definition', 'nested definitions'],
   method: ['nested definition', 'nested definitions'],
+  group: ['block', 'blocks'],
 };
 
 /**
  * Describes how much a node holds.
  * @returns For example `12 items` or `1 member`; an empty string when it holds nothing.
  */
-export function describeChildren(kind: CodeNodeKind, childCount: number): string {
+export function describeChildren(kind: LevelNodeKind, childCount: number): string {
   if (childCount === 0) return '';
   const [singular, plural] = CHILD_NOUN[kind];
   return `${formatCount(childCount)} ${childCount === 1 ? singular : plural}`;

@@ -7,6 +7,7 @@ import {
   NodeDetailsSchema,
   NodeSourceSchema,
   SaveLayoutResultSchema,
+  SearchResultSchema,
 } from '@flowcode/types';
 import type {
   HealthStatus,
@@ -16,6 +17,7 @@ import type {
   NodeDetails,
   NodeSource,
   SaveLayoutResult,
+  SearchResult,
 } from '@flowcode/types';
 
 // ============================================================
@@ -27,14 +29,21 @@ export interface CodeApi {
   getHealth: () => Promise<HealthStatus>;
   getIndex: () => Promise<IndexStatus>;
   reindex: () => Promise<IndexStatus>;
-  getLevel: (nodeId: string) => Promise<LevelView>;
+  /**
+   * One level. The ID is a node's, or a virtual group's.
+   * @param groups - Ask for a large level as its virtual groups instead of all its blocks.
+   */
+  getLevel: (nodeId: string, groups?: boolean) => Promise<LevelView>;
+  /** Searches the whole project by name and path. */
+  search: (text: string, limit?: number) => Promise<SearchResult>;
   getNode: (nodeId: string) => Promise<NodeDetails>;
   getSource: (nodeId: string) => Promise<NodeSource>;
   saveLayout: (
     levelId: string,
     positions: Record<string, LevelPosition>,
   ) => Promise<SaveLayoutResult>;
-  resetLayout: (levelId: string) => Promise<SaveLayoutResult>;
+  /** @param groups - Forget where the level's groups were put, not where its blocks were. */
+  resetLayout: (levelId: string, groups?: boolean) => Promise<SaveLayoutResult>;
 }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -56,6 +65,7 @@ export class CodeApiError extends Error {
 // ============================================================
 
 const BASE = '/api/v1';
+const GROUPS_QUERY = '?view=groups';
 
 /**
  * Builds the path of a route that takes a node ID. IDs hold `/`, `:` and `.`, so the ID
@@ -129,12 +139,24 @@ export function createCodeApi(fetcher: Fetch = (input, init) => fetch(input, ini
     getHealth: () => request('GET', `${BASE}/health`, HealthStatusSchema),
     getIndex: () => request('GET', `${BASE}/index`, IndexStatusSchema),
     reindex: () => request('POST', `${BASE}/index`, IndexStatusSchema),
-    getLevel: (nodeId) => request('GET', nodePath('graph', nodeId), LevelViewSchema),
+    getLevel: (nodeId, groups = false) =>
+      request('GET', nodePath('graph', nodeId) + (groups ? GROUPS_QUERY : ''), LevelViewSchema),
+    search: (text, limit) =>
+      request(
+        'GET',
+        `${BASE}/search?q=${encodeURIComponent(text)}` +
+          (limit === undefined ? '' : `&limit=${String(limit)}`),
+        SearchResultSchema,
+      ),
     getNode: (nodeId) => request('GET', nodePath('node', nodeId), NodeDetailsSchema),
     getSource: (nodeId) => request('GET', nodePath('source', nodeId), NodeSourceSchema),
     saveLayout: (levelId, positions) =>
       request('PUT', nodePath('layout', levelId), SaveLayoutResultSchema, { positions }),
-    resetLayout: (levelId) =>
-      request('DELETE', nodePath('layout', levelId), SaveLayoutResultSchema),
+    resetLayout: (levelId, groups = false) =>
+      request(
+        'DELETE',
+        nodePath('layout', levelId) + (groups ? GROUPS_QUERY : ''),
+        SaveLayoutResultSchema,
+      ),
   };
 }

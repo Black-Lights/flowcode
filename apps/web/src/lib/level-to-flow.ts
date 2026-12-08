@@ -9,9 +9,10 @@ import type {
   LiftedEdge,
 } from '@flowcode/types';
 
+import type { LevelFilter } from './block-filter';
 import { EDGE_KIND_HEAD, formatCount } from './code-node-style';
 import type { EdgeHead } from './code-node-style';
-import { BLOCK_HEIGHT, BLOCK_WIDTH } from './level-layout';
+import { BLOCK_HEIGHT, BLOCK_WIDTH, wiresToDraw } from './level-layout';
 
 // ============================================================
 //  Types
@@ -22,6 +23,10 @@ export const LIFTED_EDGE_TYPE = 'lifted';
 
 export interface CodeBlockData extends Record<string, unknown> {
   block: LevelBlock;
+  /** True when a filter is on and this block does not match it. */
+  dimmed: boolean;
+  /** For a group under a filter: how many of its blocks match, e.g. `3 of 40 match`. */
+  matchNote: string;
 }
 
 export interface LiftedEdgeData extends Record<string, unknown> {
@@ -39,6 +44,8 @@ export interface LiftedEdgeData extends Record<string, unknown> {
   route: LevelPosition[] | null;
   /** Position of the edge in the level's list; spreads the labels of neighbouring wires. */
   slot: number;
+  /** True when a filter is on and one end of the edge does not match it. */
+  dimmed: boolean;
 }
 
 export type CodeBlockFlowNode = Node<CodeBlockData, typeof CODE_BLOCK_NODE_TYPE>;
@@ -53,17 +60,23 @@ export type LiftedFlowEdge = Edge<LiftedEdgeData, typeof LIFTED_EDGE_TYPE>;
  * @param view - The level.
  * @param positions - Where each block goes; a block with no position goes to the origin.
  * @param selectedId - ID of the selected block, or null.
+ * @param filter - The level's filter, or null when nothing is filtered.
  */
 export function toFlowNodes(
   view: LevelView,
   positions: Record<string, LevelPosition>,
   selectedId: string | null,
+  filter: LevelFilter | null = null,
 ): CodeBlockFlowNode[] {
   return view.blocks.map((block) => ({
     id: block.node.id,
     type: CODE_BLOCK_NODE_TYPE,
     position: positions[block.node.id] ?? { x: 0, y: 0 },
-    data: { block },
+    data: {
+      block,
+      dimmed: filter !== null && !filter.matched.has(block.node.id),
+      matchNote: describeMatches(block, filter),
+    },
     selected: block.node.id === selectedId,
     width: BLOCK_WIDTH,
     height: BLOCK_HEIGHT,
@@ -95,6 +108,13 @@ export function describeCalls(block: LevelBlock): string {
     `${formatCount(calls.ambiguous)} ambiguous (project name, no edge drawn), ` +
     `${formatCount(calls.unmatched)} to builtins, third-party code or parameters`
   );
+}
+
+/** For a group under a filter, how many of the blocks it stands for match. */
+export function describeMatches(block: LevelBlock, filter: LevelFilter | null): string {
+  const count = filter?.members.get(block.node.id);
+  if (count === undefined || block.members === undefined) return '';
+  return `${formatCount(count)} of ${formatCount(block.members.length)} match`;
 }
 
 /** What crosses the edge of the level at a block, as written on the block. */
@@ -148,16 +168,19 @@ export function describeEdge(edge: LiftedEdge): { label: string; title: string }
 
 /**
  * Turns the lifted edges of a level into React Flow edges. An edge whose underlying edges
- * are all heuristic is dashed; any exact edge behind it makes it solid.
+ * are all heuristic is dashed; any exact edge behind it makes it solid. A dense level
+ * shows its heavier edges only (`wiresToDraw`).
  * @param view - The level.
  * @param routes - Corner points per edge ID from the layout. An edge with none is drawn
  *   from block to block.
+ * @param filter - The level's filter, or null when nothing is filtered.
  */
 export function toFlowEdges(
   view: LevelView,
   routes: Record<string, LevelPosition[]> = {},
+  filter: LevelFilter | null = null,
 ): LiftedFlowEdge[] {
-  return view.edges.map((edge, slot) => ({
+  return wiresToDraw(view).edges.map((edge, slot) => ({
     id: edge.id,
     type: LIFTED_EDGE_TYPE,
     source: edge.source,
@@ -170,6 +193,8 @@ export function toFlowEdges(
       ...describeEdge(edge),
       route: routes[edge.id] ?? null,
       slot,
+      dimmed:
+        filter !== null && !(filter.matched.has(edge.source) && filter.matched.has(edge.target)),
     },
     selectable: false,
     deletable: false,

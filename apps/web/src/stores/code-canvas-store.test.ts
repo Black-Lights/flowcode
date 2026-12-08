@@ -13,7 +13,7 @@ import type { CodeApi } from '../lib/code-api';
 import { CodeApiError } from '../lib/code-api';
 import { gridLayout } from '../lib/level-layout';
 
-import { createCodeCanvasStore } from './code-canvas-store';
+import { createCodeCanvasStore, isDefaultViewMode } from './code-canvas-store';
 import type { CodeCanvasStore } from './code-canvas-store';
 
 // ============================================================
@@ -122,7 +122,43 @@ function createFakeApi(): { [K in keyof CodeApi]: ReturnType<typeof vi.fn<CodeAp
       Promise.resolve({ saved: Object.keys(positions).length }),
     ),
     resetLayout: vi.fn<CodeApi['resetLayout']>(() => Promise.resolve({ saved: 0 })),
+    search: vi.fn<CodeApi['search']>((text) =>
+      Promise.resolve({ query: text, total: 0, items: [] }),
+    ),
   };
+}
+
+const BIG = 'py:src/big.py::Big';
+const BIG_GROUP = `${BIG}#prefix:load`;
+
+/** A class of 151 methods, all in one group of the two the level is divided into. */
+function bigLevel(groups: boolean): LevelView {
+  const container = createTestCodeNode({ id: BIG, kind: 'class', label: 'Big', childCount: 151 });
+  const grouping: LevelView['grouping'] = {
+    method: 'prefix',
+    groups: [
+      { id: BIG_GROUP, label: 'load_*', size: 150 },
+      { id: `${BIG}#rest`, label: 'others', size: 1 },
+    ],
+  };
+  const blocks = groups
+    ? grouping.groups.map((group) =>
+        createTestLevelBlock({
+          node: {
+            ...createTestCodeNode({ id: group.id, label: group.label, parentId: BIG }),
+            kind: 'group' as const,
+            range: null,
+          },
+          members: ['load_0'],
+        }),
+      )
+    : Array.from({ length: 151 }, (_, index) =>
+        createTestLevelBlock({
+          node: createTestCodeNode({ id: `${BIG}.load_${String(index)}`, kind: 'method' }),
+          group: BIG_GROUP,
+        }),
+      );
+  return createTestLevelView({ container, blocks, edges: [], grouping });
 }
 
 describe('code canvas store', () => {
@@ -150,6 +186,123 @@ describe('code canvas store', () => {
     api = createFakeApi();
     layout.mockClear();
     store = createCodeCanvasStore({ api, layout, sleep: () => Promise.resolve() });
+  });
+
+  // ── Views of a level ──
+
+  describe('views of a level', () => {
+    beforeEach(() => {
+      api.getLevel.mockImplementation((nodeId, groups) =>
+        nodeId === BIG
+          ? Promise.resolve(bigLevel(groups === true))
+          : Promise.resolve(levelFor(nodeId)),
+      );
+    });
+
+    it('should open a small level as a drawing and a large one as a list', async () => {
+      await run({ type: 'open-level', nodeId: FILE });
+      expect(store.getState().viewMode).toBe('drawing');
+
+      await run({ type: 'open-level', nodeId: BIG });
+      expect(store.getState().viewMode).toBe('list');
+      expect(store.getState().level?.blocks).toHaveLength(151);
+    });
+
+    it('should open a level in the view the command names', async () => {
+      await run({ type: 'open-level', nodeId: BIG, view: 'drawing' });
+      expect(store.getState().viewMode).toBe('drawing');
+
+      await run({ type: 'open-level', nodeId: FILE, view: 'list' });
+      expect(store.getState().viewMode).toBe('list');
+    });
+
+    it('should switch between the drawing and the list without reading the level again', async () => {
+      await run({ type: 'open-level', nodeId: BIG });
+      api.getLevel.mockClear();
+
+      await run({ type: 'set-view', view: 'drawing' });
+
+      expect(store.getState().viewMode).toBe('drawing');
+      expect(api.getLevel).not.toHaveBeenCalled();
+    });
+
+    it('should read the level as groups for the groups view, and as blocks again after it', async () => {
+      await run({ type: 'open-level', nodeId: BIG, select: `${BIG}.load_3` });
+
+      await run({ type: 'set-view', view: 'groups' });
+      expect(api.getLevel).toHaveBeenLastCalledWith(BIG, true);
+      expect(store.getState().viewMode).toBe('groups');
+      expect(store.getState().level?.blocks.map((block) => block.node.id)).toEqual([
+        BIG_GROUP,
+        `${BIG}#rest`,
+      ]);
+      // The selected method is not a block of the groups view.
+      expect(store.getState().selectedId).toBeNull();
+
+      await run({ type: 'select-node', nodeId: BIG_GROUP });
+      await run({ type: 'set-view', view: 'list' });
+      expect(api.getLevel).toHaveBeenLastCalledWith(BIG, false);
+      expect(store.getState().viewMode).toBe('list');
+      expect(store.getState().level?.blocks).toHaveLength(151);
+    });
+
+    it('should refuse the groups view for a level that has no groups', async () => {
+      await run({ type: 'open-level', nodeId: FILE });
+
+      await run({ type: 'set-view', view: 'groups' });
+
+      expect(store.getState().viewMode).toBe('drawing');
+      expect(store.getState().commandError).toContain('not divided into groups');
+    });
+
+    it('should show a level that has no groups as it opens when groups are asked for', async () => {
+      await run({ type: 'open-level', nodeId: FILE, view: 'groups' });
+      expect(store.getState().viewMode).toBe('drawing');
+    });
+
+    it('should reset the arrangement of the view that is shown', async () => {
+      await run({ type: 'open-level', nodeId: BIG, view: 'groups' });
+      await run({ type: 'reset-layout', levelId: BIG });
+      expect(api.resetLayout).toHaveBeenLastCalledWith(BIG, true);
+
+      await run({ type: 'set-view', view: 'drawing' });
+      await run({ type: 'reset-layout', levelId: BIG });
+      expect(api.resetLayout).toHaveBeenLastCalledWith(BIG, false);
+    });
+
+    it('should keep the view when the project is indexed again', async () => {
+      await run({ type: 'open-level', nodeId: BIG, view: 'groups' });
+
+      await run({ type: 'reindex' });
+
+      expect(store.getState().viewMode).toBe('groups');
+    });
+
+    it('should say whether a view is the one a level opens in', async () => {
+      await run({ type: 'open-level', nodeId: BIG });
+      const level = store.getState().level;
+      if (!level) throw new Error('the level did not load');
+
+      expect(isDefaultViewMode(level, 'list')).toBe(true);
+      expect(isDefaultViewMode(level, 'drawing')).toBe(false);
+      expect(isDefaultViewMode(bigLevel(true), 'groups')).toBe(false);
+      expect(isDefaultViewMode(levelFor(FILE), 'drawing')).toBe(true);
+    });
+  });
+
+  // ── Filter ──
+
+  it('should keep the filter while the level stays and drop it when another opens', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    await run({ type: 'filter-level', text: 'help' });
+    expect(store.getState().filter).toBe('help');
+
+    await run({ type: 'set-view', view: 'list' });
+    await run({ type: 'reindex' });
+    expect(store.getState().filter).toBe('help');
+
+    await run({ type: 'open-level', nodeId: 'project:.' });
+    expect(store.getState().filter).toBe('');
   });
 
   // ── Boot ──
@@ -363,7 +516,7 @@ describe('code canvas store', () => {
     await run({ type: 'reset-layout', levelId: FILE });
     const state = store.getState();
 
-    expect(api.resetLayout).toHaveBeenCalledWith(FILE);
+    expect(api.resetLayout).toHaveBeenCalledWith(FILE, false);
     expect(state.level?.positions).toEqual({});
     expect(state.positions).toEqual(gridLayout([MAIN, HELPER]));
     expect(state.layoutMode).toBe('layered');
@@ -380,7 +533,7 @@ describe('code canvas store', () => {
     await run({ type: 'reindex' });
 
     expect(api.reindex).toHaveBeenCalledTimes(1);
-    expect(api.getLevel).toHaveBeenCalledWith(FILE);
+    expect(api.getLevel).toHaveBeenCalledWith(FILE, false);
     expect(store.getState().index?.status).toBe('ready');
     expect(store.getState().selectedId).toBe(MAIN);
   });

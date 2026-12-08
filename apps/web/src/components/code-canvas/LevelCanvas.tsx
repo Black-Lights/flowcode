@@ -15,6 +15,7 @@ import '@xyflow/react/dist/style.css';
 import type { LevelPosition } from '@flowcode/types';
 
 import { usePersistentState } from '../../hooks/use-persistent-state';
+import { filterLevel } from '../../lib/block-filter';
 import {
   CODE_BLOCK_NODE_TYPE,
   LIFTED_EDGE_TYPE,
@@ -50,6 +51,14 @@ const GLIDE_MS = 220;
 const FIT_MARGIN = '28px';
 const FIT_BOTTOM_WITH_LEGEND = '176px';
 
+/**
+ * When fitting a whole level would shrink it below this zoom, a block picked from
+ * elsewhere (the search box, a link) could not be read or even found: the view goes to
+ * that block instead, at a zoom that shows it with its neighbours.
+ */
+const READABLE_ZOOM = 0.4;
+const SELECTED_ZOOM = 0.8;
+
 /** A level this small is all on screen after a fit, so an overview of it adds nothing. */
 const OVERVIEW_FROM_BLOCKS = 30;
 
@@ -67,6 +76,7 @@ export const LevelCanvas = () => {
   const selectedId = useCodeCanvas((state) => state.selectedId);
   const levelLoad = useCodeCanvas((state) => state.levelLoad);
   const levelError = useCodeCanvas((state) => state.levelError);
+  const filter = useCodeCanvas((state) => state.filter);
 
   const [legendOpen, setLegendOpen] = usePersistentState('flowcode.legend', false, isBoolean);
 
@@ -77,18 +87,20 @@ export const LevelCanvas = () => {
     setDragging(false);
   }, [routes]);
 
+  const found = useMemo(() => (level ? filterLevel(level, filter) : null), [level, filter]);
   const derived = useMemo(
-    () => (level ? toFlowNodes(level, positions, selectedId) : []),
-    [level, positions, selectedId],
+    () => (level ? toFlowNodes(level, positions, selectedId, found) : []),
+    [level, positions, selectedId, found],
   );
   const edges = useMemo(
-    () => (level ? toFlowEdges(level, dragging ? {} : routes) : []),
-    [level, routes, dragging],
+    () => (level ? toFlowEdges(level, dragging ? {} : routes, found) : []),
+    [level, routes, dragging, found],
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CodeBlockFlowNode>([]);
-  const { fitView } = useReactFlow();
+  const { fitView, getNodesBounds } = useReactFlow();
   const fitted = useRef<string | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const levelId = level?.container.id ?? null;
   const firstBlockId = level?.blocks[0]?.node.id ?? null;
   useEffect(() => {
@@ -102,6 +114,20 @@ export const LevelCanvas = () => {
     if (nodes.length === 0 || nodes[0]?.id !== firstBlockId) return;
     fitted.current = levelId;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const bounds = getNodesBounds(nodes);
+    const fitZoom = Math.min(
+      (frame.current?.clientWidth ?? 0) / Math.max(1, bounds.width),
+      (frame.current?.clientHeight ?? 0) / Math.max(1, bounds.height),
+    );
+    if (selectedId !== null && fitZoom < READABLE_ZOOM) {
+      void fitView({
+        nodes: [{ id: selectedId }],
+        minZoom: SELECTED_ZOOM,
+        maxZoom: SELECTED_ZOOM,
+        duration: reduced ? 0 : GLIDE_MS,
+      });
+      return;
+    }
     void fitView({
       padding: {
         top: FIT_MARGIN,
@@ -113,7 +139,9 @@ export const LevelCanvas = () => {
       maxZoom: 1,
       duration: reduced ? 0 : GLIDE_MS,
     });
-  }, [nodes, levelId, firstBlockId, fitView, legendOpen]);
+    // `selectedId` is read when the level is first shown and left out of the list below:
+    // a later click on a block must not move the view.
+  }, [nodes, levelId, firstBlockId, fitView, getNodesBounds, legendOpen]);
   // React Flow drops a pending fit when it unmounts, which React's StrictMode does once
   // on purpose in development. Forget the level then, so the next mount asks again.
   useEffect(
@@ -175,6 +203,7 @@ export const LevelCanvas = () => {
 
   return (
     <div
+      ref={frame}
       className="cc-canvas relative h-full w-full bg-cc-paper"
       data-far={far}
       onKeyDownCapture={handleKeyDown}

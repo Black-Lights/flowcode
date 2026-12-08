@@ -1,4 +1,5 @@
-import type { CodeNodeKind, LevelCrumb } from '@flowcode/types';
+import { GROUP_KIND, LEVEL_VIEW_MODE } from '@flowcode/types';
+import type { LevelCrumb, LevelNodeKind } from '@flowcode/types';
 
 import { NODE_KIND_WORD } from '../../lib/code-node-style';
 import { dispatchCanvas } from '../../stores/code-canvas-runtime';
@@ -14,14 +15,15 @@ interface BreadcrumbsProps {
   readonly crumbs: readonly LevelCrumb[];
 }
 
-const SYMBOL_KINDS: ReadonlySet<CodeNodeKind> = new Set(['class', 'function', 'method']);
+const SYMBOL_KINDS: ReadonlySet<LevelNodeKind> = new Set(['class', 'function', 'method']);
 
 /**
  * The separator written before a crumb. It is the one a node ID uses at that place:
- * `/` between folders and files, `::` between a file and a name in it, `.` between names.
- * So the breadcrumb reads like the ID of the open node.
+ * `/` between folders and files, `::` between a file and a name in it, `.` between names,
+ * and `#` before a virtual group. So the breadcrumb reads like the ID of the open level.
  */
-export function crumbSeparator(previous: CodeNodeKind, current: CodeNodeKind): string {
+export function crumbSeparator(previous: LevelNodeKind, current: LevelNodeKind): string {
+  if (current === GROUP_KIND) return '#';
   if (!SYMBOL_KINDS.has(current)) return '/';
   return SYMBOL_KINDS.has(previous) ? '.' : '::';
 }
@@ -41,6 +43,8 @@ export const Breadcrumbs = ({ crumbs }: BreadcrumbsProps) => {
         {crumbs.map((crumb, index) => {
           const previous = crumbs[index - 1];
           const last = index === crumbs.length - 1;
+          // Going up from a group leads back to the groups it is one of.
+          const toGroups = crumbs[index + 1]?.kind === GROUP_KIND;
           return (
             <li key={crumb.id} className="flex shrink-0 items-center">
               {previous && (
@@ -61,7 +65,11 @@ export const Breadcrumbs = ({ crumbs }: BreadcrumbsProps) => {
                   type="button"
                   title={`Open the ${NODE_KIND_WORD[crumb.kind]} ${crumb.id}`}
                   onClick={() => {
-                    dispatchCanvas({ type: 'open-level', nodeId: crumb.id });
+                    dispatchCanvas({
+                      type: 'open-level',
+                      nodeId: crumb.id,
+                      ...(toGroups ? { view: LEVEL_VIEW_MODE.GROUPS } : {}),
+                    });
                   }}
                   className={TEXT_BUTTON}
                 >

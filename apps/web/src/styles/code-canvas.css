@@ -112,6 +112,19 @@
   stroke-width: 3;
 }
 
+/* A group is made by the view, not by the code: its frame is the one outline that is not
+   a solid line. Long dash, short dash, as a boundary frame is drawn on a circuit diagram. */
+.cc-block-outline[data-frame='true'] {
+  stroke-dasharray: 14 4 3 4;
+}
+/* Under a filter the blocks that do not match stay in place and step back. */
+.cc-block[data-dimmed='true'] {
+  opacity: 0.28;
+}
+.cc-block[data-dimmed='true']:hover {
+  opacity: 0.75;
+}
+
 /* ── Wires ── */
 .cc-wire {
   fill: none;
@@ -120,6 +133,9 @@
 .cc-wire[data-guessed='true'] {
   stroke: var(--cc-pencil);
   stroke-dasharray: 7 5;
+}
+.cc-wire[data-dimmed='true'] {
+  opacity: 0.16;
 }
 .cc-head-ink {
   fill: var(--cc-ink);
@@ -211,5 +227,76 @@
   vertical-align: top;
 }
 .cc-links tr:hover td {
+  background-color: var(--cc-wash);
+}
+
+/* ── The list view of a level: real columns, one ruled row per block ── */
+.cc-list-head,
+.cc-list-row {
+  display: grid;
+  grid-template-columns: var(--cc-list-cols);
+  column-gap: 16px;
+  align-items: center;
+  padding: 0 12px;
+}
+.cc-list-head {
+  min-height: 34px;
+  border-bottom: 1px solid var(--cc-rule);
+  font-weight: 600;
+  color: var(--cc-ink-2);
+}
+.cc-list-row {
+  min-height: 34px;
+  border-bottom: 1px solid color-mix(in srgb, var(--cc-rule) 55%, transparent);
+  cursor: default;
+  /* The browser lays out and paints only the rows on screen. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
+}
+.cc-list-row:hover {
+  background-color: var(--cc-wash);
+}
+/* A picked row is marked like a picked block: a wash and a heavier outline. */
+.cc-list-row[data-selected='true'] {
+  background-color: var(--cc-wash);
+  outline: 1.5px solid var(--cc-ink);
+  outline-offset: -1.5px;
+}
+.cc .cc-list-row:focus-visible {
+  outline: 2px solid var(--cc-ink);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .cc-list-row {
+    min-height: 44px;
+    contain-intrinsic-size: auto 44px;
+  }
+}
+
+/* ── The search dialog ── */
+.cc-search {
+  width: min(46rem, calc(100vw - 2rem));
+  max-width: none;
+  /* The page's reset takes the dialog's own centring away: put it back. */
+  margin: 12vh auto 0;
+  padding: 0;
+  border: 1.5px solid var(--cc-ink);
+  border-radius: 2px;
+  background-color: var(--cc-sheet);
+  color: var(--cc-ink);
+}
+.cc-search::backdrop {
+  background-color: color-mix(in srgb, var(--cc-paper) 72%, transparent);
+}
+.cc-search-hit {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--cc-rule) 55%, transparent);
+  cursor: default;
+}
+.cc-search-hit[data-active='true'] {
   background-color: var(--cc-wash);
 }
