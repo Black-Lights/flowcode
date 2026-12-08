@@ -31,23 +31,18 @@ const TOKEN_NAMES = ['sheet', 'wash', 'rule', 'ink', 'ink-2', 'pencil', 'literal
 type TokenName = (typeof TOKEN_NAMES)[number];
 
 /**
- * Reads the canvas tokens as they resolve under one theme. A hidden element carries the
- * theme attribute, so the values come from the stylesheet and are never repeated here.
+ * Reads the canvas tokens as the page shows them now. The stylesheet decides which values
+ * apply (the chosen theme, or the system's), so they are read from the canvas itself and
+ * never repeated here.
+ * @returns The tokens, or null when no canvas is on the page yet.
  */
-function readTokens(theme: ResolvedTheme): Record<TokenName, string> {
-  const scope = document.createElement('div');
-  scope.setAttribute('data-theme', theme);
-  scope.hidden = true;
-  const probe = document.createElement('div');
-  probe.className = 'cc';
-  scope.appendChild(probe);
-  document.body.appendChild(scope);
-  const style = getComputedStyle(probe);
-  const tokens = Object.fromEntries(
+function readTokens(): Record<TokenName, string> | null {
+  const root = document.querySelector('.cc');
+  if (!root) return null;
+  const style = getComputedStyle(root);
+  return Object.fromEntries(
     TOKEN_NAMES.map((name) => [name, style.getPropertyValue(`--cc-${name}`).trim()]),
   ) as Record<TokenName, string>;
-  scope.remove();
-  return tokens;
 }
 
 /** The font stack of code on the canvas, so the editor uses the same one. */
@@ -58,13 +53,16 @@ export function readCodeFont(): string {
 }
 
 /**
- * Defines the two editor themes from the canvas tokens: ink for code, bold ink for
- * keywords, pencil for comments and the literal colour for strings and numbers.
- * They are defined on the bundled Monaco, the one every editor of this app is created with.
+ * Defines the editor theme of the theme the canvas shows now, from the canvas tokens: ink
+ * for code, bold ink for keywords, pencil for comments and the literal colour for strings
+ * and numbers. Call it before an editor is created and again whenever the theme changes:
+ * the tokens of a theme can only be read while the page shows that theme. Defining the
+ * theme an editor already uses redraws that editor.
+ * @param theme - The theme the canvas shows now.
  */
-export function defineCodeThemes(): void {
-  for (const theme of ['light', 'dark'] as const) {
-    const t = readTokens(theme);
+export function defineCodeTheme(theme: ResolvedTheme): void {
+  const t = readTokens();
+  if (t) {
     // Monaco takes token colours without the leading "#".
     const bare = (hex: string): string => hex.replace('#', '');
     monaco.editor.defineTheme(CODE_THEME_NAME[theme], {

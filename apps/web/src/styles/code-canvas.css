@@ -309,3 +309,12 @@
 .cc-search-hit[data-active='true'] {
   background-color: var(--cc-wash);
 }
+
+/* ── The terminal: xterm.js on the canvas's own paper ── */
+.cc-terminal .xterm,
+.cc-terminal .xterm-viewport {
+  background-color: var(--cc-paper) !important;
+}
+.cc-terminal .xterm {
+  height: 100%;
+}

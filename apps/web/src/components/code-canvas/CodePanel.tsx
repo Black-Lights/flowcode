@@ -9,7 +9,7 @@ import type { ResolvedTheme } from '../../lib/code-theme';
 import {
   CODE_THEME_NAME,
   SAVE_KEYBINDING,
-  defineCodeThemes,
+  defineCodeTheme,
   readCodeFont,
 } from '../../lib/monaco-local';
 import {
@@ -101,8 +101,11 @@ export const CodePanel = ({ source, theme }: CodePanelProps) => {
   // The themes are built from the canvas tokens, so they are defined before the editor
   // is created and again when the theme changes.
   const handleBeforeMount: BeforeMount = useCallback(() => {
-    defineCodeThemes();
-  }, []);
+    defineCodeTheme(theme);
+  }, [theme]);
+  useEffect(() => {
+    defineCodeTheme(theme);
+  }, [theme]);
 
   const handleMount: OnMount = useCallback(
     (editor) => {
@@ -289,7 +292,7 @@ const Conflict = ({
         modified={draft.text}
         theme={CODE_THEME_NAME[theme]}
         beforeMount={() => {
-          defineCodeThemes();
+          defineCodeTheme(theme);
         }}
         loading={<span className="text-cc-ink-2">Loading the comparison</span>}
         options={{

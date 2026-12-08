@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
 import { INDEX_STATE, LEVEL_VIEW_MODE } from '@flowcode/types';
 
@@ -22,7 +22,17 @@ import { NodePanel } from './NodePanel';
 import { SearchDialog } from './SearchDialog';
 import { BUTTON } from './controls';
 
+// xterm.js is loaded only when the terminal is first opened.
+const TerminalPanel = lazy(() =>
+  import('./TerminalPanel').then((module) => ({ default: module.TerminalPanel })),
+);
+
 const PANEL_WIDTH = { INITIAL: 560, MIN: 340, MAX: 1200 } as const;
+const TERMINAL_HEIGHT = { INITIAL: 280, MIN: 120, MAX: 720 } as const;
+
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+const isTerminalHeight = (value: unknown): value is number =>
+  typeof value === 'number' && value >= TERMINAL_HEIGHT.MIN && value <= TERMINAL_HEIGHT.MAX;
 
 /** From this width up the side panel sits beside the canvas; below it, under the canvas. */
 const WIDE_QUERY = '(min-width: 1024px)';
@@ -33,12 +43,13 @@ const isPanelWidth = (value: unknown): value is number =>
 /** Apple keyboards have no Ctrl+K habit: the search opens with the command key there. */
 const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const SEARCH_KEYS = IS_APPLE ? 'Cmd K' : 'Ctrl K';
+const TERMINAL_KEYS = 'Ctrl `';
 
 /**
  * The code canvas of local mode: the open project as a hierarchy of blocks.
  * A bar with the open level's path and the search, a bar for the open level (filter and
- * view), the canvas or the list for that level, the side panel with the code, and the
- * index bar at the bottom.
+ * view), the canvas or the list for that level with the terminal under it, the side panel
+ * with the code, and the index bar at the bottom.
  */
 export const CodeCanvasShell = () => {
   useCodeHash();
@@ -51,6 +62,21 @@ export const CodeCanvasShell = () => {
   const viewMode = useCodeCanvas((state) => state.viewMode);
 
   const [searching, setSearching] = useState(false);
+  const [terminalOpen, setTerminalOpen] = usePersistentState('flowcode.terminal', false, isBoolean);
+  const [storedTerminalHeight, storeTerminalHeight] = usePersistentState(
+    'flowcode.terminalHeight',
+    TERMINAL_HEIGHT.INITIAL,
+    isTerminalHeight,
+  );
+  const { size: terminalHeight, handleProps: terminalHandleProps } = useResizeHandle({
+    direction: 'vertical',
+    initialSize: storedTerminalHeight,
+    minSize: TERMINAL_HEIGHT.MIN,
+    maxSize: TERMINAL_HEIGHT.MAX,
+    // The handle is the top edge of the terminal: dragging it down makes the panel lower.
+    inverted: true,
+    onSizeChange: storeTerminalHeight,
+  });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
@@ -58,12 +84,20 @@ export const CodeCanvasShell = () => {
         event.preventDefault();
         setSearching(true);
       }
+      if (event.ctrlKey && !event.altKey && !event.metaKey && event.key === '`') {
+        event.preventDefault();
+        setTerminalOpen(!terminalOpenNow.current);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, []);
+
+  // The key handler is set up once and must read the state of the moment it is pressed.
+  const terminalOpenNow = useRef(terminalOpen);
+  terminalOpenNow.current = terminalOpen;
 
   const wide = useMediaQuery(WIDE_QUERY);
   const [storedWidth, storeWidth] = usePersistentState(
@@ -105,6 +139,18 @@ export const CodeCanvasShell = () => {
             Search
             <kbd className="font-cc-ui text-cc-ink-2">{SEARCH_KEYS}</kbd>
           </button>
+          <button
+            type="button"
+            className={`${BUTTON} flex items-center gap-2 ${terminalOpen ? '!bg-cc-wash font-semibold' : ''}`}
+            aria-pressed={terminalOpen}
+            title="A shell in the project folder. What runs in it changes the canvas as it changes files"
+            onClick={() => {
+              setTerminalOpen(!terminalOpen);
+            }}
+          >
+            Terminal
+            <kbd className="font-cc-ui font-normal text-cc-ink-2">{TERMINAL_KEYS}</kbd>
+          </button>
           <label className="flex items-center gap-1.5 text-cc-ink-2">
             Theme
             <select
@@ -145,6 +191,31 @@ export const CodeCanvasShell = () => {
                   : `Indexing ${index?.rootName ?? 'the project'}. The canvas opens when it is done.`)
               }
             />
+          )}
+          {terminalOpen && (
+            <>
+              <div
+                {...terminalHandleProps}
+                aria-label="Resize the terminal"
+                className="h-1.5 shrink-0 cursor-row-resize border-t border-cc-rule bg-cc-sheet hover:bg-cc-wash"
+              />
+              <div style={{ height: terminalHeight }} className="shrink-0">
+                <Suspense
+                  fallback={
+                    <p role="status" className="p-3 text-cc-ink-2">
+                      Loading the terminal
+                    </p>
+                  }
+                >
+                  <TerminalPanel
+                    theme={resolved}
+                    onHide={() => {
+                      setTerminalOpen(false);
+                    }}
+                  />
+                </Suspense>
+              </div>
+            </>
           )}
         </main>
         {wide && (
