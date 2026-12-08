@@ -143,3 +143,58 @@ checker knows: an object returned by a factory (`cache.get()` after
 method's name is too common to match by name. The 4 wrong heuristic edges are name
 matches to the only project method of that name when the call was to something else
 (`tree.parse()`, `root.render()`).
+
+## Python name matches against Pyright
+
+`check_heuristic_with_pyright.mjs` checks the heuristic `calls` edges of a Python graph.
+It starts Pyright's language server, asks it at every such call site where the called name
+is defined, and reports the edge as right (Pyright's definition is the edge's target),
+wrong (it is somewhere else) or could not judge (Pyright has no definition either). Pyright
+is not a dependency of this repository: install it anywhere and pass its
+`langserver.index.js`.
+
+```bash
+npm install pyright            # in any folder outside this repository
+node packages/indexer/scripts/check_heuristic_with_pyright.mjs graph.json <project> \
+  --pyright <that folder>/node_modules/pyright/langserver.index.js \
+  --sample 100 --seed 7 --out report.json
+```
+
+On `langchain-ai/deepagents` at `8b778a3`, 2026-12-09, Pyright 1.1.414, with the packages
+under `libs/` given as import roots and none of the project's dependencies installed:
+
+```
+Heuristic call edges: 6256
+  right            4853
+  wrong              68   (53 defined outside the project, 15 another definition in the project)
+  could not judge  1335   (Pyright has no definition: 1334; call site not found: 1)
+  precision among the judged: 98.6% (4853 of 4921)
+  time: 22 s
+```
+
+The 15 edges Pyright sends to another project definition are calls of a callback held in
+an attribute (`self._mount_message(...)` in an adapter). Pyright points at the line that
+declares the attribute; the graph points at the one method of that name, which is what the
+attribute holds at run time. Of the 53 that are defined outside the project, 23 are
+`contains` of the `packaging` library and `_replace` of a named tuple.
+
+**The edges Pyright could not judge, read by hand.** A random sample of 100 of the 1,335
+(`--sample 100 --seed 7`) was read in the source: 86 are right and 14 are wrong, so about
+86% (between 78% and 92% at 95% confidence).
+
+- 61 of the 86 right ones are calls from a test into a script that the test imports after
+  changing `sys.path`. Pyright cannot follow that import; the indexer finds the module by
+  its name.
+- The 14 wrong ones have three causes:
+  - a wrapper class that calls the method of the same name on the object it wraps
+    (`self.checkpointer.aget_tuple()` inside `ConversationSaver.aget_tuple`): 5;
+  - code outside the tests matched to a fake that only a test file defines
+    (`self._sandbox.read_file()` matched to `_Sandbox.read_file` in `test_sandbox.py`): 4;
+  - a method of an outside library whose name one project method shares
+    (`monkeypatch.context()`, `graph.update_state()`): 5.
+
+Taking the two piles together, about 96% of the heuristic call edges are right
+((4853 + 0.86 x 1335) / 6256). The name-match rule was left as it is. Two changes would
+remove 9 of the 14 errors seen in the sample and are the first thing to do if this number
+has to rise: do not match `self.<attribute>.<name>()` to a method of the class the call is
+in, and do not match code outside test files to a definition inside one.

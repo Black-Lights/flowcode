@@ -275,6 +275,10 @@ the checks below are repeatable with the scripts in `packages/indexer/scripts/`.
   59,001 call sites on `exact` edges, 58,913 have the target's name on the call line and
   the other 88 are import aliases. `heuristic` call edges (6,256) are name matches and
   their precision was not measured.
+- _Measured 2026-12-09_ with Pyright as the reference
+  (`scripts/check_heuristic_with_pyright.mjs`): of the 6,256 heuristic call edges it judges
+  4,921, and 4,853 of those are right (98.6%). Of the 1,335 it cannot judge, a random
+  sample of 100 read by hand has 86 right. Together about 96%, so the rule was not changed.
 - Dropped calls are counted per node (`callStats`), not lost: 66,769 resolved, 27,828
   ambiguous, 105,226 unmatched on that repo.
 - Speed: about 10 s for that repo, 7.5 s of it in per-file extraction. A query re-indexes

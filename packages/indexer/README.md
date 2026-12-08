@@ -208,6 +208,11 @@ run them and for the results on a 1,296-file Python repository and on this repos
 ## Known limits
 
 - There is no type inference. `x = Parser(); x.parse()` is resolved by method name only.
+  Measured against Pyright on the test repository, 98.6% of the name-matched call edges it
+  could judge are right, and about 96% of all of them (`scripts/README.md`). The known
+  wrong cases: a wrapper calling the same-named method of what it wraps, a match to a fake
+  that only a test defines, and a library method that shares its name with one project
+  method.
 - Assignments are not followed: `alias = function` followed by `alias()` gets no edge.
 - A definition's range includes comment lines that trail its body at the body's indentation,
   where Python's `ast` ends at the last statement.
