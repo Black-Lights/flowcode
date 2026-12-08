@@ -34,16 +34,17 @@ tree was dirty with 13 files, and the README still advertised 2B as "Next". That
 2. No demo GIF. The README quotes the run's generated code and output as text instead.
 3. Phase 2C (advanced export, pipeline health) and 3A (Tauri desktop companion) never started.
    Decide whether to continue or declare 2B the delivered scope.
-4. Four pre-existing lint errors remain in files untouched today: `pattern-extractor.ts`,
-   `planner.test.ts` and friends (mostly `no-non-null-assertion` warnings plus a few errors).
-   They do not block commits because lint-staged only checks staged files.
+4. `pnpm lint` passes with no errors (checked 2026-12-08). Nine `no-non-null-assertion`
+   warnings remain in `packages/agentic`: `pattern-extractor.ts`, `pattern-extractor.test.ts`
+   and `planner.test.ts`.
 
 ## Working rules
 
 - **Never bypass the git hooks.** Husky runs lint-staged (eslint --fix + prettier) on pre-commit
   and commitlint on commit-msg. If a commit is rejected, fix the cause.
 - **commitlint enforces a scope enum.** Valid scopes only: `canvas, ai, agentic, graph, code-gen,
-execution, ui, api, quota, deps, ci`. `readme`, `docs` and similar are rejected.
+execution, ui, api, quota, deps, ci, indexer, terminal` (the last two exist on
+  `feat/code-canvas` only). `readme`, `docs` and similar are rejected.
 - ESLint is strict: no `any`, no unnecessary conditionals, `no-console` except `warn`/`error`.
   When a rule fires, prefer fixing the types over silencing it. A real bug was found this way on
   2026-08-11: `create-block` mapped parameters through `{ ...p, value: p.default }`, but
@@ -86,7 +87,8 @@ Code is the single source of truth; the graph is derived. Every user action must
 typed command usable by agents.
 
 Progress on `feat/code-canvas`: Step 0 (Graphify) and Step 1 (Python indexer,
-`packages/indexer`, `pnpm flowcode index|query`) done 2026-12-08. Next is Step 2. The branch
+`packages/indexer`, `pnpm flowcode index|query`) done 2026-12-08. Next is Step 2 (local mode
+and drill-down UI), then Step 3 (JS/TS indexing, moved ahead of the editor step). The branch
 has 1,194 tests (types 98, indexer 156, the rest unchanged); `main` is still at 1,015.
 
 ## graphify

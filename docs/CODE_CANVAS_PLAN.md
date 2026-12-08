@@ -84,7 +84,7 @@ a terminal, a file watcher, a code editor component (only `CodeViewer`).
   - **Known limit: IDs are path-based, so they change when a file is moved or renamed**
     (and when a symbol is renamed). After a move, the old IDs disappear and new ones
     appear; saved layout and any agent reference to the old ID are orphaned.
-  - **Fix, in Step 3:** every node carries a `hash` of its source text. The graph diff
+  - **Fix, in Step 4:** every node carries a `hash` of its source text. The graph diff
     pairs a removed node with an added node of the same kind and hash and reports it as
     `moved { from, to }` instead of remove + add, and the layout sidecar is re-keyed from
     that. A file moved and edited in the same change falls back to remove + add.
@@ -176,8 +176,9 @@ any other work. Rules for Claude Code in this repo:
   over `docs/` (large .md/.pdf/.docx files) without asking Ammar; that path uses an LLM
   and costs tokens.
 - Treat the advertised "71x" saving as a best case, not a promise.
-- Once our own `flowcode query` works (end of step 1), prefer it for code-structure
-  questions on this repo and keep Graphify as the fallback. That is dogfooding.
+- Once our own `flowcode query` covers this repo (end of Step 3, when it reads
+  JS/TS; Step 1 reads Python only and FlowCode is almost all TypeScript), prefer it for
+  code-structure questions here and keep Graphify as the fallback. That is dogfooding.
 - Keep `CLAUDE.md` short and point to this file; work one step per session; start each
   session from a fresh context with the step's section only.
 - Add `graphify-out/` and `.flowcode/` to `.gitignore`.
@@ -191,7 +192,7 @@ highlights.
 Also in (cheap join of the two modes): the existing pipeline builder saves its generated
 Python as a normal `.py` file inside the open project folder (default
 `pipelines/<name>.py`, plus the `.fc` file next to it). The watcher indexes it, so a
-built pipeline appears in the code view as an ordinary file block. Do this in Step 4.
+built pipeline appears in the code view as an ordinary file block. Do this in Step 5.
 
 Out (after MVP): canvas actions that write code; run-one-block with probes; MCP server;
 LSP-accurate edges; Tauri; statement-level dataflow inside a function.
@@ -245,7 +246,8 @@ tests on fixtures and on the FlowCode-independent sample repo. Done when
 `flowcode index <some python repo> --json` is correct on a real repo and
 `flowcode query callers <id>` works.
 
-_Status: done 2026-12-08 on `feat/code-canvas`. Details in `packages/indexer/README.md`._
+_Status: done 2026-12-08 on `feat/code-canvas`. Details in `packages/indexer/README.md`;
+the checks below are repeatable with the scripts in `packages/indexer/scripts/`._
 
 - Checked against `langchain-ai/deepagents` at commit `8b778a3` (1,296 Python files,
   30 MB), using Python's own `ast` module as the reference: all 36,517 definitions found
@@ -261,8 +263,8 @@ _Status: done 2026-12-08 on `feat/code-canvas`. Details in `packages/indexer/REA
   ambiguous, 105,226 unmatched on that repo.
 - Speed: about 10 s for that repo, 7.5 s of it in per-file extraction. A query re-indexes
   every time unless given `--graph`. Per-file extraction is pure, so caching facts by
-  file hash is the first thing to do in Step 3.
-- `flowcode query` cannot be dogfooded on FlowCode itself until Step 4 adds JS/TS;
+  file hash is the first thing to do in Step 4.
+- `flowcode query` cannot be dogfooded on FlowCode itself until Step 3 adds JS/TS;
   Graphify stays the way to navigate this repo until then.
 
 **Step 2 - Local mode + drill-down UI.**
@@ -270,14 +272,33 @@ _Status: done 2026-12-08 on `feat/code-canvas`. Details in `packages/indexer/REA
 breadcrumbs, edge lifting, elkjs layout, layout sidecar. Read-only code panel.
 Done when you can open a folder and navigate project → function.
 
-**Step 3 - Editor, terminal, live updates.**
-Monaco per block with save; xterm.js + node-pty; chokidar + incremental re-index + graph
-diff stream; change highlights. Done when running Claude Code in the built-in terminal
-visibly updates the graph.
+**Step 3 - Indexer (JS/TS).**
+Moved here on 2026-12-08 from the last step, ahead of the editor and terminal. FlowCode is
+almost all TypeScript, so until the indexer reads it neither `flowcode query` nor the
+Step 2 canvas can be used on this repo.
+Add the JavaScript and TypeScript grammars (`.js`, `.jsx`, `.ts`, `.tsx`; file IDs
+`js:` and `ts:`) behind the existing `LanguageExtractor` interface: functions, classes,
+methods and functions assigned to a name; `imports`, `calls` and `inherits` (`extends`)
+edges with the same `exact` / `heuristic` rule and the same per-node `callStats`.
+Module resolution for ES imports: relative paths, index files, `tsconfig` paths and
+workspace package names (`@flowcode/*`).
+The cross-file pass in `packages/indexer/src/resolve/` encodes Python's scoping today;
+split it per language before adding JS/TS rules.
+Check it the way Step 1 was checked: against an independent parser (the TypeScript
+compiler API) on a whole real repo, with the scripts kept next to the Python ones.
+Done when `flowcode index .` is correct on FlowCode itself and `flowcode query callers
+<id>` answers code-structure questions about this repo.
 
-**Step 4 - JS/TS/HTML + dogfooding.**
-Add grammars and HTML edges; use the tool on FlowCode itself and one external repo; fix
-performance (lazy levels), layout and wrong edges. Write `AGENTS.md`.
+**Step 4 - Editor, terminal, live updates.**
+Monaco per block with save; xterm.js + node-pty; chokidar + incremental re-index + graph
+diff stream; change highlights. Cache per-file facts by file hash first, so a re-index
+only parses what changed. Done when running Claude Code in the built-in terminal visibly
+updates the graph.
+
+**Step 5 - HTML + dogfooding.**
+Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use
+the tool on FlowCode itself and one external repo; fix performance (lazy levels), layout
+and wrong edges. Write `AGENTS.md`.
 Make the pipeline builder export into the project folder (see MVP scope) so built
 pipelines show up in the code view.
 
@@ -287,12 +308,12 @@ with probes (local runner first, Docker optional) → MCP server → LSP edges �
 ## 10. Known risks
 
 - Python call resolution is fuzzy in dynamic code; label heuristic edges visibly.
-- Path-based node IDs change on file move or rename; hash matching in the Step 3 graph
+- Path-based node IDs change on file move or rename; hash matching in the Step 4 graph
   diff is the fix (see 5.1). Until then a move looks like remove + add.
 - Large repos need lazy loading per level and incremental indexing from the start.
 - Auto layout usually needs several iterations to look good.
 - `node-pty` needs native build tools on Windows (the dev machine is Windows:
-  `C:\dev\FlowCode\FlowCode_V2_1`). Verify this early in step 3.
+  `C:\dev\FlowCode\FlowCode_V2_1`). Verify this early in Step 4.
 - tree-sitter in Node: prefer `web-tree-sitter` (WASM) to avoid native builds on Windows.
 
 ## 11. Repo rules that still apply
