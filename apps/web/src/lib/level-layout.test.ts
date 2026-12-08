@@ -15,6 +15,7 @@ import {
   GRID_LAYOUT_THRESHOLD,
   computeLevelLayout,
   gridLayout,
+  placeNewBlocks,
   toElkGraph,
   wiresToDraw,
 } from './level-layout';
@@ -87,6 +88,65 @@ describe('wiresToDraw', () => {
 
     expect(drawn.minCount).toBe(2);
     expect(drawn.edges.map((edge) => edge.count)).toEqual([5, 4]);
+  });
+});
+
+describe('placeNewBlocks', () => {
+  const id = (index: number): string => `py:app.py::f${String(index)}`;
+  const overlap = (a: { x: number; y: number }, b: { x: number; y: number }): boolean =>
+    Math.abs(a.x - b.x) < BLOCK_WIDTH && Math.abs(a.y - b.y) < BLOCK_HEIGHT;
+
+  it('should keep every saved position and place only the new blocks', async () => {
+    const saved = { [id(0)]: { x: 100, y: 100 }, [id(1)]: { x: 600, y: 100 } };
+    const view = { ...levelOf(4, [[0, 1]]), positions: saved };
+
+    const layout = await computeLevelLayout(view, { layout: vi.fn() });
+
+    expect(layout.mode).toBe('saved');
+    expect(layout.positions[id(0)]).toEqual(saved[id(0)]);
+    expect(layout.positions[id(1)]).toEqual(saved[id(1)]);
+    const spots = Object.values(layout.positions);
+    expect(spots).toHaveLength(4);
+    for (const [index, a] of spots.entries()) {
+      for (const b of spots.slice(index + 1)) expect(overlap(a, b)).toBe(false);
+    }
+  });
+
+  it('should put a new block to the right of what calls it and to the left of what it calls', () => {
+    const base = { [id(0)]: { x: 1000, y: 400 } };
+    // f0 calls f1: f1 is new and goes to the right of f0.
+    const called = placeNewBlocks({ ...levelOf(2, [[0, 1]]), positions: base });
+    expect(called[id(1)]?.x).toBeGreaterThan(1000);
+    expect(called[id(1)]?.y).toBe(400);
+    // f1 calls f0: f1 is new and goes to the left of f0.
+    const caller = placeNewBlocks({ ...levelOf(2, [[1, 0]]), positions: base });
+    expect(caller[id(1)]?.x).toBeLessThan(1000);
+  });
+
+  it('should put a new block with no edges under the level', () => {
+    const placed = placeNewBlocks({
+      ...levelOf(3),
+      positions: { [id(0)]: { x: 50, y: 0 }, [id(1)]: { x: 400, y: 300 } },
+    });
+
+    expect(placed[id(2)]?.x).toBe(50);
+    expect(placed[id(2)]?.y).toBeGreaterThan(300);
+  });
+
+  it('should take the next free spot when the wanted one is taken', () => {
+    const view = {
+      ...levelOf(4, [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ]),
+      positions: { [id(0)]: { x: 0, y: 0 } },
+    };
+    const placed = placeNewBlocks(view);
+
+    const spots = [placed[id(1)], placed[id(2)], placed[id(3)]];
+    expect(new Set(spots.map((spot) => `${String(spot?.x)},${String(spot?.y)}`)).size).toBe(3);
+    for (const spot of spots) expect(spot?.x).toBeGreaterThan(0);
   });
 });
 
@@ -343,13 +403,13 @@ describe('computeLevelLayout', () => {
     });
   });
 
-  it('should keep a saved position and compute the rest when a block is new', async () => {
+  it('should keep a saved position and place the rest beside it when a block is new', async () => {
     const view = levelOf(3, [[0, 1]]);
     view.positions = { 'py:app.py::f0': { x: 900, y: 900 } };
-    const { positions, mode, routes } = await computeLevelLayout(view, new ELK());
+    const { positions, mode, routes } = await computeLevelLayout(view, failingEngine);
 
-    expect(mode).toBe('layered');
-    // The routes were computed for other positions, so they are dropped.
+    // The level stays the user's: no layout is computed and no wire is routed.
+    expect(mode).toBe('saved');
     expect(routes).toEqual({});
     expect(positions['py:app.py::f0']).toEqual({ x: 900, y: 900 });
     expect(positions['py:app.py::f1']).toBeDefined();

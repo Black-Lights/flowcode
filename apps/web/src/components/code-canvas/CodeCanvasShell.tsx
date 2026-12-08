@@ -8,6 +8,7 @@ import { useCodeTheme } from '../../hooks/use-code-theme';
 import { useMediaQuery } from '../../hooks/use-media-query';
 import { usePersistentState } from '../../hooks/use-persistent-state';
 import { useResizeHandle } from '../../hooks/use-resize-handle';
+import { useWatch } from '../../hooks/use-watch';
 import { THEME_CHOICE } from '../../lib/code-theme';
 import type { ThemeChoice } from '../../lib/code-theme';
 import { useCodeCanvas } from '../../stores/code-canvas-runtime';
@@ -41,6 +42,7 @@ const SEARCH_KEYS = IS_APPLE ? 'Cmd K' : 'Ctrl K';
  */
 export const CodeCanvasShell = () => {
   useCodeHash();
+  useWatch();
   const { choice, resolved, setChoice } = useCodeTheme();
 
   const index = useCodeCanvas((state) => state.index);

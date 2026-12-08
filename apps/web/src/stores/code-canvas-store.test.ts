@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestCodeNode, createTestLevelBlock, createTestLevelView } from '@flowcode/types';
 import type {
   CanvasCommand,
+  GraphDiff,
   IndexStatus,
   LevelView,
   NodeDetails,
   NodeSource,
+  WatchMessage,
 } from '@flowcode/types';
 
 import type { CodeApi } from '../lib/code-api';
@@ -45,6 +47,7 @@ const READY: IndexStatus = {
     diagnostics: 0,
   },
   error: null,
+  unseenChanges: 0,
 };
 
 const INDEXING: IndexStatus = { ...READY, status: 'indexing', indexedAt: null, summary: null };
@@ -122,6 +125,7 @@ function createFakeApi(): { [K in keyof CodeApi]: ReturnType<typeof vi.fn<CodeAp
       Promise.resolve({ saved: Object.keys(positions).length }),
     ),
     resetLayout: vi.fn<CodeApi['resetLayout']>(() => Promise.resolve({ saved: 0 })),
+    markSeen: vi.fn<CodeApi['markSeen']>(() => Promise.resolve({ unseenChanges: 0 })),
     search: vi.fn<CodeApi['search']>((text) =>
       Promise.resolve({ query: text, total: 0, items: [] }),
     ),
@@ -287,6 +291,131 @@ describe('code canvas store', () => {
       expect(isDefaultViewMode(level, 'drawing')).toBe(false);
       expect(isDefaultViewMode(bigLevel(true), 'groups')).toBe(false);
       expect(isDefaultViewMode(levelFor(FILE), 'drawing')).toBe(true);
+    });
+  });
+
+  // ── Changes on disk ──
+
+  describe('changes on disk', () => {
+    const changed = (overrides: Partial<GraphDiff> = {}): WatchMessage => ({
+      type: 'graph-changed',
+      paths: ['src/app.py'],
+      diff: {
+        added: [],
+        removed: [],
+        changed: [HELPER],
+        moved: [],
+        edges: { added: 0, removed: 0 },
+        ...overrides,
+      },
+      status: { ...READY, unseenChanges: 1 },
+      tookMs: 40,
+    });
+    /** The file level with `helper` marked as changed. */
+    const markedLevel = (): LevelView => {
+      const view = createTestLevelView();
+      return {
+        ...view,
+        blocks: view.blocks.map((block) =>
+          block.node.id === HELPER ? { ...block, changes: 1 } : block,
+        ),
+      };
+    };
+
+    it('should read the open level again and keep the selection, the view and the filter', async () => {
+      await run({ type: 'open-level', nodeId: FILE, select: MAIN, view: 'list' });
+      await run({ type: 'filter-level', text: 'ma' });
+      api.getLevel.mockResolvedValueOnce(markedLevel());
+
+      await store.getState().receive(changed());
+      const state = store.getState();
+
+      expect(state.index?.unseenChanges).toBe(1);
+      expect(state.lastChange?.diff.changed).toEqual([HELPER]);
+      expect(state.level?.blocks.map((block) => block.changes)).toEqual([undefined, 1]);
+      expect(state.selectedId).toBe(MAIN);
+      expect(state.viewMode).toBe('list');
+      expect(state.filter).toBe('ma');
+    });
+
+    it('should only take the index state from a hello', async () => {
+      await run({ type: 'open-level', nodeId: FILE });
+      api.getLevel.mockClear();
+
+      await store.getState().receive({ type: 'hello', status: { ...READY, unseenChanges: 4 } });
+
+      expect(store.getState().index?.unseenChanges).toBe(4);
+      expect(api.getLevel).not.toHaveBeenCalled();
+    });
+
+    it('should follow the open level and the selection to their new IDs after a rename', async () => {
+      await run({ type: 'open-level', nodeId: FILE, select: MAIN });
+      api.getLevel.mockClear();
+      api.getLevel.mockRejectedValue(new CodeApiError('gone', 'CODE_NODE_NOT_FOUND', 404));
+
+      await store.getState().receive(
+        changed({
+          changed: [],
+          moved: [
+            { from: FILE, to: 'py:src/main.py' },
+            { from: MAIN, to: 'py:src/main.py::main' },
+          ],
+        }),
+      );
+
+      expect(api.getLevel).toHaveBeenNthCalledWith(1, 'py:src/main.py', false);
+    });
+
+    it('should go to the project when the open level is gone', async () => {
+      await run({ type: 'open-level', nodeId: FILE });
+      api.getLevel.mockRejectedValueOnce(new CodeApiError('gone', 'CODE_NODE_NOT_FOUND', 404));
+
+      await store.getState().receive(changed({ changed: [], removed: [FILE, MAIN, HELPER] }));
+
+      expect(store.getState().level?.container.id).toBe('project:.');
+    });
+
+    it('should count a change as looked at when its block is selected', async () => {
+      api.getLevel.mockResolvedValue(markedLevel());
+      api.getIndex.mockResolvedValue({ ...READY, unseenChanges: 1 });
+      await store.getState().boot(FILE);
+      expect(api.markSeen).not.toHaveBeenCalled();
+
+      await run({ type: 'select-node', nodeId: HELPER });
+
+      expect(api.markSeen).toHaveBeenCalledWith(HELPER);
+      expect(store.getState().level?.blocks.map((block) => block.changes)).toEqual([
+        undefined,
+        undefined,
+      ]);
+      expect(store.getState().index?.unseenChanges).toBe(0);
+    });
+
+    it('should not count opening a file as looking at what changed inside it', async () => {
+      api.getLevel.mockResolvedValue(markedLevel());
+      api.getIndex.mockResolvedValue({ ...READY, unseenChanges: 1 });
+      await store.getState().boot(FILE);
+      await run({ type: 'select-node', nodeId: MAIN });
+
+      expect(api.markSeen).not.toHaveBeenCalled();
+    });
+
+    it('should take every mark off on the mark-seen command', async () => {
+      api.getLevel.mockResolvedValue(markedLevel());
+      api.getIndex.mockResolvedValue({ ...READY, unseenChanges: 1 });
+      await store.getState().boot(FILE);
+
+      await run({ type: 'mark-seen', nodeId: null });
+
+      expect(api.markSeen).toHaveBeenCalledWith(null);
+      expect(store.getState().level?.blocks.some((block) => block.changes !== undefined)).toBe(
+        false,
+      );
+    });
+
+    it('should record the state of the connection', () => {
+      store.getState().setWatch('offline');
+      expect(store.getState().watch).toBe('offline');
     });
   });
 

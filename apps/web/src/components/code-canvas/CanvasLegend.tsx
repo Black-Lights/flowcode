@@ -7,7 +7,7 @@ import {
   NODE_KIND_WORD,
 } from '../../lib/code-node-style';
 
-import { BlockShape } from './BlockShape';
+import { BlockShape, cloudPath } from './BlockShape';
 import { wireHeadId } from './WireHeads';
 
 const COLUMN = 'grid grid-cols-[auto_1fr] content-start items-center gap-x-2.5 gap-y-1.5';
@@ -57,6 +57,11 @@ export const CanvasLegend = ({ open, onToggle }: CanvasLegendProps) => {
               <Wire guessed={false} head={wireHeadId(EDGE_KIND_HEAD[kind], false)} />
             </LegendRow>
           ))}
+          <LegendRow label="changed on disk, not looked at yet">
+            <svg aria-hidden width="44" height="18" viewBox="-4 -4 44 18">
+              <path className="cc-revision" d={cloudPath(36, 10, 7)} />
+            </svg>
+          </LegendRow>
         </div>
       </div>
     </details>

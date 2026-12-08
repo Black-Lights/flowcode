@@ -301,6 +301,8 @@ describe('CanvasCommandSchema', () => {
     { type: 'set-view', view: 'list' },
     { type: 'filter-level', text: 'on key' },
     { type: 'filter-level', text: '' },
+    { type: 'mark-seen', nodeId: 'py:src/app.py::main' },
+    { type: 'mark-seen', nodeId: null },
   ];
 
   it('should accept every command', () => {

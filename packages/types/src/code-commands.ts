@@ -19,6 +19,7 @@ export const CANVAS_COMMAND = {
   REINDEX: 'reindex',
   SET_VIEW: 'set-view',
   FILTER_LEVEL: 'filter-level',
+  MARK_SEEN: 'mark-seen',
 } as const;
 
 export type CanvasCommandType = (typeof CANVAS_COMMAND)[keyof typeof CANVAS_COMMAND];
@@ -79,6 +80,15 @@ export interface FilterLevelCommand {
   text: string;
 }
 
+/**
+ * Say that changes on disk were looked at, so their blocks are no longer marked: those in
+ * one node or virtual group, or every change in the project with null.
+ */
+export interface MarkSeenCommand {
+  type: typeof CANVAS_COMMAND.MARK_SEEN;
+  nodeId: string | null;
+}
+
 export type CanvasCommand =
   | OpenLevelCommand
   | SelectNodeCommand
@@ -86,7 +96,8 @@ export type CanvasCommand =
   | ResetLayoutCommand
   | ReindexCommand
   | SetViewCommand
-  | FilterLevelCommand;
+  | FilterLevelCommand
+  | MarkSeenCommand;
 
 // ============================================================
 //  Zod Schemas (Mirror Every Interface)
@@ -129,6 +140,11 @@ export const FilterLevelCommandSchema = z.object({
   text: z.string().max(200),
 });
 
+export const MarkSeenCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.MARK_SEEN),
+  nodeId: z.string().min(1).nullable(),
+});
+
 export const CanvasCommandSchema = z.discriminatedUnion('type', [
   OpenLevelCommandSchema,
   SelectNodeCommandSchema,
@@ -137,6 +153,7 @@ export const CanvasCommandSchema = z.discriminatedUnion('type', [
   ReindexCommandSchema,
   SetViewCommandSchema,
   FilterLevelCommandSchema,
+  MarkSeenCommandSchema,
 ]);
 
 // ============================================================

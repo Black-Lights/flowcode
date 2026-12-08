@@ -7,22 +7,29 @@ import {
   GROUP_KIND,
   INDEX_STATE,
   LEVEL_VIEW_MODE,
+  WATCH_MESSAGE,
+  createGroupId,
   defaultLevelViewMode,
+  parseGroupId,
 } from '@flowcode/types';
 import type {
   CanvasCommand,
+  GraphDiff,
   IndexStatus,
   LevelPosition,
   LevelView,
   LevelViewMode,
   NodeDetails,
   NodeSource,
+  WatchMessage,
 } from '@flowcode/types';
 
 import type { CodeApi } from '../lib/code-api';
 import { CodeApiError } from '../lib/code-api';
 import { LAYOUT_MODE } from '../lib/level-layout';
 import type { LayoutMode, LevelLayout } from '../lib/level-layout';
+import { WATCH_STATE } from '../lib/watch-socket';
+import type { WatchState } from '../lib/watch-socket';
 
 // ============================================================
 //  Types
@@ -86,6 +93,11 @@ export interface CodeCanvasState {
 
   /** The last command that failed, for a message to the user. */
   commandError: string | null;
+
+  /** State of the connection that brings changes of the files on disk. */
+  watch: WatchState;
+  /** What the last change on disk did to the graph, for the status bar. Null before any. */
+  lastChange: { diff: GraphDiff; paths: string[]; tookMs: number; at: number } | null;
 }
 
 export interface CodeCanvasActions {
@@ -106,6 +118,13 @@ export interface CodeCanvasActions {
     initialSelectId?: string,
     initialView?: LevelViewMode,
   ) => Promise<void>;
+  /**
+   * Takes a message of the server's change stream. After a change on disk the open level
+   * is read again; the selection, the view and the filter stay.
+   */
+  receive: (message: WatchMessage) => Promise<void>;
+  /** Records the state of the connection to the change stream. */
+  setWatch: (state: WatchState) => void;
 }
 
 export type CodeCanvasStore = StoreApi<CodeCanvasState & CodeCanvasActions>;
@@ -127,6 +146,8 @@ const INITIAL: CodeCanvasState = {
   selectedId: null,
   focus: null,
   commandError: null,
+  watch: WATCH_STATE.CONNECTING,
+  lastChange: null,
 };
 
 // ============================================================
@@ -188,6 +209,7 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
         ]);
         if (request !== focusRequest) return;
         set({ focus: { nodeId: node.id, load: LOAD_STATE.READY, details, source, error: null } });
+        await markViewed(node.id, source !== null);
       } catch (error) {
         if (request !== focusRequest) return;
         set({
@@ -200,6 +222,47 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
           },
         });
       }
+    };
+
+    /**
+     * A change counts as looked at once its code is on screen in the side panel: the
+     * selected block's, or the open node's own when it holds no blocks. Opening a file
+     * does not count, because the reader has yet to see which of its blocks changed.
+     */
+    const markViewed = async (nodeId: string, hasCode: boolean): Promise<void> => {
+      const { level, selectedId, index } = get();
+      if (!level || !hasCode || (index?.unseenChanges ?? 0) === 0) return;
+      const block = level.blocks.find((entry) => entry.node.id === nodeId);
+      const selectedWithChanges = selectedId === nodeId && (block?.changes ?? 0) > 0;
+      const leafLevel = level.container.id === nodeId && level.blocks.length === 0;
+      if (!selectedWithChanges && !leafLevel) return;
+      try {
+        await markSeen(nodeId);
+      } catch {
+        // The mark stays; the next look at the block tries again.
+      }
+    };
+
+    /** Tells the server changes were looked at and takes the marks off the open level. */
+    const markSeen = async (nodeId: string | null): Promise<void> => {
+      const { unseenChanges } = await deps.api.markSeen(nodeId);
+      const { level, index } = get();
+      set({
+        ...(index ? { index: { ...index, unseenChanges } } : {}),
+        ...(level
+          ? {
+              level: {
+                ...level,
+                blocks: level.blocks.map((block) => {
+                  if (block.changes === undefined) return block;
+                  if (nodeId !== null && block.node.id !== nodeId) return block;
+                  const { changes: _seen, ...rest } = block;
+                  return rest;
+                }),
+              },
+            }
+          : {}),
+      });
     };
 
     const openLevel = async (
@@ -324,6 +387,9 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
             case CANVAS_COMMAND.FILTER_LEVEL:
               set({ filter: command.text });
               break;
+            case CANVAS_COMMAND.MARK_SEEN:
+              await markSeen(command.nodeId);
+              break;
             case CANVAS_COMMAND.SELECT_NODE: {
               const { level } = get();
               const known =
@@ -350,6 +416,44 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
           }
         } catch (error) {
           set({ commandError: messageOf(error) });
+        }
+      },
+
+      setWatch: (state) => {
+        set({ watch: state });
+      },
+
+      receive: async (message) => {
+        set({ index: message.status, indexError: null });
+        if (message.type !== WATCH_MESSAGE.GRAPH_CHANGED) return;
+        set({
+          lastChange: {
+            diff: message.diff,
+            paths: message.paths,
+            tookMs: message.tookMs,
+            at: Date.now(),
+          },
+        });
+
+        const { levelId, selectedId, viewMode } = get();
+        if (levelId === null) return;
+        // The open level, or the selected block, may have a new ID: its file was renamed.
+        const renamed = new Map(message.diff.moved.map((move) => [move.from, move.to]));
+        const follow = (id: string): string => {
+          const direct = renamed.get(id);
+          if (direct !== undefined) return direct;
+          const group = parseGroupId(id);
+          const container = group ? renamed.get(group.containerId) : undefined;
+          return group && container !== undefined ? createGroupId(container, group.key) : id;
+        };
+        await openLevel(
+          follow(levelId),
+          selectedId === null ? undefined : follow(selectedId),
+          viewMode,
+        );
+        // The open level may be gone: its file was deleted, or the symbol renamed.
+        if (get().levelLoad === LOAD_STATE.ERROR && levelId !== message.status.rootId) {
+          await openLevel(message.status.rootId);
         }
       },
 

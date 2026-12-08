@@ -7,7 +7,7 @@ import { BLOCK_HEIGHT, BLOCK_WIDTH } from '../../lib/level-layout';
 import { describeCalls, describeOutside, unresolvedCalls } from '../../lib/level-to-flow';
 import type { CodeBlockFlowNode } from '../../lib/level-to-flow';
 
-import { BlockShape } from './BlockShape';
+import { BlockShape, RevisionCloud } from './BlockShape';
 
 // React Flow needs a handle on each side to attach an edge; wires draw their own ends.
 const HANDLE_CLASS = '!h-px !w-px !min-w-0 !border-0 !bg-transparent !opacity-0';
@@ -27,15 +27,25 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
   const inside = describeChildren(node.kind, node.childCount);
   const outside = describeOutside(block);
   const unresolved = unresolvedCalls(block);
+  const changes = block.changes ?? 0;
+  // One note fits beside the unresolved count: what a filter found, else what changed,
+  // else what leaves the level.
+  let note = outside;
+  if (matchNote !== '') note = matchNote;
+  else if (changes > 0) note = changes === 1 ? 'changed' : `${formatCount(changes)} changes`;
 
   return (
     <div
       className="cc-block relative"
       data-selected={selected}
       data-dimmed={dimmed}
-      title={`${node.id}\n${describeCalls(block)}`}
+      title={
+        `${node.id}\n${describeCalls(block)}` +
+        (changes > 0 ? '\nChanged on disk since you last looked at it' : '')
+      }
       style={{ width: BLOCK_WIDTH, height: BLOCK_HEIGHT }}
     >
+      {changes > 0 && <RevisionCloud />}
       <BlockShape kind={node.kind} className="absolute inset-0 h-full w-full" />
       <Handle
         type="target"
@@ -60,7 +70,13 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
         </div>
 
         <div className="mt-auto flex items-center justify-between gap-2 text-[13px] leading-[18px]">
-          <span className="truncate text-cc-pencil">{matchNote === '' ? outside : matchNote}</span>
+          <span
+            className={`truncate ${
+              changes > 0 && matchNote === '' ? 'font-semibold text-cc-redline' : 'text-cc-pencil'
+            }`}
+          >
+            {note}
+          </span>
           {unresolved > 0 && (
             <span className="flex shrink-0 items-center gap-1 font-semibold text-cc-redline">
               <svg aria-hidden width="11" height="10" viewBox="0 0 11 10">

@@ -58,6 +58,48 @@ const SHAPES: Record<LevelNodeKind, ShapePaths> = {
   group: { outline: `M 1 1 H ${String(R)} V ${String(B)} H 1 Z`, frame: true },
 };
 
+/**
+ * A closed line of small arcs round a box: the revision cloud a draughtsman draws round
+ * the part of a drawing that changed since the last issue.
+ * @param width - Width of the box the cloud goes round.
+ * @param height - Height of that box.
+ * @param bump - About how long one arc is.
+ * @returns An SVG path that starts at the box's top left corner.
+ */
+export function cloudPath(width: number, height: number, bump = 14): string {
+  const side = (length: number, dx: number, dy: number): string => {
+    const count = Math.max(2, Math.round(length / bump));
+    const step = length / count;
+    const radius = (step * 0.62).toFixed(2);
+    const arc = `a ${radius} ${radius} 0 0 1 ${(dx * step).toFixed(2)} ${(dy * step).toFixed(2)}`;
+    return Array.from({ length: count }, () => arc).join(' ');
+  };
+  return `M 0 0 ${side(width, 1, 0)} ${side(height, 0, 1)} ${side(width, -1, 0)} ${side(height, 0, -1)} Z`;
+}
+
+/** Room the cloud needs outside the block on every side. */
+const CLOUD_MARGIN = 8;
+
+/**
+ * The mark of a block that holds code changed on disk and not looked at since. It is
+ * drawn round the block, outside its outline, so the outline still says the kind.
+ */
+export const RevisionCloud = () => (
+  <svg
+    aria-hidden
+    className="pointer-events-none absolute overflow-visible"
+    style={{ left: -CLOUD_MARGIN, top: -CLOUD_MARGIN }}
+    width={WIDTH + CLOUD_MARGIN * 2}
+    height={HEIGHT + CLOUD_MARGIN * 2}
+  >
+    <path
+      className="cc-revision"
+      transform={`translate(${String(CLOUD_MARGIN - 3)} ${String(CLOUD_MARGIN - 3)})`}
+      d={cloudPath(WIDTH + 6, HEIGHT + 6)}
+    />
+  </svg>
+);
+
 interface BlockShapeProps {
   readonly kind: LevelNodeKind;
   readonly className?: string;

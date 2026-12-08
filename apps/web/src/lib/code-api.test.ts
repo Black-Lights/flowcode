@@ -105,6 +105,7 @@ describe('createCodeApi', () => {
                 durationMs: null,
                 summary: null,
                 error: null,
+                unseenChanges: 0,
               },
             })
           : answer(200, { success: true, data: { saved: 0 } }),

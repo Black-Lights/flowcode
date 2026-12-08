@@ -125,6 +125,15 @@
   opacity: 0.75;
 }
 
+/* A block that holds code changed on disk and not looked at since has a revision cloud
+   round it, in the colour of what needs a look. */
+.cc-revision {
+  fill: none;
+  stroke: var(--cc-redline);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
 /* ── Wires ── */
 .cc-wire {
   fill: none;

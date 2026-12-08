@@ -276,8 +276,16 @@ const Row = memo(
           dispatchCanvas({ type: 'open-level', nodeId: row.id });
         }}
       >
-        <div role="cell" className="truncate font-cc-code font-semibold text-cc-ink">
-          {node.label}
+        <div role="cell" className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate font-cc-code font-semibold text-cc-ink">{node.label}</span>
+          {(row.block.changes ?? 0) > 0 && (
+            <span
+              className="shrink-0 font-semibold text-cc-redline"
+              title="Changed on disk since you last looked at it"
+            >
+              changed
+            </span>
+          )}
         </div>
         <div role="cell" className="truncate text-cc-ink-2">
           {NODE_KIND_WORD[node.kind]}

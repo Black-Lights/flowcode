@@ -8,6 +8,7 @@ import {
   NodeSourceSchema,
   SaveLayoutResultSchema,
   SearchResultSchema,
+  SeenResultSchema,
 } from '@flowcode/types';
 import type {
   HealthStatus,
@@ -18,6 +19,7 @@ import type {
   NodeSource,
   SaveLayoutResult,
   SearchResult,
+  SeenResult,
 } from '@flowcode/types';
 
 import { readSessionToken } from './session-token';
@@ -44,6 +46,10 @@ export interface CodeApi {
     levelId: string,
     positions: Record<string, LevelPosition>,
   ) => Promise<SaveLayoutResult>;
+  /**
+   * Marks changes as looked at: those in one node or group, or all of them with null.
+   */
+  markSeen: (nodeId: string | null) => Promise<SeenResult>;
   /** @param groups - Forget where the level's groups were put, not where its blocks were. */
   resetLayout: (levelId: string, groups?: boolean) => Promise<SaveLayoutResult>;
 }
@@ -166,6 +172,12 @@ export function createCodeApi(
     getSource: (nodeId) => request('GET', nodePath('source', nodeId), NodeSourceSchema),
     saveLayout: (levelId, positions) =>
       request('PUT', nodePath('layout', levelId), SaveLayoutResultSchema, { positions }),
+    markSeen: (nodeId) =>
+      request(
+        'POST',
+        nodeId === null ? `${BASE}/seen` : nodePath('seen', nodeId),
+        SeenResultSchema,
+      ),
     resetLayout: (levelId, groups = false) =>
       request(
         'DELETE',

@@ -1,19 +1,38 @@
 import { INDEX_STATE } from '@flowcode/types';
+import type { GraphDiff } from '@flowcode/types';
 
 import { formatCount } from '../../lib/code-node-style';
+import { WATCH_STATE } from '../../lib/watch-socket';
 import { dispatchCanvas, useCodeCanvas } from '../../stores/code-canvas-runtime';
 
 import { BUTTON } from './controls';
 
+/** What the last change on disk did, as one sentence. */
+export function describeChange(diff: GraphDiff, tookMs: number): string {
+  const parts: string[] = [];
+  const count = (value: number, noun: string): void => {
+    if (value > 0) parts.push(`${formatCount(value)} ${noun}`);
+  };
+  count(diff.changed.length, 'changed');
+  count(diff.added.length, 'added');
+  count(diff.removed.length, 'removed');
+  count(diff.moved.length, 'moved');
+  const what = parts.length === 0 ? 'edges only' : parts.join(', ');
+  return `Last change on disk: ${what}, redrawn in ${(tookMs / 1000).toFixed(1)} s`;
+}
+
 /**
- * The bottom bar: what the index holds, how many calls got no edge, when it was built,
- * and the button that builds it again. There is no file watcher yet, so the graph is as
- * old as the time shown here.
+ * The bottom bar: what the index holds, how many calls got no edge, what changed on disk
+ * and was not looked at yet, whether the server is still being followed, and the button
+ * that reads the whole project again.
  */
 export const IndexStatusBar = () => {
   const index = useCodeCanvas((state) => state.index);
   const indexError = useCodeCanvas((state) => state.indexError);
   const commandError = useCodeCanvas((state) => state.commandError);
+  const watch = useCodeCanvas((state) => state.watch);
+  const lastChange = useCodeCanvas((state) => state.lastChange);
+  const unseen = index?.unseenChanges ?? 0;
 
   const indexing = index?.status === INDEX_STATE.INDEXING;
   const summary = index?.summary ?? null;
@@ -53,7 +72,45 @@ export const IndexStatusBar = () => {
         </dl>
       )}
 
-      <div className="ml-auto flex shrink-0 items-center gap-3">
+      {unseen > 0 && (
+        <p className="flex items-center gap-2">
+          <span className="font-semibold text-cc-redline">
+            {formatCount(unseen)} {unseen === 1 ? 'change' : 'changes'} not looked at
+          </span>
+          <button
+            type="button"
+            className={BUTTON}
+            title="Take the change marks off every block"
+            onClick={() => {
+              dispatchCanvas({ type: 'mark-seen', nodeId: null });
+            }}
+          >
+            Mark all as seen
+          </button>
+        </p>
+      )}
+
+      <div className="ml-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {watch === WATCH_STATE.OFFLINE ? (
+          <span role="status" className="font-semibold text-cc-redline">
+            Not following the files: the connection to the server is lost. Trying again.
+          </span>
+        ) : (
+          <span
+            className="text-cc-ink-2"
+            title={
+              lastChange
+                ? lastChange.paths.join('\n')
+                : 'The canvas is redrawn when a file of the project changes'
+            }
+          >
+            {lastChange
+              ? describeChange(lastChange.diff, lastChange.tookMs)
+              : watch === WATCH_STATE.LIVE
+                ? 'Following the files on disk'
+                : ''}
+          </span>
+        )}
         {index?.indexedAt != null && !indexing && (
           <span className="text-cc-ink-2" title={index.rootPath}>
             Indexed at {new Date(index.indexedAt).toLocaleTimeString()}

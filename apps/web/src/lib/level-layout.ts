@@ -199,9 +199,11 @@ export function toElkGraph(
  * - More than `GRID_LAYOUT_THRESHOLD` blocks: a grid.
  * - Otherwise a layered layout by elkjs, falling back to the grid if it fails.
  *
- * A saved position always wins over a computed one, so a block the user placed stays put
- * when new blocks appear around it. Routes are returned only when every block is where
- * elkjs put it.
+ * - Some blocks have a saved position: the level was arranged by hand and blocks were
+ *   added to the code since. The saved ones stay and the new ones are put beside the
+ *   blocks they are connected to (`placeNewBlocks`).
+ *
+ * Routes are returned only when every block is where elkjs put it.
  *
  * @param view - The level, with its saved positions.
  * @param engine - The elkjs instance.
@@ -215,6 +217,11 @@ export async function computeLevelLayout(
   const saved = view.positions;
   if (ids.length > 0 && ids.every((id) => saved[id] !== undefined)) {
     return { positions: pick(saved, ids), mode: LAYOUT_MODE.SAVED, routes: {} };
+  }
+  // The user arranged this level and blocks have appeared since: the arrangement stays,
+  // and only the new blocks are placed.
+  if (ids.some((id) => saved[id] !== undefined)) {
+    return { positions: placeNewBlocks(view), mode: LAYOUT_MODE.SAVED, routes: {} };
   }
 
   let computed: Record<string, LevelPosition>;
@@ -308,6 +315,91 @@ async function layeredLayout(
     routes[edge.id] = reversed.has(edge.id) ? points.reverse() : points;
   }
   return { positions, routes };
+}
+
+/**
+ * Finds a place for the blocks of an arranged level that have no saved position, without
+ * moving any block that has one. A new block goes next to the blocks it has edges with:
+ * to their left when it calls them, to their right when they call it. A block with no
+ * edges goes under the level. In both cases the nearest free spot on the level's grid is
+ * taken, so nothing overlaps.
+ * @param view - The level, with the saved positions of its older blocks.
+ * @returns A position for every block.
+ */
+export function placeNewBlocks(view: LevelView): Record<string, LevelPosition> {
+  const cellWidth = BLOCK_WIDTH + GRID_GAP_X;
+  const cellHeight = BLOCK_HEIGHT + GRID_GAP_Y;
+  const positions: Record<string, LevelPosition> = {};
+  for (const block of view.blocks) {
+    const kept = view.positions[block.node.id];
+    if (kept) positions[block.node.id] = kept;
+  }
+
+  const overlaps = (spot: LevelPosition): boolean =>
+    Object.values(positions).some(
+      (taken) =>
+        Math.abs(taken.x - spot.x) < BLOCK_WIDTH + GRID_GAP_X / 2 &&
+        Math.abs(taken.y - spot.y) < BLOCK_HEIGHT + GRID_GAP_Y / 2,
+    );
+  /** The free spot nearest to a wanted one, searched in growing rings of grid cells. */
+  const freeNear = (wanted: LevelPosition): LevelPosition => {
+    for (let ring = 0; ring < 60; ring++) {
+      let best: LevelPosition | null = null;
+      let bestDistance = Infinity;
+      for (let column = -ring; column <= ring; column++) {
+        for (let row = -ring; row <= ring; row++) {
+          if (Math.max(Math.abs(column), Math.abs(row)) !== ring) continue;
+          const spot = { x: wanted.x + column * cellWidth, y: wanted.y + row * cellHeight };
+          // Prefer staying in the same column of blocks over drifting sideways.
+          const distance = Math.abs(column) * 1.5 + Math.abs(row);
+          if (distance < bestDistance && !overlaps(spot)) {
+            best = spot;
+            bestDistance = distance;
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return wanted;
+  };
+
+  for (const block of view.blocks) {
+    const id = block.node.id;
+    if (positions[id]) continue;
+    const placed = Object.values(positions);
+
+    // Blocks this one has edges with, and on which side of them it belongs.
+    let sumX = 0;
+    let sumY = 0;
+    let neighbours = 0;
+    let side = 0;
+    for (const edge of view.edges) {
+      const other = edge.source === id ? edge.target : edge.target === id ? edge.source : null;
+      const at = other === null ? undefined : positions[other];
+      if (!at) continue;
+      sumX += at.x;
+      sumY += at.y;
+      neighbours += 1;
+      side += edge.source === id ? -1 : 1;
+    }
+
+    let wanted: LevelPosition;
+    if (neighbours > 0) {
+      wanted = {
+        x: Math.round(sumX / neighbours) + (side < 0 ? -cellWidth : cellWidth),
+        y: Math.round(sumY / neighbours),
+      };
+    } else if (placed.length > 0) {
+      wanted = {
+        x: Math.min(...placed.map((spot) => spot.x)),
+        y: Math.max(...placed.map((spot) => spot.y)) + cellHeight,
+      };
+    } else {
+      wanted = { x: 0, y: 0 };
+    }
+    positions[id] = freeNear(wanted);
+  }
+  return positions;
 }
 
 function pick(
