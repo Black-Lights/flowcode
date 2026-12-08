@@ -4,7 +4,21 @@ module.exports = {
     'scope-enum': [
       2,
       'always',
-      ['canvas', 'ai', 'agentic', 'graph', 'code-gen', 'execution', 'ui', 'api', 'quota', 'deps', 'ci'],
+      [
+        'canvas',
+        'ai',
+        'agentic',
+        'graph',
+        'code-gen',
+        'execution',
+        'ui',
+        'api',
+        'quota',
+        'deps',
+        'ci',
+        'indexer',
+        'terminal',
+      ],
     ],
   },
 };
