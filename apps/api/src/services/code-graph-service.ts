@@ -4,10 +4,13 @@ import { basename, resolve } from 'node:path';
 import {
   createGraphIndex,
   getChildren,
+  getLevelBlockIds,
+  getLevelGroups,
   getLevelView,
   getNodeDetails,
   hashText,
   indexProject,
+  searchNodes,
   summarizeGraph,
 } from '@flowcode/indexer';
 import type { GraphIndex } from '@flowcode/indexer';
@@ -21,11 +24,26 @@ import type {
   LevelView,
   NodeDetails,
   NodeSource,
+  SearchResult,
 } from '@flowcode/types';
 
 import { IndexNotReadyError, NotASourceNodeError, SourceUnavailableError } from '../local/errors';
 
 const BOM = 0xfeff;
+
+const SEARCH_LIMIT = { DEFAULT: 30, MAX: 100 } as const;
+
+/** Which blocks of a level a layout request is about. */
+export const LAYOUT_SCOPE = {
+  /** The level's own blocks: a node's children, or a group's members. */
+  BLOCKS: 'blocks',
+  /** The virtual groups of a node's level, as its groups view draws them. */
+  GROUPS: 'groups',
+  /** Both. */
+  ANY: 'any',
+} as const;
+
+export type LayoutScope = (typeof LAYOUT_SCOPE)[keyof typeof LAYOUT_SCOPE];
 
 // ============================================================
 //  Types
@@ -54,17 +72,30 @@ export interface CodeGraphService {
    *   reported by `getStatus()`.
    */
   reindex(): Promise<void>;
-  /** @throws IndexNotReadyError | NodeNotFoundError */
-  getLevel(nodeId: string): LevelView;
+  /**
+   * One level. The ID is a node's, or a virtual group's for the level of that group.
+   * @param options - `groups` shows a large level as its groups.
+   * @throws IndexNotReadyError | NodeNotFoundError
+   */
+  getLevel(nodeId: string, options?: { groups?: boolean }): LevelView;
+  /**
+   * Searches the whole project by name and path.
+   * @param limit - Most hits to return; 30 when omitted, never more than 100.
+   * @throws IndexNotReadyError
+   */
+  search(text: string, limit?: number): SearchResult;
   /** @throws IndexNotReadyError | NodeNotFoundError */
   getDetails(nodeId: string): NodeDetails;
   /** @throws IndexNotReadyError | NodeNotFoundError | NotASourceNodeError | SourceUnavailableError */
   getSource(nodeId: string): NodeSource;
   /**
-   * IDs of the direct children of a node.
+   * The sidecar key of every block a level can show, by block ID. A block of a node's
+   * level is stored under its own ID. A block shown in a group's level is stored under
+   * the group's ID and its own, so placing it there does not move it in the level of all
+   * blocks.
    * @throws IndexNotReadyError | NodeNotFoundError
    */
-  getChildIds(nodeId: string): string[];
+  getLayoutKeys(levelId: string, scope: LayoutScope): Map<string, string>;
 }
 
 interface Snapshot {
@@ -138,16 +169,51 @@ export function createCodeGraphService(options: CodeGraphServiceOptions): CodeGr
       return running;
     },
 
-    getLevel(nodeId: string): LevelView {
-      return getLevelView(requireIndex(), nodeId);
+    getLevel(nodeId: string, levelOptions: { groups?: boolean } = {}): LevelView {
+      return getLevelView(requireIndex(), nodeId, levelOptions);
+    },
+
+    search(text: string, limit: number = SEARCH_LIMIT.DEFAULT): SearchResult {
+      const query = text.trim();
+      const outcome = searchNodes(requireIndex(), query, {
+        limit: Math.max(1, Math.min(SEARCH_LIMIT.MAX, Math.floor(limit))),
+      });
+      return {
+        query,
+        total: outcome.total,
+        items: outcome.nodes.map((node) => ({
+          id: node.id,
+          label: node.label,
+          kind: node.kind,
+          parentId: node.parentId,
+          path: node.path,
+          line: node.range?.startLine ?? null,
+        })),
+      };
     },
 
     getDetails(nodeId: string): NodeDetails {
       return getNodeDetails(requireIndex(), nodeId);
     },
 
-    getChildIds(nodeId: string): string[] {
-      return getChildren(requireIndex(), nodeId).map((child) => child.id);
+    getLayoutKeys(levelId: string, scope: LayoutScope): Map<string, string> {
+      const graphIndex = requireIndex();
+      const blockIds = getLevelBlockIds(graphIndex, levelId);
+      const keys = new Map<string, string>();
+      if (!graphIndex.nodes.has(levelId)) {
+        // A group's level. It has no groups of its own.
+        if (scope !== LAYOUT_SCOPE.GROUPS) {
+          for (const id of blockIds) keys.set(id, `${levelId}|${id}`);
+        }
+        return keys;
+      }
+      if (scope !== LAYOUT_SCOPE.GROUPS) for (const id of blockIds) keys.set(id, id);
+      if (scope !== LAYOUT_SCOPE.BLOCKS) {
+        for (const group of getLevelGroups(graphIndex, levelId)?.groups ?? []) {
+          keys.set(group.id, group.id);
+        }
+      }
+      return keys;
     },
 
     getSource(nodeId: string): NodeSource {

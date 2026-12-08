@@ -10,6 +10,7 @@ import {
   LevelViewSchema,
   NodeDetailsSchema,
   NodeSourceSchema,
+  SearchResultSchema,
   createTestCodeGraph,
 } from '@flowcode/types';
 import type { CodeGraph } from '@flowcode/types';
@@ -266,6 +267,101 @@ describe('local server', () => {
     const shop = await call('GET', `/api/v1/graph/${node('dir:shop')}`);
     expect(LevelViewSchema.parse(shop.body.data).positions).toEqual({
       'py:shop/cart.py': { x: 3, y: 4 },
+    });
+  });
+
+  // ── Search ──
+
+  it('should search the whole project', async () => {
+    const { status, body } = await call('GET', '/api/v1/search?q=cart%20add&limit=5');
+
+    expect(status).toBe(200);
+    const result = SearchResultSchema.parse(body.data);
+    expect(result.query).toBe('cart add');
+    expect(result.items[0]).toMatchObject({
+      id: 'py:shop/cart.py::Cart.add',
+      parentId: 'py:shop/cart.py::Cart',
+      line: 4,
+    });
+
+    const empty = await call('GET', '/api/v1/search');
+    expect(SearchResultSchema.parse(empty.body.data)).toEqual({ query: '', total: 0, items: [] });
+  });
+
+  // ── Virtual groups of a large level ──
+
+  describe('with a class of 160 methods', () => {
+    const BIG = 'py:big.py::Big';
+    const LOAD = `${BIG}#prefix:load`;
+
+    beforeEach(async () => {
+      const lines = ['class Big:'];
+      for (let i = 0; i < 90; i++) lines.push(`    def load_${String(i)}(self):`, '        pass');
+      for (let i = 0; i < 70; i++) lines.push(`    def save_${String(i)}(self):`, '        pass');
+      project.write('big.py', `${lines.join('\n')}\n`);
+      await graph.reindex();
+    });
+
+    it('should return every block with its group, the groups as blocks, and one group', async () => {
+      const all = LevelViewSchema.parse(
+        (await call('GET', `/api/v1/graph/${node(BIG)}`)).body.data,
+      );
+      expect(all.blocks).toHaveLength(160);
+      expect(all.blocks[0]?.group).toBe(LOAD);
+      expect(all.grouping?.groups.map((group) => group.size)).toEqual([90, 70]);
+
+      const groups = LevelViewSchema.parse(
+        (await call('GET', `/api/v1/graph/${node(BIG)}?view=groups`)).body.data,
+      );
+      expect(groups.blocks.map((block) => [block.node.id, block.node.kind])).toEqual([
+        [LOAD, 'group'],
+        [`${BIG}#prefix:save`, 'group'],
+      ]);
+
+      const one = LevelViewSchema.parse(
+        (await call('GET', `/api/v1/graph/${node(LOAD)}`)).body.data,
+      );
+      expect(one.container.kind).toBe('group');
+      expect(one.blocks).toHaveLength(90);
+
+      const details = await call('GET', `/api/v1/node/${node(LOAD)}`);
+      expect(NodeDetailsSchema.parse(details.body.data).node.label).toBe('load_*');
+
+      const missing = await call('GET', `/api/v1/graph/${node(`${BIG}#prefix:nope`)}`);
+      expect(missing.status).toBe(404);
+    });
+
+    it('should keep the three arrangements of one level apart', async () => {
+      const member = `${BIG}.load_0`;
+      await call('PUT', `/api/v1/layout/${node(BIG)}`, { positions: { [member]: { x: 1, y: 1 } } });
+      await call('PUT', `/api/v1/layout/${node(BIG)}`, { positions: { [LOAD]: { x: 2, y: 2 } } });
+      await call('PUT', `/api/v1/layout/${node(LOAD)}`, {
+        positions: { [member]: { x: 3, y: 3 } },
+      });
+
+      const positionsOf = async (url: string): Promise<unknown> =>
+        LevelViewSchema.parse((await call('GET', url)).body.data).positions;
+      expect(await positionsOf(`/api/v1/graph/${node(BIG)}`)).toEqual({ [member]: { x: 1, y: 1 } });
+      expect(await positionsOf(`/api/v1/graph/${node(BIG)}?view=groups`)).toEqual({
+        [LOAD]: { x: 2, y: 2 },
+      });
+      expect(await positionsOf(`/api/v1/graph/${node(LOAD)}`)).toEqual({
+        [member]: { x: 3, y: 3 },
+      });
+
+      // Resetting the groups view leaves the other two alone.
+      await call('DELETE', `/api/v1/layout/${node(BIG)}?view=groups`);
+      expect(await positionsOf(`/api/v1/graph/${node(BIG)}?view=groups`)).toEqual({});
+      expect(await positionsOf(`/api/v1/graph/${node(BIG)}`)).toEqual({ [member]: { x: 1, y: 1 } });
+      expect(await positionsOf(`/api/v1/graph/${node(LOAD)}`)).toEqual({
+        [member]: { x: 3, y: 3 },
+      });
+
+      // A block of another group is not a block of this group's level.
+      const stranger = await call('PUT', `/api/v1/layout/${node(LOAD)}`, {
+        positions: { [`${BIG}.save_0`]: { x: 0, y: 0 } },
+      });
+      expect(stranger.status).toBe(400);
     });
   });
 

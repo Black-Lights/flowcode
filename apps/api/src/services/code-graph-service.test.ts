@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { NodeNotFoundError } from '@flowcode/indexer';
-import { IndexStatusSchema, LevelViewSchema, createTestCodeGraph } from '@flowcode/types';
+import {
+  IndexStatusSchema,
+  LevelViewSchema,
+  SearchResultSchema,
+  createTestCodeGraph,
+} from '@flowcode/types';
 import type { CodeGraph } from '@flowcode/types';
 
 import { IndexNotReadyError, NotASourceNodeError, SourceUnavailableError } from '../local/errors';
@@ -79,13 +84,39 @@ describe('createCodeGraphService', () => {
     expect(LevelViewSchema.safeParse(view).success).toBe(true);
     expect(view.blocks.map((block) => block.node.id)).toEqual(['dir:shop', 'py:main.py']);
     expect(view.edges.map((edge) => edge.id)).toEqual(['py:main.py=>dir:shop']);
-    expect(service.getChildIds('dir:shop')).toEqual([
-      'py:shop/__init__.py',
-      'py:shop/cart.py',
-      'py:shop/models.py',
+    expect([...service.getLayoutKeys('dir:shop', 'any')]).toEqual([
+      ['py:shop/__init__.py', 'py:shop/__init__.py'],
+      ['py:shop/cart.py', 'py:shop/cart.py'],
+      ['py:shop/models.py', 'py:shop/models.py'],
     ]);
+    expect(service.getLayoutKeys('dir:shop', 'groups').size).toBe(0);
     expect(service.getDetails('py:shop/cart.py::make_item').incoming.total).toBe(1);
     expect(() => service.getLevel('py:nope.py')).toThrow(NodeNotFoundError);
+  });
+
+  it('should search the project by name and by path', async () => {
+    const service = createCodeGraphService({ root: project.root });
+    expect(() => service.search('cart')).toThrow(IndexNotReadyError);
+    await service.reindex();
+
+    const byName = service.search('  make_item ');
+    expect(SearchResultSchema.safeParse(byName).success).toBe(true);
+    expect(byName.query).toBe('make_item');
+    expect(byName.items[0]).toEqual({
+      id: 'py:shop/cart.py::make_item',
+      label: 'make_item',
+      kind: 'function',
+      parentId: 'py:shop/cart.py',
+      path: 'shop/cart.py',
+      line: 7,
+    });
+
+    const byPath = service.search('shop/models');
+    expect(byPath.items[0]?.id).toBe('py:shop/models.py');
+    expect(byPath.total).toBe(3);
+    expect(service.search('shop', 1).items).toHaveLength(1);
+    expect(service.search('').items).toEqual([]);
+    expect(service.search('dir shop').items[0]).toMatchObject({ id: 'dir:shop', line: null });
   });
 
   it('should keep the old graph when a later index fails', async () => {
