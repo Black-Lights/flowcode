@@ -1,0 +1,311 @@
+import { createStore } from 'zustand/vanilla';
+import type { StoreApi } from 'zustand/vanilla';
+
+import { CANVAS_COMMAND, CanvasCommandSchema, INDEX_STATE } from '@flowcode/types';
+import type {
+  CanvasCommand,
+  IndexStatus,
+  LevelPosition,
+  LevelView,
+  NodeDetails,
+  NodeSource,
+} from '@flowcode/types';
+
+import type { CodeApi } from '../lib/code-api';
+import { CodeApiError } from '../lib/code-api';
+import { LAYOUT_MODE } from '../lib/level-layout';
+import type { LayoutMode, LevelLayout } from '../lib/level-layout';
+
+// ============================================================
+//  Types
+// ============================================================
+
+export const LOAD_STATE = {
+  IDLE: 'idle',
+  LOADING: 'loading',
+  READY: 'ready',
+  ERROR: 'error',
+} as const;
+
+export type LoadState = (typeof LOAD_STATE)[keyof typeof LOAD_STATE];
+
+/** What the store needs from outside. Tests pass fakes. */
+export interface CodeCanvasDeps {
+  api: CodeApi;
+  /** Places the blocks of a level. */
+  layout: (view: LevelView) => Promise<LevelLayout>;
+  /** Waits between two polls of the index state. */
+  sleep: (ms: number) => Promise<void>;
+}
+
+/** The node the side panel describes: the selected block, or the level's own node. */
+export interface FocusState {
+  nodeId: string;
+  load: LoadState;
+  details: NodeDetails | null;
+  /** Null for a node with no text (project, folder) or while loading. */
+  source: NodeSource | null;
+  error: string | null;
+}
+
+export interface CodeCanvasState {
+  /** State of the server's index, or null before the first answer. */
+  index: IndexStatus | null;
+  /** Why the index could not be read, or null. */
+  indexError: string | null;
+
+  /** ID of the level asked for. The loaded `level` may lag behind it while loading. */
+  levelId: string | null;
+  level: LevelView | null;
+  levelLoad: LoadState;
+  levelError: string | null;
+  /** Where each block of the loaded level is drawn. */
+  positions: Record<string, LevelPosition>;
+  layoutMode: LayoutMode | null;
+
+  /** ID of the selected block of the loaded level, or null. */
+  selectedId: string | null;
+  focus: FocusState | null;
+
+  /** The last command that failed, for a message to the user. */
+  commandError: string | null;
+}
+
+export interface CodeCanvasActions {
+  /**
+   * Performs a canvas command. This is the only way the UI changes the canvas, so every
+   * action a user can take is a typed command.
+   * @param command - The command. It is validated, so it may come from outside the UI.
+   */
+  dispatch: (command: CanvasCommand) => Promise<void>;
+  /**
+   * Waits for the server's index, then opens a level.
+   * @param initialNodeId - The level to open; the project when omitted or unknown.
+   */
+  boot: (initialNodeId?: string) => Promise<void>;
+}
+
+export type CodeCanvasStore = StoreApi<CodeCanvasState & CodeCanvasActions>;
+
+const POLL_MS = 500;
+
+const INITIAL: CodeCanvasState = {
+  index: null,
+  indexError: null,
+  levelId: null,
+  level: null,
+  levelLoad: LOAD_STATE.IDLE,
+  levelError: null,
+  positions: {},
+  layoutMode: null,
+  selectedId: null,
+  focus: null,
+  commandError: null,
+};
+
+// ============================================================
+//  Store
+// ============================================================
+
+/**
+ * Creates the code canvas store.
+ * @param deps - The API client, the layout function and the poll timer.
+ * @returns A vanilla Zustand store; bind it to React with `useStore`.
+ */
+export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
+  // A newer request makes the answers of older ones irrelevant.
+  let levelRequest = 0;
+  let focusRequest = 0;
+
+  return createStore<CodeCanvasState & CodeCanvasActions>()((set, get) => {
+    const waitForIndex = async (): Promise<IndexStatus | null> => {
+      for (;;) {
+        let status: IndexStatus;
+        try {
+          status = await deps.api.getIndex();
+        } catch (error) {
+          set({ indexError: messageOf(error) });
+          return null;
+        }
+        set({ index: status, indexError: null });
+        if (status.status !== INDEX_STATE.INDEXING) return status;
+        await deps.sleep(POLL_MS);
+      }
+    };
+
+    const loadFocus = async (): Promise<void> => {
+      const { level, selectedId } = get();
+      if (!level) {
+        set({ focus: null });
+        return;
+      }
+      const node =
+        selectedId === null
+          ? level.container
+          : (level.blocks.find((block) => block.node.id === selectedId)?.node ?? level.container);
+      const request = ++focusRequest;
+      set({
+        focus: {
+          nodeId: node.id,
+          load: LOAD_STATE.LOADING,
+          details: null,
+          source: null,
+          error: null,
+        },
+      });
+
+      try {
+        const [details, source] = await Promise.all([
+          deps.api.getNode(node.id),
+          // The project and folders have no text of their own.
+          node.range === null ? Promise.resolve(null) : deps.api.getSource(node.id),
+        ]);
+        if (request !== focusRequest) return;
+        set({ focus: { nodeId: node.id, load: LOAD_STATE.READY, details, source, error: null } });
+      } catch (error) {
+        if (request !== focusRequest) return;
+        set({
+          focus: {
+            nodeId: node.id,
+            load: LOAD_STATE.ERROR,
+            details: null,
+            source: null,
+            error: messageOf(error),
+          },
+        });
+      }
+    };
+
+    const openLevel = async (nodeId: string, select?: string): Promise<void> => {
+      const request = ++levelRequest;
+      set({ levelId: nodeId, levelLoad: LOAD_STATE.LOADING, levelError: null });
+      try {
+        const level = await deps.api.getLevel(nodeId);
+        if (request !== levelRequest) return;
+        const layout = await deps.layout(level);
+        if (request !== levelRequest) return;
+        const selectedId =
+          select !== undefined && level.blocks.some((block) => block.node.id === select)
+            ? select
+            : null;
+        set({
+          level,
+          positions: layout.positions,
+          layoutMode: layout.mode,
+          levelLoad: LOAD_STATE.READY,
+          selectedId,
+        });
+        await loadFocus();
+      } catch (error) {
+        if (request !== levelRequest) return;
+        set({ levelLoad: LOAD_STATE.ERROR, levelError: messageOf(error) });
+      }
+    };
+
+    const setPositions = async (
+      levelId: string,
+      positions: Record<string, LevelPosition>,
+    ): Promise<void> => {
+      const { level } = get();
+      if (level?.container.id === levelId) {
+        const merged = { ...get().positions, ...positions };
+        const saved = { ...level.positions, ...positions };
+        const pinned = level.blocks.every((block) => saved[block.node.id] !== undefined);
+        set({
+          positions: merged,
+          level: { ...level, positions: saved },
+          layoutMode: pinned ? LAYOUT_MODE.SAVED : get().layoutMode,
+        });
+      }
+      await deps.api.saveLayout(levelId, positions);
+    };
+
+    const resetLayout = async (levelId: string): Promise<void> => {
+      await deps.api.resetLayout(levelId);
+      const { level } = get();
+      if (level?.container.id !== levelId) return;
+      const cleared: LevelView = { ...level, positions: {} };
+      const layout = await deps.layout(cleared);
+      if (get().level?.container.id !== levelId) return;
+      set({ level: cleared, positions: layout.positions, layoutMode: layout.mode });
+    };
+
+    const reindex = async (): Promise<void> => {
+      set({ index: await deps.api.reindex(), indexError: null });
+      const status = await waitForIndex();
+      const { levelId, selectedId } = get();
+      if (status?.summary === null || status === null || levelId === null) return;
+
+      await openLevel(levelId, selectedId ?? undefined);
+      // The open level may be gone: its file was deleted, or the symbol renamed.
+      if (get().levelLoad === LOAD_STATE.ERROR && levelId !== status.rootId) {
+        await openLevel(status.rootId);
+      }
+    };
+
+    return {
+      ...INITIAL,
+
+      dispatch: async (input) => {
+        const parsed = CanvasCommandSchema.safeParse(input);
+        if (!parsed.success) {
+          set({ commandError: `Invalid command: ${parsed.error.issues[0]?.message ?? ''}` });
+          return;
+        }
+        const command = parsed.data;
+        set({ commandError: null });
+        try {
+          switch (command.type) {
+            case CANVAS_COMMAND.OPEN_LEVEL:
+              await openLevel(command.nodeId, command.select);
+              break;
+            case CANVAS_COMMAND.SELECT_NODE: {
+              const { level } = get();
+              const known =
+                command.nodeId === null ||
+                (level?.blocks.some((block) => block.node.id === command.nodeId) ?? false);
+              if (!known) {
+                set({ commandError: `${String(command.nodeId)} is not a block of this level` });
+                break;
+              }
+              if (get().selectedId === command.nodeId) break;
+              set({ selectedId: command.nodeId });
+              await loadFocus();
+              break;
+            }
+            case CANVAS_COMMAND.SET_POSITIONS:
+              await setPositions(command.levelId, command.positions);
+              break;
+            case CANVAS_COMMAND.RESET_LAYOUT:
+              await resetLayout(command.levelId);
+              break;
+            case CANVAS_COMMAND.REINDEX:
+              await reindex();
+              break;
+          }
+        } catch (error) {
+          set({ commandError: messageOf(error) });
+        }
+      },
+
+      boot: async (initialNodeId) => {
+        const status = await waitForIndex();
+        if (!status || status.summary === null) return;
+        await openLevel(initialNodeId ?? status.rootId);
+        // A link to a node that no longer exists falls back to the project.
+        if (
+          get().levelLoad === LOAD_STATE.ERROR &&
+          initialNodeId !== undefined &&
+          initialNodeId !== status.rootId
+        ) {
+          await openLevel(status.rootId);
+        }
+      },
+    };
+  });
+}
+
+function messageOf(error: unknown): string {
+  if (error instanceof CodeApiError) return error.message;
+  return error instanceof Error ? error.message : String(error);
+}

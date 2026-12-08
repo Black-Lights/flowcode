@@ -106,3 +106,13 @@ body {
 .react-flow__controls button svg {
   fill: currentColor;
 }
+
+/* ── Code canvas: the lines of the node in focus, in the read-only code panel ── */
+.code-panel-range {
+  background-color: rgba(137, 180, 250, 0.09);
+}
+
+.code-panel-range-gutter {
+  border-left: 3px solid var(--fc-accent-primary);
+  margin-left: 3px;
+}

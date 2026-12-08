@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+
+import { createTestLevelBlock, createTestLevelView, createTestLiftedEdge } from '@flowcode/types';
+
+import { describeChildren, formatCount } from './code-node-style';
+import {
+  describeCalls,
+  describeEdge,
+  dominantKind,
+  edgeStrokeWidth,
+  toFlowEdges,
+  toFlowNodes,
+  unresolvedCalls,
+} from './level-to-flow';
+
+describe('toFlowNodes', () => {
+  it('should make one fixed-size node per block at its position', () => {
+    const view = createTestLevelView();
+    const nodes = toFlowNodes(view, { 'py:src/app.py::main': { x: 10, y: 20 } }, null);
+
+    expect(nodes.map((node) => node.id)).toEqual(['py:src/app.py::main', 'py:src/app.py::helper']);
+    expect(nodes[0]).toMatchObject({
+      type: 'code-block',
+      position: { x: 10, y: 20 },
+      selected: false,
+      connectable: false,
+    });
+    expect(nodes[1]?.position).toEqual({ x: 0, y: 0 });
+    expect(nodes[0]?.data.block).toBe(view.blocks[0]);
+  });
+
+  it('should mark the selected block', () => {
+    const nodes = toFlowNodes(createTestLevelView(), {}, 'py:src/app.py::helper');
+    expect(nodes.map((node) => node.selected)).toEqual([false, true]);
+  });
+});
+
+describe('unresolvedCalls', () => {
+  it('should count ambiguous calls only', () => {
+    const block = createTestLevelBlock({
+      calls: { total: 20, resolved: 5, ambiguous: 3, unmatched: 12 },
+    });
+    expect(unresolvedCalls(block)).toBe(3);
+    expect(describeCalls(block)).toBe(
+      '20 call sites: 5 with an edge, 3 ambiguous (project name, no edge drawn), ' +
+        '12 to builtins, third-party code or parameters',
+    );
+  });
+
+  it('should be zero for a block with no code', () => {
+    const block = createTestLevelBlock({ calls: null });
+    expect(unresolvedCalls(block)).toBe(0);
+    expect(describeCalls(block)).toBe('No call sites');
+  });
+});
+
+describe('toFlowEdges', () => {
+  it('should draw an edge solid when any underlying edge is exact', () => {
+    const view = createTestLevelView({
+      edges: [createTestLiftedEdge({ count: 5, kinds: { calls: 5 }, exact: 1, heuristic: 4 })],
+    });
+    const [edge] = toFlowEdges(view);
+
+    expect(edge?.type).toBe('lifted');
+    expect(edge?.data?.heuristic).toBe(false);
+    expect(edge?.data?.label).toBe('5 · 4 guessed');
+    expect(edge?.data?.title).toBe('5 calls (4 of them name matches)');
+  });
+
+  it('should draw an edge dashed when every underlying edge is heuristic', () => {
+    const view = createTestLevelView({
+      edges: [createTestLiftedEdge({ count: 2, kinds: { calls: 2 }, exact: 0, heuristic: 2 })],
+    });
+    const [edge] = toFlowEdges(view);
+
+    expect(edge?.data?.heuristic).toBe(true);
+    expect(edge?.data?.label).toBe('2 guessed');
+    expect(edge?.data?.title).toBe('2 calls (all name matches, may be wrong)');
+  });
+
+  it('should leave a single exact edge without a label', () => {
+    const [edge] = toFlowEdges(createTestLevelView());
+
+    expect(edge?.data?.label).toBe('');
+    expect(edge?.data?.title).toBe('1 calls (all exact)');
+    expect(edge?.source).toBe('py:src/app.py::main');
+    expect(edge?.target).toBe('py:src/app.py::helper');
+  });
+
+  it('should label a single heuristic edge as guessed', () => {
+    expect(describeEdge(createTestLiftedEdge({ exact: 0, heuristic: 1 }))).toEqual({
+      label: 'guessed',
+      title: '1 calls (a name match, may be wrong)',
+    });
+  });
+
+  it('should colour an edge by its most common kind', () => {
+    const edge = createTestLiftedEdge({ count: 6, kinds: { calls: 1, imports: 4, inherits: 1 } });
+    expect(dominantKind(edge)).toBe('imports');
+    expect(describeEdge(edge).title).toBe('1 calls, 4 imports, 1 inherits (all exact)');
+  });
+
+  it('should grow the stroke slowly and cap it', () => {
+    expect(edgeStrokeWidth(1)).toBe(1.25);
+    expect(edgeStrokeWidth(16)).toBe(3.25);
+    expect(edgeStrokeWidth(1_000_000)).toBe(6);
+    expect(edgeStrokeWidth(0)).toBe(1.25);
+  });
+});
+
+describe('describeChildren', () => {
+  it('should name what each kind holds', () => {
+    expect(describeChildren('folder', 12)).toBe('12 items');
+    expect(describeChildren('file', 1)).toBe('1 definition');
+    expect(describeChildren('class', 701)).toBe('701 members');
+    expect(describeChildren('function', 2)).toBe('2 nested');
+    expect(describeChildren('method', 0)).toBe('');
+  });
+
+  it('should format large counts with separators', () => {
+    expect(formatCount(37975)).toBe('37,975');
+  });
+});

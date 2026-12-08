@@ -1,0 +1,394 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createTestCodeNode, createTestLevelBlock, createTestLevelView } from '@flowcode/types';
+import type {
+  CanvasCommand,
+  IndexStatus,
+  LevelView,
+  NodeDetails,
+  NodeSource,
+} from '@flowcode/types';
+
+import type { CodeApi } from '../lib/code-api';
+import { CodeApiError } from '../lib/code-api';
+import { gridLayout } from '../lib/level-layout';
+
+import { createCodeCanvasStore } from './code-canvas-store';
+import type { CodeCanvasStore } from './code-canvas-store';
+
+// ============================================================
+//  Fakes
+// ============================================================
+
+const MAIN = 'py:src/app.py::main';
+const HELPER = 'py:src/app.py::helper';
+const FILE = 'py:src/app.py';
+
+const READY: IndexStatus = {
+  status: 'ready',
+  rootName: 'test-project',
+  rootPath: '/work/test-project',
+  rootId: 'project:.',
+  indexedAt: '2026-12-08T10:00:00.000Z',
+  durationMs: 12,
+  summary: {
+    files: 1,
+    nodes: 5,
+    edges: 1,
+    edgesByKind: { calls: 1 },
+    heuristicEdges: 0,
+    callSites: 1,
+    resolvedCalls: 1,
+    ambiguousCalls: 0,
+    unmatchedCalls: 0,
+    externalImports: 0,
+    diagnostics: 0,
+  },
+  error: null,
+};
+
+const INDEXING: IndexStatus = { ...READY, status: 'indexing', indexedAt: null, summary: null };
+
+function levelFor(nodeId: string): LevelView {
+  if (nodeId === FILE) return createTestLevelView();
+  if (nodeId === 'project:.') {
+    const project = createTestCodeNode({
+      id: 'project:.',
+      kind: 'project',
+      parentId: null,
+      label: 'test-project',
+      language: null,
+      path: '',
+      range: null,
+      hash: null,
+      callStats: null,
+      childCount: 1,
+    });
+    return createTestLevelView({
+      container: project,
+      breadcrumbs: [{ id: project.id, label: project.label, kind: project.kind }],
+      blocks: [
+        createTestLevelBlock({
+          node: createTestCodeNode({
+            id: FILE,
+            kind: 'file',
+            label: 'app.py',
+            parentId: 'project:.',
+          }),
+        }),
+      ],
+      edges: [],
+    });
+  }
+  throw new CodeApiError(`No node matches "${nodeId}"`, 'CODE_NODE_NOT_FOUND', 404);
+}
+
+function detailsFor(nodeId: string): NodeDetails {
+  return {
+    node: createTestCodeNode({ id: nodeId }),
+    breadcrumbs: [{ id: 'project:.', label: 'test-project', kind: 'project' }],
+    calls: null,
+    outgoing: { total: 0, items: [] },
+    incoming: { total: 0, items: [] },
+  };
+}
+
+function sourceFor(nodeId: string): NodeSource {
+  return {
+    nodeId,
+    path: 'src/app.py',
+    language: 'python',
+    range: { startLine: 1, endLine: 2, startByte: 0, endByte: 20 },
+    text: 'def main():\n    helper()\n',
+    stale: false,
+  };
+}
+
+function createFakeApi(): { [K in keyof CodeApi]: ReturnType<typeof vi.fn<CodeApi[K]>> } {
+  return {
+    getHealth: vi.fn<CodeApi['getHealth']>(() => Promise.resolve({ status: 'ok', mode: 'local' })),
+    getIndex: vi.fn<CodeApi['getIndex']>(() => Promise.resolve(READY)),
+    reindex: vi.fn<CodeApi['reindex']>(() => Promise.resolve(INDEXING)),
+    getLevel: vi.fn<CodeApi['getLevel']>((nodeId) => {
+      try {
+        return Promise.resolve(levelFor(nodeId));
+      } catch (error) {
+        return Promise.reject(error as Error);
+      }
+    }),
+    getNode: vi.fn<CodeApi['getNode']>((nodeId) => Promise.resolve(detailsFor(nodeId))),
+    getSource: vi.fn<CodeApi['getSource']>((nodeId) => Promise.resolve(sourceFor(nodeId))),
+    saveLayout: vi.fn<CodeApi['saveLayout']>((_levelId, positions) =>
+      Promise.resolve({ saved: Object.keys(positions).length }),
+    ),
+    resetLayout: vi.fn<CodeApi['resetLayout']>(() => Promise.resolve({ saved: 0 })),
+  };
+}
+
+describe('code canvas store', () => {
+  let api: ReturnType<typeof createFakeApi>;
+  let store: CodeCanvasStore;
+  const layout = vi.fn((view: LevelView) =>
+    Promise.resolve({
+      positions: { ...gridLayout(view.blocks.map((block) => block.node.id)), ...view.positions },
+      mode: 'layered' as const,
+    }),
+  );
+
+  const run = (command: CanvasCommand): Promise<void> => store.getState().dispatch(command);
+
+  beforeEach(() => {
+    api = createFakeApi();
+    layout.mockClear();
+    store = createCodeCanvasStore({ api, layout, sleep: () => Promise.resolve() });
+  });
+
+  // ── Boot ──
+
+  it('should wait for the index, then open the project level', async () => {
+    api.getIndex.mockResolvedValueOnce(INDEXING).mockResolvedValueOnce(INDEXING);
+
+    await store.getState().boot();
+    const state = store.getState();
+
+    expect(api.getIndex).toHaveBeenCalledTimes(3);
+    expect(state.index?.status).toBe('ready');
+    expect(state.levelId).toBe('project:.');
+    expect(state.levelLoad).toBe('ready');
+    expect(state.level?.blocks.map((block) => block.node.id)).toEqual([FILE]);
+  });
+
+  it('should open the level named in the link', async () => {
+    await store.getState().boot(FILE);
+    expect(store.getState().level?.container.id).toBe(FILE);
+  });
+
+  it('should fall back to the project when the linked node no longer exists', async () => {
+    await store.getState().boot('py:gone.py');
+
+    expect(store.getState().levelId).toBe('project:.');
+    expect(store.getState().levelLoad).toBe('ready');
+  });
+
+  it('should open nothing when the first index failed', async () => {
+    api.getIndex.mockResolvedValue({ ...INDEXING, status: 'failed', error: 'Not a folder: /x' });
+
+    await store.getState().boot();
+
+    expect(store.getState().index?.error).toBe('Not a folder: /x');
+    expect(store.getState().level).toBeNull();
+    expect(api.getLevel).not.toHaveBeenCalled();
+  });
+
+  it('should report a server that cannot be reached', async () => {
+    api.getIndex.mockRejectedValue(
+      new CodeApiError('Cannot reach the FlowCode server', 'UNREACHABLE', 0),
+    );
+
+    await store.getState().boot();
+
+    expect(store.getState().indexError).toBe('Cannot reach the FlowCode server');
+    expect(store.getState().index).toBeNull();
+  });
+
+  // ── open-level ──
+
+  it('should load a level, lay it out and describe its container', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    const state = store.getState();
+
+    expect(state.levelLoad).toBe('ready');
+    expect(Object.keys(state.positions)).toEqual([MAIN, HELPER]);
+    expect(state.layoutMode).toBe('layered');
+    expect(state.selectedId).toBeNull();
+    // With nothing selected the panel shows the level's own node.
+    expect(state.focus?.nodeId).toBe(FILE);
+    expect(state.focus?.load).toBe('ready');
+    expect(state.focus?.source?.path).toBe('src/app.py');
+  });
+
+  it('should select the block named by the command once the level is shown', async () => {
+    await run({ type: 'open-level', nodeId: FILE, select: HELPER });
+
+    expect(store.getState().selectedId).toBe(HELPER);
+    expect(store.getState().focus?.nodeId).toBe(HELPER);
+  });
+
+  it('should ignore a selection that is not a block of the level', async () => {
+    await run({ type: 'open-level', nodeId: FILE, select: 'py:other.py::x' });
+    expect(store.getState().selectedId).toBeNull();
+  });
+
+  it('should keep the old level on screen and report the error when a level fails', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    await run({ type: 'open-level', nodeId: 'py:nope.py' });
+    const state = store.getState();
+
+    expect(state.levelLoad).toBe('error');
+    expect(state.levelError).toBe('No node matches "py:nope.py"');
+    expect(state.level?.container.id).toBe(FILE);
+  });
+
+  it('should show only the last level when two are opened in a row', async () => {
+    let releaseFirst: (view: LevelView) => void = () => undefined;
+    api.getLevel.mockImplementationOnce(
+      () =>
+        new Promise<LevelView>((resolve) => {
+          releaseFirst = resolve;
+        }),
+    );
+
+    const first = run({ type: 'open-level', nodeId: 'project:.' });
+    const second = run({ type: 'open-level', nodeId: FILE });
+    await second;
+    releaseFirst(levelFor('project:.'));
+    await first;
+
+    expect(store.getState().level?.container.id).toBe(FILE);
+    expect(store.getState().levelId).toBe(FILE);
+  });
+
+  it('should not ask for the source of a node with no text', async () => {
+    await run({ type: 'open-level', nodeId: 'project:.' });
+
+    expect(api.getSource).not.toHaveBeenCalled();
+    expect(store.getState().focus?.source).toBeNull();
+    expect(store.getState().focus?.details).not.toBeNull();
+  });
+
+  // ── select-node ──
+
+  it('should describe the selected block, and the container again when cleared', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+
+    await run({ type: 'select-node', nodeId: MAIN });
+    expect(store.getState().selectedId).toBe(MAIN);
+    expect(store.getState().focus?.nodeId).toBe(MAIN);
+
+    await run({ type: 'select-node', nodeId: null });
+    expect(store.getState().selectedId).toBeNull();
+    expect(store.getState().focus?.nodeId).toBe(FILE);
+  });
+
+  it('should refuse to select a node that is not on the level', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    await run({ type: 'select-node', nodeId: 'py:other.py::x' });
+
+    expect(store.getState().selectedId).toBeNull();
+    expect(store.getState().commandError).toBe('py:other.py::x is not a block of this level');
+  });
+
+  it('should report a source that cannot be read without losing the level', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    api.getSource.mockRejectedValueOnce(
+      new CodeApiError(
+        'Cannot read src/app.py; index the project again',
+        'SOURCE_UNAVAILABLE',
+        404,
+      ),
+    );
+
+    await run({ type: 'select-node', nodeId: MAIN });
+
+    expect(store.getState().focus?.load).toBe('error');
+    expect(store.getState().focus?.error).toContain('Cannot read src/app.py');
+    expect(store.getState().levelLoad).toBe('ready');
+  });
+
+  // ── set-positions and reset-layout ──
+
+  it('should move blocks at once and save them to the server', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    const moved = { [MAIN]: { x: 300, y: 40 }, [HELPER]: { x: 10, y: 400 } };
+
+    await run({ type: 'set-positions', levelId: FILE, positions: moved });
+    const state = store.getState();
+
+    expect(api.saveLayout).toHaveBeenCalledWith(FILE, moved);
+    expect(state.positions).toEqual(moved);
+    expect(state.level?.positions).toEqual(moved);
+    expect(state.layoutMode).toBe('saved');
+  });
+
+  it('should report a save that failed', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    api.saveLayout.mockRejectedValueOnce(new CodeApiError('disk full', 'INTERNAL_ERROR', 500));
+
+    await run({ type: 'set-positions', levelId: FILE, positions: { [MAIN]: { x: 1, y: 2 } } });
+
+    expect(store.getState().commandError).toBe('disk full');
+  });
+
+  it('should save positions of a level that is not on screen without touching the canvas', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    const before = store.getState().positions;
+
+    await run({
+      type: 'set-positions',
+      levelId: 'project:.',
+      positions: { [FILE]: { x: 5, y: 5 } },
+    });
+
+    expect(api.saveLayout).toHaveBeenCalledWith('project:.', { [FILE]: { x: 5, y: 5 } });
+    expect(store.getState().positions).toBe(before);
+  });
+
+  it('should forget saved positions and lay the level out again on reset', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    await run({
+      type: 'set-positions',
+      levelId: FILE,
+      positions: { [MAIN]: { x: 300, y: 40 }, [HELPER]: { x: 10, y: 400 } },
+    });
+
+    await run({ type: 'reset-layout', levelId: FILE });
+    const state = store.getState();
+
+    expect(api.resetLayout).toHaveBeenCalledWith(FILE);
+    expect(state.level?.positions).toEqual({});
+    expect(state.positions).toEqual(gridLayout([MAIN, HELPER]));
+    expect(state.layoutMode).toBe('layered');
+  });
+
+  // ── reindex ──
+
+  it('should index again, wait, and reload the open level with its selection', async () => {
+    await run({ type: 'open-level', nodeId: FILE, select: MAIN });
+    api.getIndex.mockResolvedValueOnce(INDEXING).mockResolvedValueOnce(READY);
+    api.getLevel.mockClear();
+
+    await run({ type: 'reindex' });
+
+    expect(api.reindex).toHaveBeenCalledTimes(1);
+    expect(api.getLevel).toHaveBeenCalledWith(FILE);
+    expect(store.getState().index?.status).toBe('ready');
+    expect(store.getState().selectedId).toBe(MAIN);
+  });
+
+  it('should go back to the project when the open level is gone after indexing', async () => {
+    await run({ type: 'open-level', nodeId: FILE });
+    api.getLevel.mockImplementation((nodeId) =>
+      nodeId === 'project:.'
+        ? Promise.resolve(levelFor('project:.'))
+        : Promise.reject(
+            new CodeApiError(`No node matches "${nodeId}"`, 'CODE_NODE_NOT_FOUND', 404),
+          ),
+    );
+
+    await run({ type: 'reindex' });
+
+    expect(store.getState().levelId).toBe('project:.');
+    expect(store.getState().levelLoad).toBe('ready');
+  });
+
+  // ── Validation ──
+
+  it('should refuse a command that is not a canvas command', async () => {
+    await store
+      .getState()
+      .dispatch({ type: 'delete-node', nodeId: MAIN } as unknown as CanvasCommand);
+
+    expect(store.getState().commandError).toContain('Invalid command');
+    expect(api.getLevel).not.toHaveBeenCalled();
+  });
+});
