@@ -15,6 +15,9 @@ import {
   getImports,
   getOutline,
   resolveNodeRef,
+  searchNodes,
+  splitName,
+  subsequenceGaps,
   summarizeGraph,
 } from './query';
 import type { EdgeHit, GraphIndex, OutlineEntry } from './query';
@@ -81,6 +84,59 @@ describe('findNodes', () => {
     ]);
     expect(findNodes(index, 'e', { limit: 3 })).toHaveLength(3);
     expect(findNodes(index, 'zzz')).toEqual([]);
+  });
+});
+
+describe('searchNodes', () => {
+  const found = (text: string, limit = 5): string[] =>
+    searchNodes(index, text, { limit }).nodes.map((node) => node.id);
+
+  it('should count every match and return the best ones', () => {
+    const outcome = searchNodes(index, 'e', { limit: 2 });
+
+    expect(outcome.nodes).toHaveLength(2);
+    expect(outcome.total).toBeGreaterThan(2);
+    expect(searchNodes(index, '   ')).toEqual({ total: 0, nodes: [] });
+  });
+
+  it('should match the path through the ID', () => {
+    expect(found('shop/cart')[0]).toBe('py:shop/cart.py');
+  });
+
+  it('should need every word to match, in the name or the path', () => {
+    expect(found('cart total')[0]).toBe('py:shop/cart.py::Cart.total');
+    expect(found('cart nothing-like-this')).toEqual([]);
+  });
+
+  it('should match initials and letters in order', () => {
+    // `tp` are the initials of total_price; `ttlprc` are letters of it, in order.
+    expect(found('tp')).toContain('py:shop/pricing.py::total_price');
+    expect(found('ttlprc')[0]).toBe('py:shop/pricing.py::total_price');
+  });
+
+  it('should rank a written match before a loose one, and shorter names first', () => {
+    const ids = found('total', 10);
+
+    expect(ids[0]).toBe('py:shop/cart.py::Cart.total');
+    expect(ids.indexOf('py:shop/pricing.py::total_price')).toBe(1);
+  });
+});
+
+describe('splitName and subsequenceGaps', () => {
+  it('should split names at separators and capitals', () => {
+    expect(splitName('_on_key_down')).toEqual(['on', 'key', 'down']);
+    expect(splitName('handleKeyDown')).toEqual(['handle', 'key', 'down']);
+    expect(splitName('HTTPServer2')).toEqual(['http', 'server2']);
+    expect(splitName('test_app.py')).toEqual(['test', 'app', 'py']);
+    expect(splitName('__')).toEqual([]);
+  });
+
+  it('should count the letters skipped by the tightest match', () => {
+    expect(subsequenceGaps('abc', 'abc')).toBe(0);
+    expect(subsequenceGaps('ac', 'abc')).toBe(1);
+    // The first `a` is not needed: the match `a_c` at the end is tighter.
+    expect(subsequenceGaps('ac', 'a___a_c')).toBe(1);
+    expect(subsequenceGaps('ca', 'abc')).toBeNull();
   });
 });
 

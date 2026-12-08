@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { LevelPositionSchema } from './code-level';
-import type { LevelPosition } from './code-level';
+import { LevelPositionSchema, LevelViewModeSchema } from './code-level';
+import type { LevelPosition, LevelViewMode } from './code-level';
 
 // ============================================================
 //  Const Objects (Not Enums!)
@@ -17,6 +17,8 @@ export const CANVAS_COMMAND = {
   SET_POSITIONS: 'set-positions',
   RESET_LAYOUT: 'reset-layout',
   REINDEX: 'reindex',
+  SET_VIEW: 'set-view',
+  FILTER_LEVEL: 'filter-level',
 } as const;
 
 export type CanvasCommandType = (typeof CANVAS_COMMAND)[keyof typeof CANVAS_COMMAND];
@@ -32,6 +34,8 @@ export interface OpenLevelCommand {
   nodeId: string;
   /** ID of a block of that level to select once it is shown. */
   select?: string;
+  /** How to show the level. When omitted: a list for a large level, the drawing otherwise. */
+  view?: LevelViewMode;
 }
 
 /** Select one block of the current level, or clear the selection with null. */
@@ -60,12 +64,29 @@ export interface ReindexCommand {
   type: typeof CANVAS_COMMAND.REINDEX;
 }
 
+/** Show the open level another way: as a drawing, as a list, or in its virtual groups. */
+export interface SetViewCommand {
+  type: typeof CANVAS_COMMAND.SET_VIEW;
+  view: LevelViewMode;
+}
+
+/**
+ * Narrow the open level to the blocks whose name holds every word of a text. The other
+ * blocks stay where they are and are dimmed. An empty text shows everything again.
+ */
+export interface FilterLevelCommand {
+  type: typeof CANVAS_COMMAND.FILTER_LEVEL;
+  text: string;
+}
+
 export type CanvasCommand =
   | OpenLevelCommand
   | SelectNodeCommand
   | SetPositionsCommand
   | ResetLayoutCommand
-  | ReindexCommand;
+  | ReindexCommand
+  | SetViewCommand
+  | FilterLevelCommand;
 
 // ============================================================
 //  Zod Schemas (Mirror Every Interface)
@@ -75,6 +96,7 @@ export const OpenLevelCommandSchema = z.object({
   type: z.literal(CANVAS_COMMAND.OPEN_LEVEL),
   nodeId: z.string().min(1),
   select: z.string().min(1).optional(),
+  view: LevelViewModeSchema.optional(),
 });
 
 export const SelectNodeCommandSchema = z.object({
@@ -97,12 +119,24 @@ export const ReindexCommandSchema = z.object({
   type: z.literal(CANVAS_COMMAND.REINDEX),
 });
 
+export const SetViewCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.SET_VIEW),
+  view: LevelViewModeSchema,
+});
+
+export const FilterLevelCommandSchema = z.object({
+  type: z.literal(CANVAS_COMMAND.FILTER_LEVEL),
+  text: z.string().max(200),
+});
+
 export const CanvasCommandSchema = z.discriminatedUnion('type', [
   OpenLevelCommandSchema,
   SelectNodeCommandSchema,
   SetPositionsCommandSchema,
   ResetLayoutCommandSchema,
   ReindexCommandSchema,
+  SetViewCommandSchema,
+  FilterLevelCommandSchema,
 ]);
 
 // ============================================================

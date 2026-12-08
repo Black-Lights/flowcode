@@ -2,10 +2,24 @@ import { describe, expect, it } from 'vitest';
 
 import { CANVAS_COMMAND, CanvasCommandSchema, isCanvasCommand } from './code-commands';
 import type { CanvasCommand } from './code-commands';
+import { CodeNodeSchema } from './code-graph';
 import {
   APP_MODE,
   AppModeSchema,
   CodeGraphSummarySchema,
+  GROUPING_METHOD,
+  GROUP_KIND,
+  LARGE_LEVEL_BLOCKS,
+  LEVEL_VIEW_MODE,
+  LevelGroupingSchema,
+  LevelNodeKindSchema,
+  LevelNodeSchema,
+  LevelViewModeSchema,
+  REST_GROUP_KEY,
+  SearchResultSchema,
+  createGroupId,
+  defaultLevelViewMode,
+  parseGroupId,
   HealthStatusSchema,
   INDEX_STATE,
   IndexStateSchema,
@@ -282,6 +296,10 @@ describe('CanvasCommandSchema', () => {
     { type: 'set-positions', levelId: 'dir:src', positions: { 'py:src/app.py': { x: 1, y: 2 } } },
     { type: 'reset-layout', levelId: 'dir:src' },
     { type: 'reindex' },
+    { type: 'open-level', nodeId: 'py:src/app.py::App', view: 'groups' },
+    { type: 'set-view', view: 'list' },
+    { type: 'filter-level', text: 'on key' },
+    { type: 'filter-level', text: '' },
   ];
 
   it('should accept every command', () => {
@@ -300,5 +318,110 @@ describe('CanvasCommandSchema', () => {
     expect(isCanvasCommand({ type: 'delete-node', nodeId: 'x' })).toBe(false);
     expect(isCanvasCommand({ type: 'open-level' })).toBe(false);
     expect(isCanvasCommand({ type: 'open-level', nodeId: '' })).toBe(false);
+    expect(isCanvasCommand({ type: 'open-level', nodeId: 'project:.', view: 'tree' })).toBe(false);
+    expect(isCanvasCommand({ type: 'set-view', view: 'tree' })).toBe(false);
+    expect(isCanvasCommand({ type: 'filter-level' })).toBe(false);
+  });
+});
+
+// ============================================================
+//  Virtual groups, views and search
+// ============================================================
+
+describe('group IDs', () => {
+  it('should put the key after the container ID and split it again', () => {
+    const id = createGroupId('py:src/app.py::App', 'prefix:on_key');
+
+    expect(id).toBe('py:src/app.py::App#prefix:on_key');
+    expect(parseGroupId(id)).toEqual({ containerId: 'py:src/app.py::App', key: 'prefix:on_key' });
+    expect(parseGroupId('dir:libs/tests#calls:test_app.py')).toEqual({
+      containerId: 'dir:libs/tests',
+      key: 'calls:test_app.py',
+    });
+    expect(parseGroupId(`py:a.py::A#${REST_GROUP_KEY}`)?.key).toBe('rest');
+  });
+
+  it('should split at the last key when a path holds a #', () => {
+    expect(parseGroupId('py:notes#rest/a.py::A#prefix:get')).toEqual({
+      containerId: 'py:notes#rest/a.py::A',
+      key: 'prefix:get',
+    });
+  });
+
+  it('should return null for an ID that is not a group ID', () => {
+    expect(parseGroupId('py:src/app.py::App')).toBeNull();
+    expect(parseGroupId('py:src/app.py::App#other:x')).toBeNull();
+    expect(parseGroupId('#rest')).toBeNull();
+  });
+});
+
+describe('level views', () => {
+  it('should open a level as a list only above the size of a large level', () => {
+    expect(defaultLevelViewMode(LARGE_LEVEL_BLOCKS)).toBe(LEVEL_VIEW_MODE.DRAWING);
+    expect(defaultLevelViewMode(LARGE_LEVEL_BLOCKS + 1)).toBe(LEVEL_VIEW_MODE.LIST);
+    expect(LevelViewModeSchema.options).toEqual(Object.values(LEVEL_VIEW_MODE));
+  });
+
+  it('should accept a group as a block of a level and never as a node of a graph', () => {
+    const group = {
+      ...createTestCodeNode({ id: 'py:a.py::A#rest', label: 'others' }),
+      kind: 'group',
+    };
+
+    expect(LevelNodeSchema.safeParse(group).success).toBe(true);
+    expect(CodeNodeSchema.safeParse(group).success).toBe(false);
+    expect(
+      LevelBlockSchema.safeParse({
+        node: group,
+        calls: null,
+        external: { in: 0, out: 0 },
+        members: ['a', 'b'],
+      }).success,
+    ).toBe(true);
+    expect(LevelNodeKindSchema.options).toContain(GROUP_KIND);
+  });
+
+  it('should carry the grouping of a large level, or null', () => {
+    const grouping = {
+      method: GROUPING_METHOD.PREFIX,
+      groups: [{ id: 'py:a.py::A#prefix:on', label: 'on_*', size: 3 }],
+    };
+
+    expect(LevelViewSchema.safeParse(createTestLevelView({ grouping })).success).toBe(true);
+    expect(LevelViewSchema.safeParse(createTestLevelView()).success).toBe(true);
+    expect(LevelGroupingSchema.safeParse({ ...grouping, groups: [] }).success).toBe(false);
+    expect(LevelGroupingSchema.safeParse({ ...grouping, method: 'size' }).success).toBe(false);
+    const { grouping: _dropped, ...withoutGrouping } = createTestLevelView();
+    expect(LevelViewSchema.safeParse(withoutGrouping).success).toBe(false);
+  });
+});
+
+describe('SearchResultSchema', () => {
+  it('should accept hits with and without a line', () => {
+    const result = {
+      query: 'app',
+      total: 2,
+      items: [
+        {
+          id: 'py:app.py',
+          label: 'app.py',
+          kind: 'file',
+          parentId: 'project:.',
+          path: 'app.py',
+          line: 1,
+        },
+        {
+          id: 'dir:app',
+          label: 'app',
+          kind: 'folder',
+          parentId: 'project:.',
+          path: 'app',
+          line: null,
+        },
+      ],
+    };
+
+    expect(SearchResultSchema.safeParse(result).success).toBe(true);
+    expect(SearchResultSchema.safeParse({ ...result, total: -1 }).success).toBe(false);
   });
 });

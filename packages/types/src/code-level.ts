@@ -45,6 +45,49 @@ export const LAYOUT_SIDECAR_VERSION = '1.0';
 /** Where the layout sidecar lives, relative to the project root. */
 export const LAYOUT_SIDECAR_PATH = '.flowcode/layout.json';
 
+/**
+ * A level with more blocks than this is large: it opens as a list instead of a drawing,
+ * and its blocks are divided into virtual groups.
+ */
+export const LARGE_LEVEL_BLOCKS = 150;
+
+/** How one level is shown. */
+export const LEVEL_VIEW_MODE = {
+  /** Every block of the level on the canvas. */
+  DRAWING: 'drawing',
+  /** One row per block, sortable. */
+  LIST: 'list',
+  /** The level's virtual groups on the canvas, one block per group. */
+  GROUPS: 'groups',
+} as const;
+
+export type LevelViewMode = (typeof LEVEL_VIEW_MODE)[keyof typeof LEVEL_VIEW_MODE];
+
+/**
+ * The kind of a block that stands for a virtual group. A group exists only in a level
+ * view: it is never a node of the graph, so it is not a `CodeNodeKind`.
+ */
+export const GROUP_KIND = 'group';
+
+/** What a block of a level can be: a node of the graph, or a virtual group of them. */
+export type LevelNodeKind = CodeNodeKind | typeof GROUP_KIND;
+
+/** How the blocks of a large level were divided into groups. */
+export const GROUPING_METHOD = {
+  /** By the first words of their names. */
+  PREFIX: 'prefix',
+  /** By which of them call each other. */
+  CALLS: 'calls',
+} as const;
+
+export type GroupingMethod = (typeof GROUPING_METHOD)[keyof typeof GROUPING_METHOD];
+
+/** Written between a container's node ID and the key of one of its virtual groups. */
+export const GROUP_ID_SEPARATOR = '#';
+
+/** Key of the group that holds the blocks no other group took. */
+export const REST_GROUP_KEY = 'rest';
+
 // ============================================================
 //  Interfaces: one level of the canvas
 // ============================================================
@@ -55,11 +98,20 @@ export interface LevelPosition {
   y: number;
 }
 
+/**
+ * A node as a level shows it: a node of the graph, unchanged, or the stand-in for a
+ * virtual group. A group's `id` is a group ID (`createGroupId`), its `parentId` is the
+ * container it divides, and it has no code of its own.
+ */
+export interface LevelNode extends Omit<CodeNode, 'kind'> {
+  kind: LevelNodeKind;
+}
+
 /** One step of the path from the project node down to a node. */
 export interface LevelCrumb {
   id: string;
   label: string;
-  kind: CodeNodeKind;
+  kind: LevelNodeKind;
 }
 
 /**
@@ -68,11 +120,34 @@ export interface LevelCrumb {
  */
 export interface LevelBlock {
   /** The node, unchanged from the graph. Its `callStats` cover its own call sites only. */
-  node: CodeNode;
+  node: LevelNode;
   /** Call sites of the node and of everything inside it. Null when it holds no code. */
   calls: CallStats | null;
-  /** Graph edges between this block and something outside the level's container. */
+  /** Graph edges between this block and something outside the level. */
   external: { in: number; out: number };
+  /** ID of the virtual group this block belongs to. Absent when its level has no groups. */
+  group?: string;
+  /** Labels of the blocks a group stands for, in source order. On group blocks only. */
+  members?: string[];
+}
+
+/** One virtual group of a level, as the level's own summary lists it. */
+export interface LevelGroupInfo {
+  /** The group ID: the container's ID, `#`, and the group's key. */
+  id: string;
+  label: string;
+  /** Number of blocks in the group. */
+  size: number;
+}
+
+/**
+ * How a large level is divided into virtual groups. The groups are part of the view
+ * only: the graph and its node IDs know nothing of them.
+ */
+export interface LevelGrouping {
+  method: GroupingMethod;
+  /** In the order the groups are shown: by the position of their first block. */
+  groups: LevelGroupInfo[];
 }
 
 /**
@@ -97,15 +172,18 @@ export interface LiftedEdge {
 
 /** The children of one container node with the edges between them. */
 export interface LevelView {
-  container: CodeNode;
+  /** The node whose children are shown, or the stand-in of a group for a group's level. */
+  container: LevelNode;
   /** From the project node down to the container, both included. */
   breadcrumbs: LevelCrumb[];
   /** In source order: folders and files by path, definitions by line. */
   blocks: LevelBlock[];
   /** Sorted by ID. Edges that stay inside one block are left out. */
   edges: LiftedEdge[];
-  /** Saved block positions by node ID. Empty when the level has never been arranged. */
+  /** Saved block positions by block ID. Empty when the level has never been arranged. */
   positions: Record<string, LevelPosition>;
+  /** The virtual groups of the container's level, or null when it is not a large level. */
+  grouping: LevelGrouping | null;
 }
 
 // ============================================================
@@ -138,7 +216,7 @@ export interface NodeLinkList {
 
 /** Details of one node, treating it as a block: edges inside it are left out. */
 export interface NodeDetails {
-  node: CodeNode;
+  node: LevelNode;
   breadcrumbs: LevelCrumb[];
   /** Call sites of the node and of everything inside it. Null when it holds no code. */
   calls: CallStats | null;
@@ -160,6 +238,25 @@ export interface NodeSource {
   text: string;
   /** True when the file has changed since it was indexed, so `range` may be off. */
   stale: boolean;
+}
+
+// ============================================================
+//  Interfaces: search
+// ============================================================
+
+/** One node found by a search, with enough to show it and to open its level. */
+export interface SearchHit extends NodeLinkEnd {
+  /** 1-based line where the node starts in its file, or null for a project or folder. */
+  line: number | null;
+}
+
+/** Answer of a search over the whole project. */
+export interface SearchResult {
+  query: string;
+  /** Number of nodes that match. `items` holds the best ones. */
+  total: number;
+  /** Best match first. */
+  items: SearchHit[];
 }
 
 // ============================================================
@@ -238,19 +335,40 @@ export const LevelPositionSchema = z.object({
   y: z.number().finite(),
 });
 
+export const LevelViewModeSchema = z.enum(['drawing', 'list', 'groups']);
+
+export const LevelNodeKindSchema = z.enum([...CodeNodeKindSchema.options, GROUP_KIND]);
+
+export const GroupingMethodSchema = z.enum(['prefix', 'calls']);
+
+export const LevelNodeSchema = CodeNodeSchema.extend({ kind: LevelNodeKindSchema });
+
 export const LevelCrumbSchema = z.object({
   id: z.string().min(1),
   label: z.string(),
-  kind: CodeNodeKindSchema,
+  kind: LevelNodeKindSchema,
 });
 
 export const LevelBlockSchema = z.object({
-  node: CodeNodeSchema,
+  node: LevelNodeSchema,
   calls: CallStatsSchema.nullable(),
   external: z.object({
     in: z.number().int().min(0),
     out: z.number().int().min(0),
   }),
+  group: z.string().min(1).optional(),
+  members: z.array(z.string()).optional(),
+});
+
+export const LevelGroupInfoSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  size: z.number().int().min(1),
+});
+
+export const LevelGroupingSchema = z.object({
+  method: GroupingMethodSchema,
+  groups: z.array(LevelGroupInfoSchema).min(1),
 });
 
 const EdgeKindCountsSchema = z.record(CodeEdgeKindSchema, z.number().int().min(1));
@@ -268,11 +386,12 @@ export const LiftedEdgeSchema = z.object({
 const PositionsSchema = z.record(z.string().min(1), LevelPositionSchema);
 
 export const LevelViewSchema = z.object({
-  container: CodeNodeSchema,
+  container: LevelNodeSchema,
   breadcrumbs: z.array(LevelCrumbSchema).min(1),
   blocks: z.array(LevelBlockSchema),
   edges: z.array(LiftedEdgeSchema),
   positions: PositionsSchema,
+  grouping: LevelGroupingSchema.nullable(),
 });
 
 export const NodeLinkEndSchema = LevelCrumbSchema.extend({
@@ -294,11 +413,21 @@ export const NodeLinkListSchema = z.object({
 });
 
 export const NodeDetailsSchema = z.object({
-  node: CodeNodeSchema,
+  node: LevelNodeSchema,
   breadcrumbs: z.array(LevelCrumbSchema).min(1),
   calls: CallStatsSchema.nullable(),
   outgoing: NodeLinkListSchema,
   incoming: NodeLinkListSchema,
+});
+
+export const SearchHitSchema = NodeLinkEndSchema.extend({
+  line: z.number().int().min(1).nullable(),
+});
+
+export const SearchResultSchema = z.object({
+  query: z.string(),
+  total: z.number().int().min(0),
+  items: z.array(SearchHitSchema),
 });
 
 export const NodeSourceSchema = z.object({
@@ -365,6 +494,39 @@ export const SaveLayoutResultSchema = z.object({
  */
 export function createLiftedEdgeId(source: string, target: string): string {
   return `${source}=>${target}`;
+}
+
+const GROUP_ID_PATTERN = /^(.+)#(prefix:[^#]*|calls:[^#]*|rest)$/s;
+
+/**
+ * Creates the ID of a virtual group. It is the container's node ID with the group's key
+ * after a `#`, so it stays the same for as long as the group's key does.
+ * @param containerId - ID of the node whose level the group divides.
+ * @param key - `prefix:<words>`, `calls:<name of the block the group gathers round>` or `rest`.
+ * @returns The group ID, e.g. `py:app.py::App#prefix:on_key`.
+ */
+export function createGroupId(containerId: string, key: string): string {
+  return `${containerId}${GROUP_ID_SEPARATOR}${key}`;
+}
+
+/**
+ * Splits a group ID into the container's node ID and the group's key.
+ * @returns The parts, or null when the ID does not have the form of a group ID. A node ID
+ *   can end the same way (a file named `a#rest`), so look the ID up in the graph first.
+ */
+export function parseGroupId(id: string): { containerId: string; key: string } | null {
+  const match = GROUP_ID_PATTERN.exec(id);
+  const [, containerId, key] = match ?? [];
+  return containerId === undefined || key === undefined ? null : { containerId, key };
+}
+
+/**
+ * The view a level opens in when nothing else was asked for: a list for a large level,
+ * the drawing otherwise.
+ * @param blockCount - Number of blocks of the level.
+ */
+export function defaultLevelViewMode(blockCount: number): LevelViewMode {
+  return blockCount > LARGE_LEVEL_BLOCKS ? LEVEL_VIEW_MODE.LIST : LEVEL_VIEW_MODE.DRAWING;
 }
 
 /**

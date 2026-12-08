@@ -8,7 +8,14 @@ import { indexProject } from '../index-project';
 import { SAMPLE_PROJECT } from '../test-utils/fixtures';
 import { graphOf, py } from '../test-utils/graph-of';
 
-import { getBreadcrumbs, getLevelView, getNodeDetails, getSubtreeCallStats } from './level';
+import {
+  getBreadcrumbs,
+  getLevelBlockIds,
+  getLevelGroups,
+  getLevelView,
+  getNodeDetails,
+  getSubtreeCallStats,
+} from './level';
 import { createGraphIndex } from './query';
 import type { GraphIndex } from './query';
 
@@ -316,5 +323,127 @@ describe('getNodeDetails', () => {
 
   it('should throw for an unknown node', () => {
     expect(() => getNodeDetails(index, 'dir:nope')).toThrow(NodeNotFoundError);
+  });
+});
+
+/**
+ * A class with 152 methods, enough to be a large level: 80 `load_*`, 70 `save_*` and two
+ * with names of their own. `load_0` calls `save_0`, `save_1` and `helper`; a function
+ * outside the class calls `load_0`.
+ */
+async function largeClass(): Promise<GraphIndex> {
+  const methods: string[] = [];
+  for (let i = 0; i < 80; i++) {
+    methods.push(`    def load_${String(i)}(self):`);
+    methods.push(i === 0 ? '        self.save_0(); self.save_1(); self.helper()' : '        pass');
+  }
+  for (let i = 0; i < 70; i++) methods.push(`    def save_${String(i)}(self):`, '        pass');
+  methods.push('    def helper(self):', '        pass', '    def other(self):', '        pass');
+  return createGraphIndex(
+    await graphOf({
+      'big.py': py('class Big:', ...methods, '', 'def use(big: Big):', '    Big().load_0()'),
+    }),
+  );
+}
+
+describe('virtual groups of a large level', () => {
+  const BIG = 'py:big.py::Big';
+  let big: GraphIndex;
+
+  beforeAll(async () => {
+    big = await largeClass();
+  });
+
+  it('should name the group of every block and list the groups', () => {
+    const view = getLevelView(big, BIG);
+
+    expect(LevelViewSchema.safeParse(view).success).toBe(true);
+    expect(view.blocks).toHaveLength(152);
+    expect(view.grouping).toEqual({
+      method: 'prefix',
+      groups: [
+        { id: `${BIG}#prefix:load`, label: 'load_*', size: 80 },
+        { id: `${BIG}#prefix:save`, label: 'save_*', size: 70 },
+        { id: `${BIG}#rest`, label: 'others', size: 2 },
+      ],
+    });
+    expect(view.blocks[0]?.group).toBe(`${BIG}#prefix:load`);
+    expect(view.blocks.every((block) => block.group !== undefined)).toBe(true);
+    // The graph is untouched: the block is still the method, with its own ID and parent.
+    expect(view.blocks[0]?.node).toBe(big.nodes.get(`${BIG}.load_0`));
+  });
+
+  it('should draw the groups as blocks, with the edges lifted between them', () => {
+    const view = getLevelView(big, BIG, { groups: true });
+
+    expect(LevelViewSchema.safeParse(view).success).toBe(true);
+    expect(view.container.id).toBe(BIG);
+    expect(
+      view.blocks.map((block) => [block.node.id, block.node.kind, block.node.childCount]),
+    ).toEqual([
+      [`${BIG}#prefix:load`, 'group', 80],
+      [`${BIG}#prefix:save`, 'group', 70],
+      [`${BIG}#rest`, 'group', 2],
+    ]);
+    expect(view.blocks[0]?.node.parentId).toBe(BIG);
+    expect(view.blocks[0]?.members?.slice(0, 2)).toEqual(['load_0', 'load_1']);
+    // The call from `use` to `load_0` enters the class from outside.
+    expect(view.blocks[0]?.external).toEqual({ in: 1, out: 0 });
+    expect(edgeLines(view)).toEqual([
+      `${BIG}#prefix:load -> ${BIG}#prefix:save x2 {"calls":2} exact=2 heuristic=0`,
+      `${BIG}#prefix:load -> ${BIG}#rest x1 {"calls":1} exact=1 heuristic=0`,
+    ]);
+  });
+
+  it('should open the level of one group', () => {
+    const view = getLevelView(big, `${BIG}#prefix:save`);
+
+    expect(LevelViewSchema.safeParse(view).success).toBe(true);
+    expect(view.container).toMatchObject({
+      id: `${BIG}#prefix:save`,
+      kind: 'group',
+      parentId: BIG,
+    });
+    expect(view.breadcrumbs.map((crumb) => [crumb.label, crumb.kind]).slice(-2)).toEqual([
+      ['Big', 'class'],
+      ['save_*', 'group'],
+    ]);
+    expect(view.blocks).toHaveLength(70);
+    expect(view.grouping).toBeNull();
+    // `load_0` is in another group, so its calls arrive from outside this level.
+    expect(view.blocks[0]?.external).toEqual({ in: 1, out: 0 });
+    expect(view.edges).toEqual([]);
+    expect(getLevelBlockIds(big, `${BIG}#prefix:save`)).toHaveLength(70);
+    expect(getLevelBlockIds(big, BIG)).toHaveLength(152);
+  });
+
+  it('should describe a group as its blocks taken together', () => {
+    const details = getNodeDetails(big, `${BIG}#prefix:load`);
+
+    expect(NodeDetailsSchema.safeParse(details).success).toBe(true);
+    expect(details.node.kind).toBe('group');
+    expect(details.calls?.total).toBe(3);
+    expect(details.outgoing.items.map((link) => [link.node.label, link.member])).toEqual([
+      ['helper', `${BIG}.load_0`],
+      ['save_0', `${BIG}.load_0`],
+      ['save_1', `${BIG}.load_0`],
+    ]);
+    expect(details.incoming.items.map((link) => link.node.label)).toEqual(['use']);
+  });
+
+  it('should report what each method gave', () => {
+    expect(getLevelGroups(big, BIG)?.considered).toEqual({
+      prefix: { groups: 3, largest: 80 },
+      // `load_0` and the three methods it calls, and a rest group of everything else.
+      calls: { groups: 2, largest: 148 },
+    });
+    expect(getLevelGroups(big, 'py:big.py')).toBeNull();
+  });
+
+  it('should reject a group that does not exist', () => {
+    expect(() => getLevelView(big, `${BIG}#prefix:nope`)).toThrow(NodeNotFoundError);
+    expect(() => getLevelView(big, 'py:big.py#rest')).toThrow(NodeNotFoundError);
+    expect(() => getNodeDetails(big, `${BIG}#calls:nope`)).toThrow(NodeNotFoundError);
+    expect(() => getLevelBlockIds(big, 'py:missing.py#rest')).toThrow(NodeNotFoundError);
   });
 });

@@ -1,4 +1,4 @@
-import type { CodeDiagnostic, CodeNode, LevelView } from '@flowcode/types';
+import type { CodeDiagnostic, CodeNode, LevelNode, LevelView } from '@flowcode/types';
 
 import type { EdgeHit, GraphSummary, ImportsResult, OutlineEntry, PathStep } from '../graph/query';
 
@@ -66,7 +66,7 @@ export function formatImports(id: string, imports: ImportsResult): string {
   return `${internal}\n${INDENT}outside the project: ${modules}`;
 }
 
-export function formatNodeLine(node: CodeNode): string {
+export function formatNodeLine(node: LevelNode): string {
   const range = node.range
     ? `  L${String(node.range.startLine)}-${String(node.range.endLine)}`
     : '';
@@ -129,6 +129,13 @@ export function formatLevel(view: LevelView): string {
     `Level ${view.container.id}: ${count(view.blocks.length, 'block')}, ` +
       count(view.edges.length, 'edge'),
   ];
+  if (view.grouping) {
+    lines.push(
+      `Divided into ${count(view.grouping.groups.length, 'group')} by ` +
+        `${view.grouping.method === 'prefix' ? 'the first words of the names' : 'calls'}. ` +
+        'Use --groups to list them, or ask for the level of a group ID.',
+    );
+  }
   for (const block of view.blocks) {
     const parts = [formatNodeLine(block.node)];
     if (block.node.childCount > 0) parts.push(`${String(block.node.childCount)} inside`);

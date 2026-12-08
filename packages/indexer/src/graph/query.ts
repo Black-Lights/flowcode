@@ -64,6 +64,13 @@ export interface FindOptions {
   limit?: number;
 }
 
+export interface SearchOutcome {
+  /** Number of nodes that match. */
+  total: number;
+  /** The best matches, at most the limit. */
+  nodes: CodeNode[];
+}
+
 /** Counts for a whole graph. The shape is shared with the API, so it lives in the types package. */
 export type GraphSummary = CodeGraphSummary;
 
@@ -110,27 +117,71 @@ export function resolveNodeRef(index: GraphIndex, ref: string): CodeNode {
 }
 
 /**
- * Searches nodes by name, best match first: an exact label, a label prefix, a label
- * substring, then a substring of the ID.
+ * Searches nodes by name, best match first. See `searchNodes` for the ranking.
+ * @returns The best matches, at most `options.limit`.
  */
 export function findNodes(index: GraphIndex, text: string, options: FindOptions = {}): CodeNode[] {
-  const needle = text.toLowerCase();
-  const ranked: { node: CodeNode; rank: number }[] = [];
-  for (const node of index.graph.nodes) {
-    if (options.kind !== undefined && node.kind !== options.kind) continue;
-    const label = node.label.toLowerCase();
-    let rank: number;
-    if (label === needle) rank = 0;
-    else if (label.startsWith(needle)) rank = 1;
-    else if (label.includes(needle)) rank = 2;
-    else if (node.id.toLowerCase().includes(needle)) rank = 3;
-    else continue;
-    ranked.push({ node, rank });
+  return searchNodes(index, text, options).nodes;
+}
+
+/**
+ * Searches nodes by name and path. The text is split into words, and a node matches when
+ * every word matches it. A word is tried in this order, and the first that holds gives the
+ * word's rank:
+ *
+ * 0. it is the label
+ * 1. the label starts with it
+ * 2. the label holds it
+ * 3. the ID holds it, which covers the path
+ * 4. it is the start of the label's initials (`daa` for `DeepAgentsApp`, `om` for `on_mount`)
+ * 5. its letters appear in the label in that order (closer together is better, and so is
+ *    starting where the label starts)
+ * 6. its letters appear in the ID in that order, close together
+ *
+ * Results are ordered by the sum of the ranks, then by how far apart the letters of a
+ * loose match are, then by the length of the label or ID the words were found in (a file
+ * before the definitions in it), then by ID.
+ * @returns The number of matching nodes and the best of them.
+ */
+export function searchNodes(
+  index: GraphIndex,
+  text: string,
+  options: FindOptions = {},
+): SearchOutcome {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return { total: 0, nodes: [] };
+
+  const ranked: { key: SearchKey; rank: number; gaps: number; length: number }[] = [];
+  for (const key of searchKeys(index)) {
+    if (options.kind !== undefined && key.node.kind !== options.kind) continue;
+    let rank = 0;
+    let gaps = 0;
+    let length = 0;
+    let matched = true;
+    for (const word of words) {
+      const score = scoreWord(key, word);
+      if (!score) {
+        matched = false;
+        break;
+      }
+      rank += score.rank;
+      gaps += score.gaps;
+      // The shorter the text a word was found in, the more of it the word covers.
+      length += score.rank === 3 || score.rank === 6 ? key.id.length : key.label.length;
+    }
+    if (matched) ranked.push({ key, rank, gaps, length });
   }
-  return ranked
-    .sort((a, b) => a.rank - b.rank || compare(a.node.id, b.node.id))
-    .slice(0, options.limit ?? DEFAULT_FIND_LIMIT)
-    .map((entry) => entry.node);
+  ranked.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.gaps - b.gaps ||
+      a.length - b.length ||
+      compare(a.key.node.id, b.key.node.id),
+  );
+  return {
+    total: ranked.length,
+    nodes: ranked.slice(0, options.limit ?? DEFAULT_FIND_LIMIT).map((entry) => entry.key.node),
+  };
 }
 
 /** The nodes that call a node. */
@@ -246,6 +297,103 @@ export function summarizeGraph(graph: CodeGraph): GraphSummary {
     if (edge.confidence === 'heuristic') summary.heuristicEdges += 1;
   }
   return summary;
+}
+
+/** A node with the lowercase texts a search compares against. */
+interface SearchKey {
+  node: CodeNode;
+  label: string;
+  id: string;
+  /** First letter of each word of the label: `daa` for `DeepAgentsApp`. */
+  initials: string;
+}
+
+const SEARCH_KEYS = new WeakMap<GraphIndex, SearchKey[]>();
+
+/** The search texts of every node, built on the first search of a graph and kept with it. */
+function searchKeys(index: GraphIndex): SearchKey[] {
+  let keys = SEARCH_KEYS.get(index);
+  if (!keys) {
+    keys = index.graph.nodes.map((node) => ({
+      node,
+      label: node.label.toLowerCase(),
+      id: node.id.toLowerCase(),
+      initials: splitName(node.label)
+        .map((word) => word[0] ?? '')
+        .join(''),
+    }));
+    SEARCH_KEYS.set(index, keys);
+  }
+  return keys;
+}
+
+/**
+ * Splits a name into its lowercase words: at `_`, `-`, `.`, spaces, and where a capital
+ * follows a small letter or starts a new word after capitals (`HTTPServer` is `http`,
+ * `server`). Digits stay with the word before them.
+ * @param name - A label such as `_on_key_down`, `handleKeyDown` or `test_app.py`.
+ * @returns The words, e.g. `['on', 'key', 'down']`.
+ */
+export function splitName(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
+}
+
+/** A single letter is matched as written only: loosely, it would match almost every node. */
+const MIN_LOOSE_LENGTH = 2;
+
+/** Counted like skipped letters when a loose match does not begin with the name's first letter. */
+const LATE_START_PENALTY = 3;
+
+function scoreWord(key: SearchKey, word: string): { rank: number; gaps: number } | null {
+  if (key.label === word) return { rank: 0, gaps: 0 };
+  if (key.label.startsWith(word)) return { rank: 1, gaps: 0 };
+  if (key.label.includes(word)) return { rank: 2, gaps: 0 };
+  if (key.id.includes(word)) return { rank: 3, gaps: 0 };
+  if (word.length < MIN_LOOSE_LENGTH) return null;
+  if (key.initials.startsWith(word)) return { rank: 4, gaps: 0 };
+  const inLabel = subsequenceGaps(word, key.label);
+  if (inLabel !== null) {
+    // A loose match that begins where the name begins is more likely the one meant.
+    const fromStart = key.initials.startsWith(word[0] ?? '');
+    return { rank: 5, gaps: inLabel + (fromStart ? 0 : LATE_START_PENALTY) };
+  }
+  // In an ID the letters must stay close: at most one skipped letter per letter of the word.
+  const inId = subsequenceGaps(word, key.id);
+  if (inId !== null && inId <= word.length) return { rank: 6, gaps: inId };
+  return null;
+}
+
+/**
+ * Finds the letters of `needle` in `text`, in order, and reports how many other letters
+ * sit between the first and the last of them.
+ * @returns The number of skipped letters in the tightest match that ends where the first
+ *   match ends, or null when the letters do not all appear in order.
+ */
+export function subsequenceGaps(needle: string, text: string): number | null {
+  let end = -1;
+  let at = 0;
+  for (let i = 0; i < text.length && at < needle.length; i++) {
+    if (text[i] === needle[at]) {
+      at += 1;
+      end = i;
+    }
+  }
+  if (at < needle.length) return null;
+  // Walk back from the end to drop letters matched earlier than they had to be.
+  let start = end;
+  at = needle.length - 1;
+  for (let i = end; i >= 0 && at >= 0; i--) {
+    if (text[i] === needle[at]) {
+      at -= 1;
+      start = i;
+    }
+  }
+  return end - start + 1 - needle.length;
 }
 
 function incomingHits(

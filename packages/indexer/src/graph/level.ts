@@ -1,10 +1,12 @@
-import { createLiftedEdgeId } from '@flowcode/types';
+import { GROUP_KIND, LARGE_LEVEL_BLOCKS, createLiftedEdgeId, parseGroupId } from '@flowcode/types';
 import type {
   CallStats,
   CodeEdge,
   CodeNode,
   LevelBlock,
   LevelCrumb,
+  LevelGrouping,
+  LevelNode,
   LevelView,
   LiftedEdge,
   NodeDetails,
@@ -14,6 +16,8 @@ import type {
 
 import { NodeNotFoundError } from '../errors';
 
+import { groupLevel } from './groups';
+import type { VirtualGroup, VirtualGrouping } from './groups';
 import type { GraphIndex } from './query';
 
 const DEFAULT_LINK_LIMIT = 100;
@@ -23,19 +27,100 @@ export interface NodeDetailsOptions {
   limit?: number;
 }
 
+export interface LevelViewOptions {
+  /**
+   * Show a large level as its virtual groups, one block per group, instead of all its
+   * blocks. Ignored for a level that has no groups.
+   */
+  groups?: boolean;
+}
+
 /**
  * Builds one level of the canvas: the direct children of a container as blocks, and the
  * graph's edges lifted onto those blocks. An edge from `a.py::f` to `b.py::g` shows as
  * `a.py -> b.py` when the level holds the two files, and as `pkg -> lib` one level up.
- * Edges that stay inside one block are left out; edges with one end outside the container
+ * Edges that stay inside one block are left out; edges with one end outside the level
  * are counted on the block as `external`.
+ *
+ * A large level is also divided into virtual groups (`groupLevel`). Each of its blocks
+ * then names its group, `options.groups` shows the groups themselves as the blocks, and
+ * a group's ID opens the level of that group alone. Groups are made here, in the view:
+ * the graph is not changed.
+ *
  * @param index - The graph index.
- * @param id - ID of the container node.
+ * @param id - ID of the container node, or of a virtual group of a container's level.
+ * @param options - Whether to show a large level in its groups.
  * @returns The level, with no saved positions.
+ * @throws NodeNotFoundError when the ID names neither a node nor a group.
+ */
+export function getLevelView(
+  index: GraphIndex,
+  id: string,
+  options: LevelViewOptions = {},
+): LevelView {
+  const place = resolveLevel(index, id);
+  const base = buildLevel(index, place.container);
+  const grouping = groupingOf(index, base);
+  if (place.groupKey !== null) {
+    const group = grouping?.groups.find((entry) => entry.key === place.groupKey);
+    if (!group) throw new NodeNotFoundError(id);
+    return groupView(base, group);
+  }
+  if (!grouping) return base;
+
+  const groupOf = new Map<string, string>();
+  for (const group of grouping.groups) {
+    for (const member of group.memberIds) groupOf.set(member, group.id);
+  }
+  const summary: LevelGrouping = {
+    method: grouping.method,
+    groups: grouping.groups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      size: group.memberIds.length,
+    })),
+  };
+  if (options.groups === true) return groupsView(base, grouping, groupOf, summary);
+  return {
+    ...base,
+    blocks: base.blocks.map((block) => {
+      const group = groupOf.get(block.node.id);
+      return group === undefined ? block : { ...block, group };
+    }),
+    grouping: summary,
+  };
+}
+
+/**
+ * The virtual groups of a container's level, with what each grouping method gave.
+ * @returns Null when the level is not large or cannot be divided.
  * @throws NodeNotFoundError when the ID is not in the graph.
  */
-export function getLevelView(index: GraphIndex, id: string): LevelView {
+export function getLevelGroups(index: GraphIndex, id: string): VirtualGrouping | null {
   const container = mustGet(index, id);
+  // Most levels are small: say so without building the level.
+  if ((index.children.get(container.id)?.length ?? 0) <= LARGE_LEVEL_BLOCKS) return null;
+  return groupingOf(index, buildLevel(index, container));
+}
+
+/**
+ * IDs of the blocks of a level, as `getLevelView` gives them without `groups`: the direct
+ * children of a node, or the members of a virtual group.
+ * @throws NodeNotFoundError when the ID names neither a node nor a group.
+ */
+export function getLevelBlockIds(index: GraphIndex, id: string): string[] {
+  const place = resolveLevel(index, id);
+  if (place.groupKey === null) {
+    return (index.children.get(place.container.id) ?? []).map((child) => child.id);
+  }
+  const grouping = groupingOf(index, buildLevel(index, place.container));
+  const group = grouping?.groups.find((entry) => entry.key === place.groupKey);
+  if (!group) throw new NodeNotFoundError(id);
+  return [...group.memberIds];
+}
+
+/** The level of a node of the graph: every direct child as a block. */
+function buildLevel(index: GraphIndex, container: CodeNode): LevelView {
   const children = index.children.get(container.id) ?? [];
 
   // Every node below the container, mapped to the block (direct child) that holds it.
@@ -77,7 +162,172 @@ export function getLevelView(index: GraphIndex, id: string): LevelView {
     blocks,
     edges: [...lifted.values()].map(withSortedKinds).sort((a, b) => compare(a.id, b.id)),
     positions: {},
+    grouping: null,
   };
+}
+
+// ============================================================
+//  Virtual groups
+// ============================================================
+
+const GROUPINGS = new WeakMap<GraphIndex, Map<string, VirtualGrouping | null>>();
+
+/** The groups of a level, worked out once per graph and container. */
+function groupingOf(index: GraphIndex, base: LevelView): VirtualGrouping | null {
+  let known = GROUPINGS.get(index);
+  if (!known) {
+    known = new Map();
+    GROUPINGS.set(index, known);
+  }
+  let grouping = known.get(base.container.id);
+  if (grouping === undefined) {
+    grouping = groupLevel(base);
+    known.set(base.container.id, grouping);
+  }
+  return grouping;
+}
+
+/** Which container an ID opens, and which of its groups when the ID is a group ID. */
+function resolveLevel(
+  index: GraphIndex,
+  id: string,
+): { container: CodeNode; groupKey: string | null } {
+  const node = index.nodes.get(id);
+  if (node) return { container: node, groupKey: null };
+  const parsed = parseGroupId(id);
+  const container = parsed ? index.nodes.get(parsed.containerId) : undefined;
+  if (!parsed || !container) throw new NodeNotFoundError(id);
+  return { container, groupKey: parsed.key };
+}
+
+/** The stand-in node of a group: it has the container's place and no code of its own. */
+function groupNode(container: LevelNode, group: VirtualGroup): LevelNode {
+  return {
+    id: group.id,
+    kind: GROUP_KIND,
+    parentId: container.id,
+    label: group.label,
+    language: container.language,
+    path: container.path,
+    range: null,
+    childCount: group.memberIds.length,
+    hash: null,
+    callStats: null,
+  };
+}
+
+/** A large level drawn as its groups: one block per group, edges lifted between groups. */
+function groupsView(
+  base: LevelView,
+  grouping: VirtualGrouping,
+  groupOf: ReadonlyMap<string, string>,
+  summary: LevelGrouping,
+): LevelView {
+  const byId = new Map(base.blocks.map((block) => [block.node.id, block]));
+  const blocks: LevelBlock[] = grouping.groups.map((group) => {
+    let calls: CallStats | null = null;
+    const external = { in: 0, out: 0 };
+    const members: string[] = [];
+    for (const memberId of group.memberIds) {
+      const member = byId.get(memberId);
+      if (!member) continue;
+      members.push(member.node.label);
+      external.in += member.external.in;
+      external.out += member.external.out;
+      if (member.calls) calls = addCalls(calls, member.calls);
+    }
+    return { node: groupNode(base.container, group), calls, external, members };
+  });
+
+  const lifted = new Map<string, LiftedEdge>();
+  for (const edge of base.edges) {
+    const source = groupOf.get(edge.source);
+    const target = groupOf.get(edge.target);
+    if (source === undefined || target === undefined || source === target) continue;
+    mergeLifted(lifted, source, target, edge);
+  }
+  return {
+    ...base,
+    blocks,
+    edges: [...lifted.values()].map(withSortedKinds).sort((a, b) => compare(a.id, b.id)),
+    grouping: summary,
+  };
+}
+
+/**
+ * The level of one group: its blocks and the edges among them. Edges to blocks of the
+ * same container that are in other groups leave this level, so they are counted on the
+ * block with the edges that leave the container.
+ */
+function groupView(base: LevelView, group: VirtualGroup): LevelView {
+  const inside = new Set(group.memberIds);
+  const extra = new Map<string, { in: number; out: number }>();
+  const bump = (id: string, side: 'in' | 'out', count: number): void => {
+    const entry = extra.get(id) ?? { in: 0, out: 0 };
+    entry[side] += count;
+    extra.set(id, entry);
+  };
+  const edges: LiftedEdge[] = [];
+  for (const edge of base.edges) {
+    const fromInside = inside.has(edge.source);
+    const toInside = inside.has(edge.target);
+    if (fromInside && toInside) edges.push(edge);
+    else if (fromInside) bump(edge.source, 'out', edge.count);
+    else if (toInside) bump(edge.target, 'in', edge.count);
+  }
+
+  const node = groupNode(base.container, group);
+  return {
+    container: node,
+    breadcrumbs: [...base.breadcrumbs, { id: node.id, label: node.label, kind: node.kind }],
+    blocks: base.blocks
+      .filter((block) => inside.has(block.node.id))
+      .map((block) => {
+        const more = extra.get(block.node.id);
+        return more
+          ? {
+              ...block,
+              external: {
+                in: block.external.in + more.in,
+                out: block.external.out + more.out,
+              },
+            }
+          : block;
+      }),
+    edges,
+    positions: {},
+    grouping: null,
+  };
+}
+
+function addCalls(sum: CallStats | null, more: CallStats): CallStats {
+  return {
+    total: (sum?.total ?? 0) + more.total,
+    resolved: (sum?.resolved ?? 0) + more.resolved,
+    ambiguous: (sum?.ambiguous ?? 0) + more.ambiguous,
+    unmatched: (sum?.unmatched ?? 0) + more.unmatched,
+  };
+}
+
+/** Adds a lifted edge between two blocks to the lifted edge between their groups. */
+function mergeLifted(
+  lifted: Map<string, LiftedEdge>,
+  source: string,
+  target: string,
+  edge: LiftedEdge,
+): void {
+  const id = createLiftedEdgeId(source, target);
+  let entry = lifted.get(id);
+  if (!entry) {
+    entry = { id, source, target, count: 0, kinds: {}, exact: 0, heuristic: 0 };
+    lifted.set(id, entry);
+  }
+  entry.count += edge.count;
+  entry.exact += edge.exact;
+  entry.heuristic += edge.heuristic;
+  for (const [kind, count] of Object.entries(edge.kinds) as [CodeEdge['kind'], number][]) {
+    entry.kinds[kind] = (entry.kinds[kind] ?? 0) + count;
+  }
 }
 
 /**
@@ -108,18 +358,36 @@ export function getSubtreeCallStats(index: GraphIndex, id: string): CallStats | 
 /**
  * Details of one node seen as a block: its rolled-up call counts and the edges that cross
  * its boundary, in both directions. Edges between two nodes inside it are left out.
- * @throws NodeNotFoundError when the ID is not in the graph.
+ * A virtual group is described the same way, as the blocks it holds taken together.
+ * @throws NodeNotFoundError when the ID names neither a node nor a group.
  */
 export function getNodeDetails(
   index: GraphIndex,
   id: string,
   options: NodeDetailsOptions = {},
 ): NodeDetails {
-  const node = mustGet(index, id);
   const limit = options.limit ?? DEFAULT_LINK_LIMIT;
+  const place = resolveLevel(index, id);
+
+  let node: LevelNode = place.container;
+  let roots: CodeNode[] = [place.container];
+  let breadcrumbs = getBreadcrumbs(index, place.container.id);
+  if (place.groupKey !== null) {
+    const group = groupingOf(index, buildLevel(index, place.container))?.groups.find(
+      (entry) => entry.key === place.groupKey,
+    );
+    if (!group) throw new NodeNotFoundError(id);
+    node = groupNode(place.container, group);
+    roots = group.memberIds.flatMap((memberId) => index.nodes.get(memberId) ?? []);
+    breadcrumbs = [...breadcrumbs, { id: node.id, label: node.label, kind: node.kind }];
+  }
 
   const members = new Set<string>();
-  const calls = collectSubtree(index, node, (member) => members.add(member));
+  let calls: CallStats | null = null;
+  for (const root of roots) {
+    const sum = collectSubtree(index, root, (member) => members.add(member));
+    if (sum) calls = addCalls(calls, sum);
+  }
 
   const outgoing: NodeLink[] = [];
   const incoming: NodeLink[] = [];
@@ -136,7 +404,7 @@ export function getNodeDetails(
 
   return {
     node,
-    breadcrumbs: getBreadcrumbs(index, node.id),
+    breadcrumbs,
     calls,
     outgoing: cut(outgoing, limit),
     incoming: cut(incoming, limit),

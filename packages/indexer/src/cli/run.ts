@@ -2,8 +2,14 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { CodeGraphSchema, CodeNodeKindSchema, FlowCodeError } from '@flowcode/types';
-import type { CodeGraph, CodeNode } from '@flowcode/types';
+import {
+  CodeGraphSchema,
+  CodeNodeKindSchema,
+  FlowCodeError,
+  createGroupId,
+  parseGroupId,
+} from '@flowcode/types';
+import type { CodeGraph, CodeNode, LevelNode } from '@flowcode/types';
 
 import { IndexerError } from '../errors';
 import { getLevelView } from '../graph/level';
@@ -54,6 +60,8 @@ Query (what):
   outline <node>       the tree below it        [--depth <n>]
   children <node>      one level below it
   level <node>         one level as the canvas draws it: blocks and lifted edges
+                       [--groups] a large level as its virtual groups; a group ID
+                       (<node>#prefix:<words>) gives the level of that group
   node <node>          details of one node
   path <from> <to>     shortest path along calls, imports and inheritance
   find <text>          search nodes by name      [--kind <kind>] [--limit <n>]
@@ -85,6 +93,7 @@ interface Flags {
   json: boolean;
   pretty: boolean;
   deep: boolean;
+  groups: boolean;
   out?: string;
   root?: string;
   graph?: string;
@@ -115,6 +124,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         json: { type: 'boolean', default: false },
         pretty: { type: 'boolean', default: false },
         deep: { type: 'boolean', default: false },
+        groups: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
         out: { type: 'string' },
         root: { type: 'string' },
@@ -262,7 +272,7 @@ function answer(index: GraphIndex, what: string, refs: readonly string[], flags:
       };
     }
     case 'level': {
-      const view = getLevelView(index, one().id);
+      const view = getLevelView(index, levelRef(index, refs), { groups: flags.groups });
       return {
         text: formatLevel(view),
         data: {
@@ -272,8 +282,10 @@ function answer(index: GraphIndex, what: string, refs: readonly string[], flags:
             ...nodeData(block.node),
             calls: block.calls,
             external: block.external,
+            ...(block.group === undefined ? {} : { group: block.group }),
           })),
           edges: view.edges,
+          grouping: view.grouping,
         },
       };
     }
@@ -338,7 +350,19 @@ function hitData(hit: EdgeHit, anchor: string): Record<string, unknown> {
   };
 }
 
-function nodeData(node: CodeNode): Record<string, unknown> {
+/**
+ * The ID a level query opens: a node reference, or a group ID whose container part is a
+ * node reference.
+ */
+function levelRef(index: GraphIndex, refs: readonly string[]): string {
+  const [ref] = refs;
+  if (ref === undefined || refs.length !== 1) throw new UsageError('query level takes one node');
+  const group = index.nodes.has(ref) ? null : parseGroupId(ref);
+  if (!group) return resolveNodeRef(index, ref).id;
+  return createGroupId(resolveNodeRef(index, group.containerId).id, group.key);
+}
+
+function nodeData(node: LevelNode): Record<string, unknown> {
   return {
     id: node.id,
     kind: node.kind,

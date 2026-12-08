@@ -312,6 +312,7 @@ export function createTestLevelView(overrides?: Partial<LevelView>): LevelView {
     ],
     edges: [createTestLiftedEdge()],
     positions: {},
+    grouping: null,
     ...overrides,
   };
 }

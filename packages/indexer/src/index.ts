@@ -16,6 +16,8 @@ export {
   getImports,
   getOutline,
   resolveNodeRef,
+  searchNodes,
+  splitName,
   summarizeGraph,
 } from './graph/query';
 export type {
@@ -27,11 +29,29 @@ export type {
   ImportsResult,
   OutlineEntry,
   PathStep,
+  SearchOutcome,
 } from './graph/query';
 
 // One level of the canvas
-export { getBreadcrumbs, getLevelView, getNodeDetails, getSubtreeCallStats } from './graph/level';
-export type { NodeDetailsOptions } from './graph/level';
+export {
+  getBreadcrumbs,
+  getLevelBlockIds,
+  getLevelGroups,
+  getLevelView,
+  getNodeDetails,
+  getSubtreeCallStats,
+} from './graph/level';
+export type { LevelViewOptions, NodeDetailsOptions } from './graph/level';
+
+// Virtual groups of a large level
+export { groupLevel } from './graph/groups';
+export type {
+  GroupableLevel,
+  GroupingMeasure,
+  GroupingOptions,
+  VirtualGroup,
+  VirtualGrouping,
+} from './graph/groups';
 
 // Hashing, for callers that compare a file on disk with its indexed node
 export { hashText, prepareSource } from './parse/text';
