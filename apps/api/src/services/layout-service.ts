@@ -1,8 +1,14 @@
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import { LAYOUT_SIDECAR_PATH, LAYOUT_SIDECAR_VERSION, LayoutSidecarSchema } from '@flowcode/types';
-import type { LayoutSidecar, LevelPosition } from '@flowcode/types';
+import {
+  LAYOUT_SIDECAR_PATH,
+  LAYOUT_SIDECAR_VERSION,
+  LayoutSidecarSchema,
+  createGroupId,
+  parseGroupId,
+} from '@flowcode/types';
+import type { LayoutSidecar, LevelPosition, NodeMove } from '@flowcode/types';
 
 // ============================================================
 //  Types
@@ -34,6 +40,13 @@ export interface LayoutService {
    * @returns The number of positions removed.
    */
   clearPositions(nodeIds: readonly string[]): number;
+  /**
+   * Gives stored positions the new IDs of nodes that moved, so a renamed file keeps its
+   * place. A key is a block ID, a group ID, or a group ID and a block ID joined by `|`;
+   * each part is renamed where it names a moved node or a group of one.
+   * @returns The number of positions that were renamed.
+   */
+  rekey(moves: readonly NodeMove[]): number;
 }
 
 interface Loaded {
@@ -125,6 +138,30 @@ export function createLayoutService(options: LayoutServiceOptions): LayoutServic
       }
       save(current);
       return entries.length;
+    },
+
+    rekey(moves: readonly NodeMove[]): number {
+      if (moves.length === 0) return 0;
+      const target = new Map(moves.map((move) => [move.from, move.to]));
+      const renamePart = (part: string): string => {
+        const direct = target.get(part);
+        if (direct !== undefined) return direct;
+        const group = parseGroupId(part);
+        const container = group ? target.get(group.containerId) : undefined;
+        return group && container !== undefined ? createGroupId(container, group.key) : part;
+      };
+
+      const current = load();
+      let renamed = 0;
+      for (const [key, position] of [...current.positions.entries()]) {
+        const next = key.split('|').map(renamePart).join('|');
+        if (next === key) continue;
+        current.positions.delete(key);
+        current.positions.set(next, position);
+        renamed += 1;
+      }
+      if (renamed > 0) save(current);
+      return renamed;
     },
 
     clearPositions(nodeIds: readonly string[]): number {

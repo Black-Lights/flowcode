@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LayoutSidecarSchema } from '@flowcode/types';
+
 import { createTempProject } from '../test-utils/temp-project';
 import type { TempProject } from '../test-utils/temp-project';
 
@@ -82,6 +84,34 @@ describe('createLayoutService', () => {
 
     expect(layout.clearPositions(['py:a.py', 'py:never.py'])).toBe(1);
     expect(layout.getPositions(['py:a.py', 'py:b.py'])).toEqual({ 'py:b.py': { x: 2, y: 2 } });
+  });
+
+  it('should give positions the new IDs of nodes that moved', () => {
+    const layout = createLayoutService({ root: project.root });
+    layout.setPositions({
+      'py:old/a.py': { x: 1, y: 1 },
+      'py:old/a.py::A': { x: 2, y: 2 },
+      'py:old/a.py::A#prefix:on': { x: 3, y: 3 },
+      'py:old/a.py::A#prefix:on|py:old/a.py::A.on_key': { x: 4, y: 4 },
+      'py:keep.py': { x: 5, y: 5 },
+    });
+
+    const renamed = layout.rekey([
+      { from: 'py:old/a.py', to: 'py:new/a.py' },
+      { from: 'py:old/a.py::A', to: 'py:new/a.py::A' },
+      { from: 'py:old/a.py::A.on_key', to: 'py:new/a.py::A.on_key' },
+    ]);
+
+    expect(renamed).toBe(4);
+    expect(LayoutSidecarSchema.parse(JSON.parse(readFileSync(sidecar, 'utf8'))).positions).toEqual({
+      'py:keep.py': { x: 5, y: 5 },
+      'py:new/a.py': { x: 1, y: 1 },
+      'py:new/a.py::A': { x: 2, y: 2 },
+      'py:new/a.py::A#prefix:on': { x: 3, y: 3 },
+      'py:new/a.py::A#prefix:on|py:new/a.py::A.on_key': { x: 4, y: 4 },
+    });
+    expect(layout.rekey([])).toBe(0);
+    expect(layout.rekey([{ from: 'py:nowhere.py', to: 'py:else.py' }])).toBe(0);
   });
 
   it('should be read by a second service: the file is the store', () => {

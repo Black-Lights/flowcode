@@ -1,10 +1,11 @@
-import { unlinkSync } from 'node:fs';
+import { renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { NodeNotFoundError } from '@flowcode/indexer';
 import {
+  GraphDiffSchema,
   IndexStatusSchema,
   LevelViewSchema,
   SearchResultSchema,
@@ -17,6 +18,7 @@ import { createTempProject } from '../test-utils/temp-project';
 import type { TempProject } from '../test-utils/temp-project';
 
 import { createCodeGraphService } from './code-graph-service';
+import type { GraphChange } from './code-graph-service';
 
 describe('createCodeGraphService', () => {
   let project: TempProject;
@@ -117,6 +119,149 @@ describe('createCodeGraphService', () => {
     expect(service.search('shop', 1).items).toHaveLength(1);
     expect(service.search('').items).toEqual([]);
     expect(service.search('dir shop').items[0]).toMatchObject({ id: 'dir:shop', line: null });
+  });
+
+  // ── Changes on disk ──
+
+  describe('after files change on disk', () => {
+    const CART = [
+      'from shop.models import Item',
+      '',
+      'class Cart:',
+      '    def add(self, thing):',
+      '        return thing.label() + "!"',
+      '',
+      'def make_item():',
+      '    return Item()',
+      '',
+      'def fresh():',
+      '    return 1',
+      '',
+    ].join('\n');
+
+    it('should rebuild the graph from the changed file and report the difference', async () => {
+      const service = createCodeGraphService({ root: project.root });
+      await service.reindex();
+      const heard: GraphChange[] = [];
+      service.onChange((change) => heard.push(change));
+
+      project.write('shop/cart.py', CART);
+      const change = await service.applyChanges(['shop/cart.py']);
+
+      expect(change?.paths).toEqual(['shop/cart.py']);
+      expect(GraphDiffSchema.safeParse(change?.diff).success).toBe(true);
+      expect(change?.diff.added).toEqual(['py:shop/cart.py::fresh']);
+      expect(change?.diff.changed).toEqual([
+        'py:shop/cart.py',
+        'py:shop/cart.py::Cart',
+        'py:shop/cart.py::Cart.add',
+      ]);
+      expect(heard).toEqual([change]);
+      expect(service.getLevel('py:shop/cart.py').blocks.map((block) => block.node.label)).toEqual([
+        'Cart',
+        'make_item',
+        'fresh',
+      ]);
+    });
+
+    it('should mark the blocks that hold a change until it is looked at', async () => {
+      const service = createCodeGraphService({ root: project.root });
+      await service.reindex();
+      expect(service.getStatus().unseenChanges).toBe(0);
+
+      project.write('shop/cart.py', CART);
+      await service.applyChanges(['shop/cart.py']);
+
+      // Two places changed: the method that was edited and the function that is new.
+      expect(service.getStatus().unseenChanges).toBe(2);
+      const marks = (levelId: string): Record<string, number | undefined> =>
+        Object.fromEntries(
+          service.getLevel(levelId).blocks.map((block) => [block.node.label, block.changes]),
+        );
+      expect(marks('project:.')).toEqual({ shop: 2, 'main.py': undefined });
+      expect(marks('dir:shop')).toEqual({
+        '__init__.py': undefined,
+        'cart.py': 2,
+        'models.py': undefined,
+      });
+      expect(marks('py:shop/cart.py')).toEqual({ Cart: 1, make_item: undefined, fresh: 1 });
+      expect(LevelViewSchema.safeParse(service.getLevel('py:shop/cart.py')).success).toBe(true);
+
+      expect(service.markSeen('py:shop/cart.py::fresh')).toBe(1);
+      expect(marks('py:shop/cart.py')).toEqual({ Cart: 1, make_item: undefined, fresh: undefined });
+      expect(marks('project:.')).toEqual({ shop: 1, 'main.py': undefined });
+
+      // Looking at the class is looking at the method inside it.
+      expect(service.markSeen('py:shop/cart.py::Cart')).toBe(0);
+      expect(marks('dir:shop')['cart.py']).toBeUndefined();
+      expect(() => service.markSeen('py:nope.py')).toThrow(NodeNotFoundError);
+    });
+
+    it('should clear every mark at once', async () => {
+      const service = createCodeGraphService({ root: project.root });
+      await service.reindex();
+      project.write('shop/cart.py', CART);
+      project.write('main.py', 'print("changed")\n');
+      await service.applyChanges(['shop/cart.py', 'main.py']);
+      expect(service.getStatus().unseenChanges).toBe(3);
+
+      expect(service.markSeen(null)).toBe(0);
+      expect(service.getStatus().unseenChanges).toBe(0);
+    });
+
+    it('should say nothing when the files did not really change', async () => {
+      const service = createCodeGraphService({ root: project.root });
+      await service.reindex();
+      const heard: GraphChange[] = [];
+      service.onChange((change) => heard.push(change));
+
+      expect(await service.applyChanges(['shop/cart.py', 'notes.txt'])).toBeNull();
+      expect(heard).toEqual([]);
+    });
+
+    it('should keep a mark on a node whose file is renamed, and drop it when the node is gone', async () => {
+      const service = createCodeGraphService({ root: project.root });
+      await service.reindex();
+      project.write('shop/cart.py', CART);
+      await service.applyChanges(['shop/cart.py']);
+
+      renameSync(join(project.root, 'shop', 'cart.py'), join(project.root, 'shop', 'basket.py'));
+      const change = await service.applyChanges(['shop/cart.py', 'shop/basket.py']);
+
+      expect(change?.diff.moved).toContainEqual({
+        from: 'py:shop/cart.py::fresh',
+        to: 'py:shop/basket.py::fresh',
+      });
+      const basket = service.getLevel('py:shop/basket.py');
+      expect(basket.blocks.map((block) => [block.node.label, block.changes])).toEqual([
+        ['Cart', 1],
+        ['make_item', undefined],
+        ['fresh', 1],
+      ]);
+
+      unlinkSync(join(project.root, 'shop', 'basket.py'));
+      await service.applyChanges(['shop/basket.py']);
+      // main.py imported make_item from the file that is gone: its edge changed, its text did not.
+      expect(service.getStatus().unseenChanges).toBe(0);
+    });
+
+    it('should tell listeners about a full index that found changes', async () => {
+      const service = createCodeGraphService({ root: project.root });
+      await service.reindex();
+      const heard: GraphChange[] = [];
+      const stop = service.onChange((change) => heard.push(change));
+
+      project.write('extra.py', 'def more():\n    pass\n');
+      await service.reindex();
+      expect(heard.map((change) => change.diff.added)).toEqual([
+        ['py:extra.py', 'py:extra.py::more'],
+      ]);
+
+      stop();
+      project.write('extra.py', 'def more():\n    return 2\n');
+      await service.reindex();
+      expect(heard).toHaveLength(1);
+    });
   });
 
   it('should keep the old graph when a later index fails', async () => {

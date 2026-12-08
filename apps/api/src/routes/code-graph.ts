@@ -9,6 +9,7 @@ import type {
   NodeSource,
   SaveLayoutResult,
   SearchResult,
+  SeenResult,
 } from '@flowcode/types';
 
 import { LayoutValidationError } from '../local/errors';
@@ -56,6 +57,8 @@ const ok = <T>(data: T): Envelope<T> => ({ success: true, data });
  *                          `?view=groups` gives a large level as its virtual groups, and
  *                          a group's ID in place of the node ID gives that group's level.
  * GET    /search?q=        Nodes of the whole project matching a name or a path.
+ * POST   /seen/:nodeId     Mark the changes in a node (or group) as looked at.
+ * POST   /seen             Mark every change in the project as looked at.
  * GET    /node/:nodeId     One node as a block: rolled-up calls and edges across its boundary.
  * GET    /source/:nodeId   Text of the node's file and the node's range in it.
  * PUT    /layout/:nodeId   Save positions of blocks of that node's level.
@@ -93,6 +96,13 @@ export const registerCodeGraphRoutes = (app: FastifyInstance, deps: CodeGraphRou
       graph.search(request.query.q ?? '', Number.isFinite(limit) && limit > 0 ? limit : undefined),
     );
   });
+
+  app.post<NodeParams>(
+    '/api/v1/seen/:nodeId',
+    (request): Envelope<SeenResult> => ok({ unseenChanges: graph.markSeen(request.params.nodeId) }),
+  );
+
+  app.post('/api/v1/seen', (): Envelope<SeenResult> => ok({ unseenChanges: graph.markSeen(null) }));
 
   app.get<NodeParams>(
     '/api/v1/node/:nodeId',

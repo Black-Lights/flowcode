@@ -12,6 +12,7 @@ import type { CodeGraph, HealthStatus } from '@flowcode/types';
 import { PROJECT_ROOT_ENV, resolveTrustedOrigins } from '../config/mode';
 import { createErrorHandler } from '../middleware/error-handler';
 import { registerCodeGraphRoutes } from '../routes/code-graph';
+import { registerCodeWatchRoute } from '../routes/code-watch';
 import { createCodeGraphService } from '../services/code-graph-service';
 import type { CodeGraphService } from '../services/code-graph-service';
 import { createLayoutService } from '../services/layout-service';
@@ -19,6 +20,8 @@ import type { LayoutService } from '../services/layout-service';
 
 import { LocalModeConfigError } from './errors';
 import { createOriginGuard } from './origin-guard';
+import { createProjectWatcher } from './project-watcher';
+import type { ProjectWatcher } from './project-watcher';
 import { createSessionToken, createTokenGuard } from './session-token';
 
 const DEFAULT_PORT = 3001;
@@ -41,6 +44,11 @@ export interface LocalAppOptions {
   index?: (root: string) => Promise<CodeGraph>;
   /** The session token. A new random one is made when omitted; tests pass a fixed one. */
   token?: string;
+  /**
+   * Watch the folder and rebuild the graph when files change. On when the server is
+   * started for use; off by default here, so a test decides when the graph changes.
+   */
+  watch?: boolean;
 }
 
 export interface LocalApp {
@@ -49,6 +57,8 @@ export interface LocalApp {
   layout: LayoutService;
   /** The token every request to this app must carry. */
   token: string;
+  /** The file watcher, or null when the app was built without one. */
+  watcher: ProjectWatcher | null;
 }
 
 export interface StartLocalServerOptions {
@@ -128,13 +138,42 @@ export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp>
   }));
   registerCodeGraphRoutes(app, { graph, layout });
 
+  // Saved positions follow nodes whose file was moved or renamed. This listener is added
+  // before the change stream's, so a client that reloads a level finds them in place.
+  graph.onChange((change) => {
+    const renamed = layout.rekey(change.diff.moved);
+    if (renamed > 0) app.log.info(`Moved ${String(renamed)} saved position(s) to new node IDs`);
+  });
+  registerCodeWatchRoute(app, { graph });
+
+  let watcher: ProjectWatcher | null = null;
+  if (options.watch === true) {
+    watcher = createProjectWatcher({
+      root,
+      onChange: (paths, firstSeenAt) => {
+        void graph.applyChanges(paths).then((change) => {
+          if (!change) return;
+          const { added, removed, changed, moved } = change.diff;
+          app.log.info(
+            `${String(paths.length)} file(s) changed: ${String(added.length)} added, ` +
+              `${String(removed.length)} removed, ${String(changed.length)} changed, ` +
+              `${String(moved.length)} moved node(s); graph updated ` +
+              `${String(Math.round(performance.now() - firstSeenAt))} ms after the first file event`,
+          );
+        });
+      },
+    });
+    const watching = watcher;
+    app.addHook('onClose', () => watching.close());
+  }
+
   void graph.reindex().then(() => {
     const status = graph.getStatus();
     if (status.error !== null) app.log.error(`Indexing ${root} failed: ${status.error}`);
     else app.log.info(`Indexed ${root} in ${String(status.durationMs)} ms`);
   });
 
-  return { app, graph, layout, token };
+  return { app, graph, layout, token, watcher };
 }
 
 /**
@@ -157,7 +196,12 @@ export async function startLocalServer(options: StartLocalServerOptions): Promis
   const port = Number(options.env['FLOWCODE_API_PORT']) || DEFAULT_PORT;
 
   const allowedOrigins = resolveTrustedOrigins(options.env);
-  const { app, token } = await buildLocalApp({ projectRoot, allowedOrigins, logger: true });
+  const { app, token } = await buildLocalApp({
+    projectRoot,
+    allowedOrigins,
+    logger: true,
+    watch: true,
+  });
   await app.listen({ port, host: LOOPBACK_ADDRESS });
   app.log.info(`FlowCode local mode: serving ${projectRoot}`);
   // Printed once, outside the request log, like the link a notebook server prints.

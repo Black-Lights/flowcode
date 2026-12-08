@@ -2,23 +2,33 @@ import { readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 
 import {
+  NodeNotFoundError,
   createGraphIndex,
+  createProjectIndexer,
+  diffGraphs,
+  getChangeLoci,
   getChildren,
   getLevelBlockIds,
   getLevelGroups,
   getLevelView,
   getNodeDetails,
   hashText,
-  indexProject,
   searchNodes,
   summarizeGraph,
 } from '@flowcode/indexer';
-import type { GraphIndex } from '@flowcode/indexer';
-import { INDEX_STATE, PROJECT_NODE_ID } from '@flowcode/types';
+import type { GraphIndex, ProjectIndexer } from '@flowcode/indexer';
+import {
+  GROUP_KIND,
+  INDEX_STATE,
+  PROJECT_NODE_ID,
+  isEmptyGraphDiff,
+  parseGroupId,
+} from '@flowcode/types';
 import type {
   CodeGraph,
   CodeGraphSummary,
   CodeNode,
+  GraphDiff,
   IndexState,
   IndexStatus,
   LevelView,
@@ -49,10 +59,22 @@ export type LayoutScope = (typeof LAYOUT_SCOPE)[keyof typeof LAYOUT_SCOPE];
 //  Types
 // ============================================================
 
+/** What a change of files on disk did to the graph. */
+export interface GraphChange {
+  /** The files that changed, as POSIX paths relative to the project. Empty for a full index. */
+  paths: string[];
+  diff: GraphDiff;
+  /** Milliseconds it took to read the files and rebuild the graph. */
+  tookMs: number;
+}
+
 export interface CodeGraphServiceOptions {
   /** The project folder. */
   root: string;
-  /** Builds the graph. Replaced in tests. */
+  /**
+   * Builds the graph. Replaced in tests. Without it the service keeps a project indexer,
+   * which parses only the files that changed since its last run.
+   */
   index?: (root: string) => Promise<CodeGraph>;
   /** The current time. Replaced in tests. */
   now?: () => Date;
@@ -72,6 +94,26 @@ export interface CodeGraphService {
    *   reported by `getStatus()`.
    */
   reindex(): Promise<void>;
+  /**
+   * Reads files that changed on disk and rebuilds the graph from them and the cached facts
+   * of all other files. Runs after any indexing already under way.
+   * @param paths - POSIX paths relative to the project root.
+   * @returns What changed in the graph, or null when nothing did or the run failed.
+   */
+  applyChanges(paths: readonly string[]): Promise<GraphChange | null>;
+  /**
+   * Calls a listener after every run that changed the graph, a full index included.
+   * @returns A function that removes the listener.
+   */
+  onChange(listener: (change: GraphChange) => void): () => void;
+  /**
+   * Marks changed places as looked at, so their blocks are no longer marked.
+   * @param nodeId - A node or a virtual group: everything in it is marked as seen. Null
+   *   marks every change in the project.
+   * @returns The number of changed places still not looked at.
+   * @throws IndexNotReadyError | NodeNotFoundError
+   */
+  markSeen(nodeId: string | null): number;
   /**
    * One level. The ID is a node's, or a virtual group's for the level of that group.
    * @param options - `groups` shows a large level as its groups.
@@ -117,34 +159,103 @@ interface Snapshot {
  */
 export function createCodeGraphService(options: CodeGraphServiceOptions): CodeGraphService {
   const root = resolve(options.root);
-  const index = options.index ?? ((folder: string) => indexProject(folder));
   const now = options.now ?? (() => new Date());
 
   let snapshot: Snapshot | null = null;
   let running: Promise<void> | null = null;
   let error: string | null = null;
+  /** Runs are done one after the other, in the order they were asked for. */
+  let queue: Promise<unknown> = Promise.resolve();
+  let indexer: Promise<ProjectIndexer> | null = null;
+  const listeners = new Set<(change: GraphChange) => void>();
+
+  /** Changed places nobody has looked at yet, by node ID. */
+  const unseen = new Set<string>();
+  /** For every node, how many unseen places it is or holds. Rebuilt when `unseen` changes. */
+  let unseenBelow: Map<string, number> | null = null;
 
   const requireIndex = (): GraphIndex => {
     if (!snapshot) throw new IndexNotReadyError(error ?? undefined);
     return snapshot.index;
   };
 
-  const run = async (): Promise<void> => {
+  /** Builds the graph: everything when `paths` is null, else only what those files changed. */
+  const produce = async (paths: readonly string[] | null): Promise<CodeGraph> => {
+    if (options.index) return options.index(root);
+    indexer ??= createProjectIndexer(root);
+    const project = await indexer;
+    return (paths === null ? await project.indexAll() : await project.update(paths)).graph;
+  };
+
+  /** One run: build the graph, compare it with the one before, and tell the listeners. */
+  const run = async (paths: readonly string[] | null): Promise<GraphChange | null> => {
     const started = performance.now();
     try {
-      const graph = await index(root);
-      snapshot = {
+      const graph = await produce(paths);
+      const previous = snapshot;
+      const next: Snapshot = {
         index: createGraphIndex(graph),
         summary: summarizeGraph(graph),
         indexedAt: now().toISOString(),
         durationMs: Math.round(performance.now() - started),
       };
+      snapshot = next;
       error = null;
+      if (!previous) return null;
+
+      const diff = diffGraphs(previous.index.graph, graph);
+      if (isEmptyGraphDiff(diff)) return null;
+      // A place that moved is the same place under a new ID; one that is gone is gone.
+      for (const { from, to } of diff.moved) {
+        if (unseen.delete(from)) unseen.add(to);
+      }
+      for (const id of unseen) if (!next.index.nodes.has(id)) unseen.delete(id);
+      for (const id of getChangeLoci(diff, next.index)) unseen.add(id);
+      unseenBelow = null;
+
+      const change: GraphChange = {
+        paths: [...(paths ?? [])],
+        diff,
+        tookMs: Math.round(performance.now() - started),
+      };
+      for (const listener of listeners) listener(change);
+      return change;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
-    } finally {
-      running = null;
+      return null;
     }
+  };
+
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const result = queue.then(task);
+    queue = result.catch(() => undefined);
+    return result;
+  };
+
+  /** Counts, for every node, the unseen places it is or holds. */
+  const countsBelow = (graphIndex: GraphIndex): Map<string, number> => {
+    if (unseenBelow) return unseenBelow;
+    const counts = new Map<string, number>();
+    for (const id of unseen) {
+      let node = graphIndex.nodes.get(id);
+      while (node) {
+        counts.set(node.id, (counts.get(node.id) ?? 0) + 1);
+        node = node.parentId === null ? undefined : graphIndex.nodes.get(node.parentId);
+      }
+    }
+    unseenBelow = counts;
+    return counts;
+  };
+
+  /** The nodes an ID stands for: the node itself, or the blocks of a virtual group. */
+  const membersOf = (graphIndex: GraphIndex, id: string): string[] => {
+    if (graphIndex.nodes.has(id)) return [id];
+    const parsed = parseGroupId(id);
+    const group = parsed
+      ? getLevelGroups(graphIndex, parsed.containerId)?.groups.find((entry) => entry.id === id)
+      : undefined;
+    if (!group) throw new NodeNotFoundError(id);
+    return group.memberIds;
   };
 
   return {
@@ -161,16 +272,61 @@ export function createCodeGraphService(options: CodeGraphServiceOptions): CodeGr
         durationMs: snapshot?.durationMs ?? null,
         summary: snapshot?.summary ?? null,
         error: running ? null : (error ?? (snapshot ? null : 'The project has not been indexed')),
+        unseenChanges: unseen.size,
       };
     },
 
     reindex(): Promise<void> {
-      running ??= run();
+      running ??= enqueue(() => run(null)).then(() => {
+        running = null;
+      });
       return running;
     },
 
+    applyChanges(paths: readonly string[]): Promise<GraphChange | null> {
+      return enqueue(() => run(paths));
+    },
+
+    onChange(listener: (change: GraphChange) => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    markSeen(nodeId: string | null): number {
+      const graphIndex = requireIndex();
+      if (nodeId === null) {
+        unseen.clear();
+      } else {
+        const seen = new Set(membersOf(graphIndex, nodeId));
+        for (const id of unseen) {
+          let node = graphIndex.nodes.get(id);
+          while (node && !seen.has(node.id)) {
+            node = node.parentId === null ? undefined : graphIndex.nodes.get(node.parentId);
+          }
+          if (node) unseen.delete(id);
+        }
+      }
+      unseenBelow = null;
+      return unseen.size;
+    },
+
     getLevel(nodeId: string, levelOptions: { groups?: boolean } = {}): LevelView {
-      return getLevelView(requireIndex(), nodeId, levelOptions);
+      const graphIndex = requireIndex();
+      const view = getLevelView(graphIndex, nodeId, levelOptions);
+      if (unseen.size === 0) return view;
+
+      const counts = countsBelow(graphIndex);
+      return {
+        ...view,
+        blocks: view.blocks.map((block) => {
+          const ids =
+            block.node.kind === GROUP_KIND ? membersOf(graphIndex, block.node.id) : [block.node.id];
+          const changes = ids.reduce((sum, id) => sum + (counts.get(id) ?? 0), 0);
+          return changes > 0 ? { ...block, changes } : block;
+        }),
+      };
     },
 
     search(text: string, limit: number = SEARCH_LIMIT.DEFAULT): SearchResult {

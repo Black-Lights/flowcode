@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HealthStatusSchema,
@@ -11,9 +11,11 @@ import {
   NodeDetailsSchema,
   NodeSourceSchema,
   SearchResultSchema,
+  WatchMessageSchema,
   createTestCodeGraph,
+  sessionProtocols,
 } from '@flowcode/types';
-import type { CodeGraph } from '@flowcode/types';
+import type { CodeGraph, WatchMessage } from '@flowcode/types';
 
 import type { CodeGraphService } from '../services/code-graph-service';
 import { createTempProject } from '../test-utils/temp-project';
@@ -408,6 +410,95 @@ describe('local server', () => {
     expect(status).toBe(200);
   });
 
+  // ── Live updates ──
+
+  describe('the watch socket', () => {
+    const SOCKET_HEADERS = {
+      host: 'localhost:3001',
+      origin: ORIGIN,
+      'sec-websocket-protocol': sessionProtocols(TOKEN).join(', '),
+    };
+
+    it('should send the state of the index, then each change with its diff', async () => {
+      const messages: WatchMessage[] = [];
+      await app.ready();
+      const socket = await app.injectWS(
+        '/api/v1/watch',
+        { headers: SOCKET_HEADERS },
+        {
+          onInit: (client) => {
+            client.on('message', (data: Buffer) => {
+              messages.push(WatchMessageSchema.parse(JSON.parse(data.toString())));
+            });
+          },
+        },
+      );
+      await vi.waitFor(() => {
+        expect(messages).toHaveLength(1);
+      });
+      expect(messages[0]).toMatchObject({ type: 'hello', status: { status: 'ready' } });
+
+      project.write('main.py', 'def started():\n    pass\n');
+      await graph.applyChanges(['main.py']);
+      await vi.waitFor(() => {
+        expect(messages).toHaveLength(2);
+      });
+      expect(messages[1]).toMatchObject({
+        type: 'graph-changed',
+        paths: ['main.py'],
+        diff: { added: ['py:main.py::started'], changed: ['py:main.py'] },
+        status: { unseenChanges: 1 },
+      });
+      socket.terminate();
+    });
+
+    it('should refuse a socket without the token or from another origin', async () => {
+      await app.ready();
+      const open = (headers: Record<string, string>): Promise<string> =>
+        app.injectWS('/api/v1/watch', { headers }).then(
+          (socket) => {
+            socket.terminate();
+            return 'open';
+          },
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        );
+
+      expect(await open({ host: 'localhost:3001', origin: ORIGIN })).toContain('401');
+      expect(await open({ ...SOCKET_HEADERS, origin: 'https://evil.example' })).toContain('403');
+      expect(await open(SOCKET_HEADERS)).toBe('open');
+    });
+  });
+
+  it('should clear change marks through the seen routes', async () => {
+    project.write('main.py', 'def started():\n    pass\n');
+    project.write('shop/models.py', 'class Item:\n    pass\n');
+    await graph.applyChanges(['main.py', 'shop/models.py']);
+
+    const one = await call('POST', `/api/v1/seen/${node('py:main.py')}`);
+    expect(one.status).toBe(200);
+    expect(one.body.data).toEqual({ unseenChanges: 1 });
+
+    const all = await call('POST', '/api/v1/seen');
+    expect(all.body.data).toEqual({ unseenChanges: 0 });
+
+    const missing = await call('POST', `/api/v1/seen/${node('py:nope.py')}`);
+    expect(missing.status).toBe(404);
+  });
+
+  it('should move saved positions with a renamed file', async () => {
+    await call('PUT', `/api/v1/layout/${node('dir:shop')}`, {
+      positions: { 'py:shop/cart.py': { x: 7, y: 9 } },
+    });
+
+    renameSync(join(project.root, 'shop', 'cart.py'), join(project.root, 'shop', 'basket.py'));
+    await graph.applyChanges(['shop/cart.py', 'shop/basket.py']);
+
+    const { body } = await call('GET', `/api/v1/graph/${node('dir:shop')}`);
+    expect(LevelViewSchema.parse(body.data).positions).toEqual({
+      'py:shop/basket.py': { x: 7, y: 9 },
+    });
+  });
+
   // ── Session token ──
 
   it('should refuse every route without the session token', async () => {
@@ -564,6 +655,34 @@ describe('local server before the index is ready', () => {
         headers: BEARER,
       });
       expect(ready.statusCode).toBe(200);
+    } finally {
+      await app.close();
+      project.remove();
+    }
+  });
+});
+
+describe('local server with the watcher on', () => {
+  it('should rebuild the graph when a file changes on disk', async () => {
+    const project = createTempProject();
+    const { app, graph, watcher } = await buildLocalApp({
+      projectRoot: project.root,
+      allowedOrigins: [ORIGIN],
+      token: TOKEN,
+      watch: true,
+    });
+    try {
+      await graph.reindex();
+      await watcher?.ready;
+      const changed = new Promise<string[]>((resolve) => {
+        graph.onChange((change) => {
+          resolve(change.diff.added);
+        });
+      });
+
+      project.write('shop/cart.py', 'def brand_new():\n    pass\n');
+
+      expect(await changed).toEqual(['py:shop/cart.py::brand_new']);
     } finally {
       await app.close();
       project.remove();
