@@ -1,14 +1,15 @@
 import Editor from '@monaco-editor/react';
-import type { OnMount } from '@monaco-editor/react';
+import type { BeforeMount, OnMount } from '@monaco-editor/react';
 import type { editor as MonacoEditor } from 'monaco-editor';
 import { useCallback, useEffect, useRef } from 'react';
 
 import type { NodeSource } from '@flowcode/types';
 
-import { configureLocalMonaco } from '../../lib/monaco-local';
+import type { ResolvedTheme } from '../../lib/code-theme';
+import { CODE_THEME_NAME, defineCodeThemes, readCodeFont } from '../../lib/monaco-local';
 import { dispatchCanvas } from '../../stores/code-canvas-runtime';
 
-configureLocalMonaco();
+import { BUTTON } from './controls';
 
 // ============================================================
 //  Props
@@ -17,6 +18,7 @@ configureLocalMonaco();
 interface CodePanelProps {
   /** The file of the node in focus, with the node's range. */
   readonly source: NodeSource;
+  readonly theme: ResolvedTheme;
 }
 
 // ============================================================
@@ -25,9 +27,9 @@ interface CodePanelProps {
 
 /**
  * Read-only view of the file that defines a node. The whole file is shown, scrolled to
- * the node, with the node's lines highlighted. Editing arrives in a later build step.
+ * the node, with the node's lines marked. Editing arrives in a later build step.
  */
-export const CodePanel = ({ source }: CodePanelProps) => {
+export const CodePanel = ({ source, theme }: CodePanelProps) => {
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
   const decorationsRef = useRef<MonacoEditor.IEditorDecorationsCollection | null>(null);
 
@@ -62,6 +64,12 @@ export const CodePanel = ({ source }: CodePanelProps) => {
     [source.range],
   );
 
+  // The themes are built from the canvas tokens, so they are defined before the editor
+  // is created and again when the theme changes.
+  const handleBeforeMount: BeforeMount = useCallback(() => {
+    defineCodeThemes();
+  }, []);
+
   const handleMount: OnMount = useCallback(
     (editor) => {
       editorRef.current = editor;
@@ -71,7 +79,7 @@ export const CodePanel = ({ source }: CodePanelProps) => {
     [showRange],
   );
 
-  // The editor keeps its model when only the node changes, so move the highlight.
+  // The editor keeps its model when only the node changes, so move the mark.
   useEffect(() => {
     if (editorRef.current) showRange(editorRef.current);
   }, [showRange, source.text]);
@@ -79,11 +87,17 @@ export const CodePanel = ({ source }: CodePanelProps) => {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="code-panel">
       {source.stale && (
-        <div className="flex items-center justify-between gap-2 border-b border-warning/40 bg-warning/10 px-3 py-1.5 text-xs text-warning">
-          <span>This file changed after it was indexed. The highlighted lines may be off.</span>
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 border-b border-cc-redline px-3 py-1.5 text-cc-ink"
+        >
+          <span>
+            <span className="font-semibold text-cc-redline">Changed since indexing. </span>
+            The marked lines may be off.
+          </span>
           <button
             type="button"
-            className="shrink-0 rounded border border-warning/50 px-2 py-0.5 hover:bg-warning/20"
+            className={`${BUTTON} shrink-0`}
             onClick={() => {
               dispatchCanvas({ type: 'reindex' });
             }}
@@ -98,21 +112,24 @@ export const CodePanel = ({ source }: CodePanelProps) => {
           path={source.path}
           language={source.language}
           value={source.text}
-          theme="vs-dark"
+          theme={CODE_THEME_NAME[theme]}
+          beforeMount={handleBeforeMount}
           onMount={handleMount}
-          loading={<span className="text-xs text-tertiary">Loading the editor…</span>}
+          loading={<span className="text-cc-ink-2">Loading the code view</span>}
           options={{
             readOnly: true,
             domReadOnly: true,
             minimap: { enabled: false },
             scrollBeyondLastLine: false,
-            fontSize: 12.5,
+            fontFamily: readCodeFont(),
+            fontSize: 14,
             lineNumbers: 'on',
             renderLineHighlight: 'none',
             wordWrap: 'off',
             folding: true,
             automaticLayout: true,
             contextmenu: false,
+            guides: { indentation: false },
           }}
         />
       </div>

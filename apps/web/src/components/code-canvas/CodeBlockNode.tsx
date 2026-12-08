@@ -2,33 +2,40 @@ import { Handle, Position } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
 import { memo } from 'react';
 
-import { NODE_KIND_STYLE, describeChildren, formatCount } from '../../lib/code-node-style';
+import { NODE_KIND_WORD, describeChildren, formatCount } from '../../lib/code-node-style';
 import { BLOCK_HEIGHT, BLOCK_WIDTH } from '../../lib/level-layout';
-import { describeCalls, unresolvedCalls } from '../../lib/level-to-flow';
+import { describeCalls, describeOutside, unresolvedCalls } from '../../lib/level-to-flow';
 import type { CodeBlockFlowNode } from '../../lib/level-to-flow';
 
-const HANDLE_CLASS = '!h-1.5 !w-1.5 !min-w-0 !border-0 !bg-transparent';
+import { BlockShape } from './BlockShape';
+
+// React Flow needs a handle on each side to attach an edge; wires draw their own ends.
+const HANDLE_CLASS = '!h-px !w-px !min-w-0 !border-0 !bg-transparent !opacity-0';
 
 /**
  * One block of a level: a folder, file, class, function or method, standing for itself
- * and everything inside it. Double-clicking it opens its own level.
+ * and everything inside it. Its outline says what kind it is; double-clicking it opens its
+ * own level.
+ *
+ * The name is first. Under it, the kind in a word with what the block holds or its
+ * signature. The last line carries the two counts that need the level's context: edges
+ * that leave the level, and calls that got no edge.
  */
 export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNode>) => {
   const { block } = data;
   const { node } = block;
-  const style = NODE_KIND_STYLE[node.kind];
   const inside = describeChildren(node.kind, node.childCount);
+  const outside = describeOutside(block);
   const unresolved = unresolvedCalls(block);
-  const { in: incoming, out: outgoing } = block.external;
 
   return (
     <div
-      title={node.id}
-      style={{ width: BLOCK_WIDTH, height: BLOCK_HEIGHT, borderLeftColor: style.color }}
-      className={`flex flex-col justify-between rounded-md border border-l-4 bg-surface px-2.5 py-1.5 shadow-sm ${
-        selected ? 'border-accent-primary ring-2 ring-accent-primary/40' : 'border-default'
-      }`}
+      className="cc-block relative"
+      data-selected={selected}
+      title={`${node.id}\n${describeCalls(block)}`}
+      style={{ width: BLOCK_WIDTH, height: BLOCK_HEIGHT }}
     >
+      <BlockShape kind={node.kind} className="absolute inset-0 h-full w-full" />
       <Handle
         type="target"
         position={Position.Left}
@@ -36,37 +43,32 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
         className={HANDLE_CLASS}
       />
 
-      <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
-        <span className="font-semibold uppercase tracking-wide" style={{ color: style.color }}>
-          {style.label}
-        </span>
-        {inside !== '' && <span className="truncate text-tertiary">{inside} ›</span>}
-      </div>
-
-      <div className="min-w-0">
-        <div className="truncate font-mono text-[13px] font-semibold leading-tight text-primary">
+      <div
+        className={`absolute inset-0 flex flex-col px-[18px] pb-[9px] ${
+          node.kind === 'folder' ? 'pt-[19px]' : 'pt-[13px]'
+        }`}
+      >
+        <div className="truncate font-cc-code text-[15px] font-semibold leading-[22px] text-cc-ink">
           {node.label}
         </div>
-        <div className="h-3.5 truncate font-mono text-[10px] leading-tight text-tertiary">
-          {node.signature ?? ''}
-        </div>
-      </div>
 
-      <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
-        <span
-          className="text-tertiary"
-          title={`Edges that leave this level: ${formatCount(incoming)} come in, ${formatCount(outgoing)} go out`}
-        >
-          {incoming + outgoing > 0 && `in ${formatCount(incoming)} · out ${formatCount(outgoing)}`}
-        </span>
-        {unresolved > 0 && (
-          <span
-            className="rounded bg-warning/15 px-1 py-0.5 font-semibold text-warning"
-            title={describeCalls(block)}
-          >
-            {formatCount(unresolved)} unresolved
-          </span>
-        )}
+        <div className="mt-[7px] truncate text-[13px] leading-[18px] text-cc-ink-2">
+          {NODE_KIND_WORD[node.kind]}
+          {node.signature !== undefined && <span className="font-cc-code"> {node.signature}</span>}
+          {inside !== '' && `, ${inside}`}
+        </div>
+
+        <div className="mt-auto flex items-center justify-between gap-2 text-[13px] leading-[18px]">
+          <span className="truncate text-cc-pencil">{outside}</span>
+          {unresolved > 0 && (
+            <span className="flex shrink-0 items-center gap-1 font-semibold text-cc-redline">
+              <svg aria-hidden width="11" height="10" viewBox="0 0 11 10">
+                <path d="M5.5 1 L10 9 H1 Z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              </svg>
+              {formatCount(unresolved)} unresolved
+            </span>
+          )}
+        </div>
       </div>
 
       <Handle

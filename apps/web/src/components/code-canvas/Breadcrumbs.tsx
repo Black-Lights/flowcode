@@ -1,7 +1,9 @@
-import type { LevelCrumb } from '@flowcode/types';
+import type { CodeNodeKind, LevelCrumb } from '@flowcode/types';
 
-import { NODE_KIND_STYLE } from '../../lib/code-node-style';
+import { NODE_KIND_WORD } from '../../lib/code-node-style';
 import { dispatchCanvas } from '../../stores/code-canvas-runtime';
+
+import { TEXT_BUTTON } from './controls';
 
 // ============================================================
 //  Props
@@ -10,6 +12,18 @@ import { dispatchCanvas } from '../../stores/code-canvas-runtime';
 interface BreadcrumbsProps {
   /** From the project down to the open level. */
   readonly crumbs: readonly LevelCrumb[];
+}
+
+const SYMBOL_KINDS: ReadonlySet<CodeNodeKind> = new Set(['class', 'function', 'method']);
+
+/**
+ * The separator written before a crumb. It is the one a node ID uses at that place:
+ * `/` between folders and files, `::` between a file and a name in it, `.` between names.
+ * So the breadcrumb reads like the ID of the open node.
+ */
+export function crumbSeparator(previous: CodeNodeKind, current: CodeNodeKind): string {
+  if (!SYMBOL_KINDS.has(current)) return '/';
+  return SYMBOL_KINDS.has(previous) ? '.' : '::';
 }
 
 // ============================================================
@@ -22,37 +36,42 @@ interface BreadcrumbsProps {
  */
 export const Breadcrumbs = ({ crumbs }: BreadcrumbsProps) => {
   return (
-    <nav aria-label="Level" className="flex min-w-0 items-center overflow-x-auto text-sm">
-      {crumbs.map((crumb, index) => {
-        const last = index === crumbs.length - 1;
-        return (
-          <span key={crumb.id} className="flex shrink-0 items-center">
-            {index > 0 && <span className="px-1.5 text-tertiary">›</span>}
-            <button
-              type="button"
-              disabled={last}
-              title={`${NODE_KIND_STYLE[crumb.kind].label}: ${crumb.id}`}
-              onClick={() => {
-                dispatchCanvas({ type: 'open-level', nodeId: crumb.id });
-              }}
-              className={`flex items-center gap-1.5 rounded px-1.5 py-0.5 ${
-                last
-                  ? 'cursor-default font-semibold text-primary'
-                  : 'text-secondary hover:bg-surface-tertiary hover:text-primary'
-              }`}
-            >
-              <span
-                aria-hidden
-                className="h-2 w-2 shrink-0 rounded-sm"
-                style={{ backgroundColor: NODE_KIND_STYLE[crumb.kind].color }}
-              />
-              <span className={crumb.kind === 'project' ? '' : 'font-mono text-[13px]'}>
-                {crumb.label}
-              </span>
-            </button>
-          </span>
-        );
-      })}
+    <nav aria-label="Open level" className="min-w-0 overflow-x-auto">
+      <ol className="flex items-center font-cc-code text-[14px]">
+        {crumbs.map((crumb, index) => {
+          const previous = crumbs[index - 1];
+          const last = index === crumbs.length - 1;
+          return (
+            <li key={crumb.id} className="flex shrink-0 items-center">
+              {previous && (
+                <span aria-hidden className="px-1 text-cc-pencil">
+                  {crumbSeparator(previous.kind, crumb.kind)}
+                </span>
+              )}
+              {last ? (
+                <span
+                  aria-current="page"
+                  title={`${NODE_KIND_WORD[crumb.kind]} ${crumb.id}`}
+                  className="px-1 font-semibold text-cc-ink"
+                >
+                  {crumb.label}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  title={`Open the ${NODE_KIND_WORD[crumb.kind]} ${crumb.id}`}
+                  onClick={() => {
+                    dispatchCanvas({ type: 'open-level', nodeId: crumb.id });
+                  }}
+                  className={TEXT_BUTTON}
+                >
+                  {crumb.label}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </nav>
   );
 };

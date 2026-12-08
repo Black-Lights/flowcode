@@ -132,6 +132,15 @@ describe('code canvas store', () => {
     Promise.resolve({
       positions: { ...gridLayout(view.blocks.map((block) => block.node.id)), ...view.positions },
       mode: 'layered' as const,
+      routes: Object.fromEntries(
+        view.edges.map((edge) => [
+          edge.id,
+          [
+            { x: 0, y: 0 },
+            { x: 10, y: 0 },
+          ],
+        ]),
+      ),
     }),
   );
 
@@ -161,6 +170,13 @@ describe('code canvas store', () => {
   it('should open the level named in the link', async () => {
     await store.getState().boot(FILE);
     expect(store.getState().level?.container.id).toBe(FILE);
+  });
+
+  it('should open the level and select the block named in the link', async () => {
+    await store.getState().boot(FILE, HELPER);
+
+    expect(store.getState().level?.container.id).toBe(FILE);
+    expect(store.getState().selectedId).toBe(HELPER);
   });
 
   it('should fall back to the project when the linked node no longer exists', async () => {
@@ -200,6 +216,7 @@ describe('code canvas store', () => {
     expect(state.levelLoad).toBe('ready');
     expect(Object.keys(state.positions)).toEqual([MAIN, HELPER]);
     expect(state.layoutMode).toBe('layered');
+    expect(Object.keys(state.routes)).toEqual([`${MAIN}=>${HELPER}`]);
     expect(state.selectedId).toBeNull();
     // With nothing selected the panel shows the level's own node.
     expect(state.focus?.nodeId).toBe(FILE);
@@ -308,6 +325,8 @@ describe('code canvas store', () => {
     expect(state.positions).toEqual(moved);
     expect(state.level?.positions).toEqual(moved);
     expect(state.layoutMode).toBe('saved');
+    // The wires were routed for the old positions.
+    expect(state.routes).toEqual({});
   });
 
   it('should report a save that failed', async () => {
@@ -348,6 +367,7 @@ describe('code canvas store', () => {
     expect(state.level?.positions).toEqual({});
     expect(state.positions).toEqual(gridLayout([MAIN, HELPER]));
     expect(state.layoutMode).toBe('layered');
+    expect(Object.keys(state.routes)).toHaveLength(1);
   });
 
   // ── reindex ──

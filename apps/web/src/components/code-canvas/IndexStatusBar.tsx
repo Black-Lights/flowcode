@@ -3,6 +3,8 @@ import { INDEX_STATE } from '@flowcode/types';
 import { formatCount } from '../../lib/code-node-style';
 import { dispatchCanvas, useCodeCanvas } from '../../stores/code-canvas-runtime';
 
+import { BUTTON } from './controls';
+
 /**
  * The bottom bar: what the index holds, how many calls got no edge, when it was built,
  * and the button that builds it again. There is no file watcher yet, so the graph is as
@@ -15,50 +17,47 @@ export const IndexStatusBar = () => {
 
   const indexing = index?.status === INDEX_STATE.INDEXING;
   const summary = index?.summary ?? null;
+  const failure =
+    indexError ?? (index?.error != null ? `Indexing failed: ${index.error}` : null) ?? commandError;
 
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-default bg-surface-secondary px-3 text-[11px] text-secondary">
-      {indexError !== null && <span className="text-danger">{indexError}</span>}
-      {index?.error != null && (
-        <span className="truncate text-danger">Index failed: {index.error}</span>
+    <footer className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-t border-cc-rule bg-cc-sheet px-3 py-1">
+      {failure !== null && (
+        <p role="alert" className="min-w-0 truncate font-semibold text-cc-redline">
+          {failure}
+        </p>
       )}
-      {commandError !== null && <span className="truncate text-danger">{commandError}</span>}
 
       {summary && (
-        <>
-          <span className="shrink-0">
-            {formatCount(summary.files)} files · {formatCount(summary.nodes)} nodes ·{' '}
-            {formatCount(summary.edges)} edges
-          </span>
-          <span
-            className="shrink-0"
+        <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+          <Fact term="Files" value={summary.files} />
+          <Fact term="Nodes" value={summary.nodes} />
+          <Fact term="Edges" value={summary.edges} />
+          <Fact
+            term="Guessed edges"
+            value={summary.heuristicEdges}
             title="Edges matched by name only. They are drawn dashed and may be wrong."
-          >
-            {formatCount(summary.heuristicEdges)} guessed
-          </span>
-          <span
-            className="shrink-0"
+          />
+          <Fact
+            term="Unresolved calls"
+            value={summary.ambiguousCalls}
             title={
-              `${formatCount(summary.callSites)} call sites: ${formatCount(summary.resolvedCalls)} with an edge, ` +
-              `${formatCount(summary.ambiguousCalls)} ambiguous (no edge drawn), ` +
-              `${formatCount(summary.unmatchedCalls)} to builtins, third-party code or parameters`
+              `Of ${formatCount(summary.callSites)} call sites, ${formatCount(summary.resolvedCalls)} have an edge, ` +
+              `${formatCount(summary.ambiguousCalls)} name something in the project but got no edge, and ` +
+              `${formatCount(summary.unmatchedCalls)} go to builtins, third-party code or parameters.`
             }
-          >
-            {formatCount(summary.ambiguousCalls)} calls unresolved
-          </span>
+          />
           {summary.diagnostics > 0 && (
-            <span className="shrink-0 text-warning">
-              {formatCount(summary.diagnostics)} files with problems
-            </span>
+            <Fact term="Files with problems" value={summary.diagnostics} />
           )}
-        </>
+        </dl>
       )}
 
-      <span className="ml-auto flex shrink-0 items-center gap-3">
+      <div className="ml-auto flex shrink-0 items-center gap-3">
         {index?.indexedAt != null && !indexing && (
-          <span title={index.rootPath}>
-            Indexed {new Date(index.indexedAt).toLocaleTimeString()}
-            {index.durationMs === null ? '' : ` in ${(index.durationMs / 1000).toFixed(1)} s`}
+          <span className="text-cc-ink-2" title={index.rootPath}>
+            Indexed at {new Date(index.indexedAt).toLocaleTimeString()}
+            {index.durationMs === null ? '' : `, took ${(index.durationMs / 1000).toFixed(1)} s`}
           </span>
         )}
         <button
@@ -67,11 +66,26 @@ export const IndexStatusBar = () => {
           onClick={() => {
             dispatchCanvas({ type: 'reindex' });
           }}
-          className="rounded border border-default px-2 py-0.5 hover:bg-surface-tertiary disabled:opacity-50"
+          className={BUTTON}
         >
-          {indexing ? 'Indexing…' : 'Index again'}
+          {indexing ? 'Indexing' : 'Index again'}
         </button>
-      </span>
+      </div>
     </footer>
   );
 };
+
+const Fact = ({
+  term,
+  value,
+  title,
+}: {
+  readonly term: string;
+  readonly value: number;
+  readonly title?: string;
+}) => (
+  <div className="flex items-baseline gap-1.5" title={title}>
+    <dt className="text-cc-ink-2">{term}</dt>
+    <dd className="font-semibold tabular-nums text-cc-ink">{formatCount(value)}</dd>
+  </div>
+);

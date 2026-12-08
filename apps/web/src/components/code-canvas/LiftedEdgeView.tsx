@@ -1,19 +1,20 @@
-import { BaseEdge, EdgeLabelRenderer, getBezierPath } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
 import type { EdgeProps } from '@xyflow/react';
 import { memo } from 'react';
 
 import type { LiftedFlowEdge } from '../../lib/level-to-flow';
+import { WIRE_CORNER_RADIUS, wireLabelPoint, wirePath } from '../../lib/wire-path';
 
-/** Dash pattern of an edge that is only a name match. */
-const HEURISTIC_DASH = '7 5';
-
-/** How far below its line the label of a right-to-left edge sits, in canvas units. */
-const BACK_EDGE_LABEL_SHIFT = 20;
+import { wireHeadId } from './WireHeads';
 
 /**
- * One lifted edge: every graph edge from inside one block to inside another. It is solid
- * when at least one of them is exact and dashed when all are name matches. Width follows
- * the count and colour the most common kind.
+ * One lifted edge, drawn as a wire: straight runs with right-angle corners, as on a
+ * schematic. It is inked when at least one graph edge behind it is exact and pencilled,
+ * with dashes, when all are name matches. Its width follows the count and its arrowhead
+ * the most common kind.
+ *
+ * A wire follows the route the layout computed. When there is none (a level the user
+ * arranged, a grid, a guess between two blocks of one layer) it runs from block to block.
  */
 export const LiftedEdgeView = memo(
   ({
@@ -24,45 +25,50 @@ export const LiftedEdgeView = memo(
     targetY,
     sourcePosition,
     targetPosition,
-    markerEnd,
     data,
   }: EdgeProps<LiftedFlowEdge>) => {
-    const [path, labelX, labelY] = getBezierPath({
-      sourceX,
-      sourceY,
-      targetX,
-      targetY,
-      sourcePosition,
-      targetPosition,
-    });
-    if (!data) return <BaseEdge id={id} path={path} />;
-    // An edge that runs right to left is the return half of a pair or a cycle. Its label
-    // goes below the line, so it does not cover the label of the forward edge.
-    const labelShift = sourceX > targetX ? BACK_EDGE_LABEL_SHIFT : 0;
+    let path: string;
+    let labelX: number;
+    let labelY: number;
+    const routed = data?.route ? wireLabelPoint(data.route, data.slot) : null;
+    if (data?.route && routed) {
+      path = wirePath(data.route);
+      labelX = routed.x;
+      labelY = routed.y;
+    } else {
+      [path, labelX, labelY] = getSmoothStepPath({
+        sourceX,
+        sourceY,
+        targetX,
+        targetY,
+        sourcePosition,
+        targetPosition,
+        borderRadius: WIRE_CORNER_RADIUS,
+      });
+    }
+    if (!data) return <BaseEdge id={id} path={path} interactionWidth={0} />;
 
     return (
       <>
-        <BaseEdge
+        <path
           id={id}
-          path={path}
-          {...(markerEnd === undefined ? {} : { markerEnd })}
-          style={{
-            stroke: data.color,
-            strokeWidth: data.strokeWidth,
-            opacity: data.heuristic ? 0.7 : 0.9,
-            ...(data.heuristic ? { strokeDasharray: HEURISTIC_DASH } : {}),
-          }}
+          d={path}
+          className="cc-wire"
+          data-guessed={data.heuristic}
+          strokeWidth={data.strokeWidth}
+          markerEnd={`url(#${wireHeadId(data.head, data.heuristic)})`}
         />
         {data.label !== '' && (
           <EdgeLabelRenderer>
             <div
               title={data.title}
               style={{
-                transform: `translate(-50%, -50%) translate(${String(labelX)}px, ${String(labelY + labelShift)}px)`,
-                borderColor: data.color,
+                transform: `translate(-50%, -50%) translate(${String(labelX)}px, ${String(labelY)}px)`,
               }}
-              className={`nodrag nopan pointer-events-auto absolute rounded border bg-surface px-1 py-px text-[10px] leading-tight text-secondary ${
-                data.heuristic ? 'border-dashed' : ''
+              className={`cc-wire-label nodrag nopan pointer-events-auto absolute whitespace-nowrap rounded-[2px] border bg-cc-paper px-1 text-[12px] leading-[16px] ${
+                data.heuristic
+                  ? 'border-dashed border-cc-pencil text-cc-pencil'
+                  : 'border-cc-rule text-cc-ink'
               }`}
             >
               {data.label}

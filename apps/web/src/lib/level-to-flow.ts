@@ -1,4 +1,3 @@
-import { MarkerType } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
 
 import { isHeuristicLiftedEdge } from '@flowcode/types';
@@ -10,7 +9,8 @@ import type {
   LiftedEdge,
 } from '@flowcode/types';
 
-import { EDGE_KIND_COLOR, formatCount } from './code-node-style';
+import { EDGE_KIND_HEAD, formatCount } from './code-node-style';
+import type { EdgeHead } from './code-node-style';
 import { BLOCK_HEIGHT, BLOCK_WIDTH } from './level-layout';
 
 // ============================================================
@@ -26,14 +26,19 @@ export interface CodeBlockData extends Record<string, unknown> {
 
 export interface LiftedEdgeData extends Record<string, unknown> {
   edge: LiftedEdge;
-  /** True when no underlying edge is exact: drawn dashed. */
+  /** True when no underlying edge is exact: drawn dashed, in pencil. */
   heuristic: boolean;
-  color: string;
+  /** Arrowhead shape, from the kind most of the underlying edges have. */
+  head: EdgeHead;
   strokeWidth: number;
   /** Short text on the edge; empty for a single exact edge. */
   label: string;
-  /** Full breakdown, shown on hover. */
+  /** One sentence with the full breakdown. */
   title: string;
+  /** Corner points from the layout, or null to draw the edge from block to block. */
+  route: LevelPosition[] | null;
+  /** Position of the edge in the level's list; spreads the labels of neighbouring wires. */
+  slot: number;
 }
 
 export type CodeBlockFlowNode = Node<CodeBlockData, typeof CODE_BLOCK_NODE_TYPE>;
@@ -62,6 +67,10 @@ export function toFlowNodes(
     selected: block.node.id === selectedId,
     width: BLOCK_WIDTH,
     height: BLOCK_HEIGHT,
+    // Every block has this size, so React Flow is told instead of left to measure. It
+    // only measures blocks that are on screen, and a level cannot be fitted into view
+    // until all its blocks have a size.
+    measured: { width: BLOCK_WIDTH, height: BLOCK_HEIGHT },
     // Blocks are moved, never wired by hand: edges come from the code.
     connectable: false,
     deletable: false,
@@ -77,7 +86,7 @@ export function unresolvedCalls(block: LevelBlock): number {
   return block.calls?.ambiguous ?? 0;
 }
 
-/** The full split of a block's call sites, for a tooltip. */
+/** The full split of a block's call sites, as one sentence. */
 export function describeCalls(block: LevelBlock): string {
   const calls = block.calls;
   if (!calls || calls.total === 0) return 'No call sites';
@@ -86,6 +95,13 @@ export function describeCalls(block: LevelBlock): string {
     `${formatCount(calls.ambiguous)} ambiguous (project name, no edge drawn), ` +
     `${formatCount(calls.unmatched)} to builtins, third-party code or parameters`
   );
+}
+
+/** What crosses the edge of the level at a block, as written on the block. */
+export function describeOutside(block: LevelBlock): string {
+  const { in: incoming, out: outgoing } = block.external;
+  if (incoming + outgoing === 0) return '';
+  return `${formatCount(incoming)} in, ${formatCount(outgoing)} out`;
 }
 
 // ============================================================
@@ -107,52 +123,55 @@ export function dominantKind(edge: LiftedEdge): CodeEdgeKind {
 
 /** Stroke width grows with the logarithm of the count: 1 edge is thin, 1,000 are not 1,000 times thicker. */
 export function edgeStrokeWidth(count: number): number {
-  return Math.min(6, 1.25 + Math.log2(Math.max(1, count)) * 0.5);
+  return Math.min(3.5, 1.25 + Math.log2(Math.max(1, count)) * 0.25);
 }
 
-/** The text on an edge and its hover text. */
+/** The text on an edge and the sentence that explains it. */
 export function describeEdge(edge: LiftedEdge): { label: string; title: string } {
   const kinds = (Object.entries(edge.kinds) as [CodeEdgeKind, number][])
     .map(([kind, count]) => `${formatCount(count)} ${kind}`)
     .join(', ');
 
   let label = edge.count > 1 ? formatCount(edge.count) : '';
-  let confidence = 'all exact';
+  let confidence = 'All exact.';
   if (isHeuristicLiftedEdge(edge)) {
-    confidence = edge.count === 1 ? 'a name match, may be wrong' : 'all name matches, may be wrong';
-    label = edge.count > 1 ? `${formatCount(edge.count)} guessed` : 'guessed';
+    confidence =
+      edge.count === 1 ? 'A name match, may be wrong.' : 'All name matches, may be wrong.';
+    // One guessed edge needs no text: the dashed pencil line already says it.
+    label = edge.count > 1 ? `${formatCount(edge.count)} guessed` : '';
   } else if (edge.heuristic > 0) {
-    confidence = `${formatCount(edge.heuristic)} of them name matches`;
-    label = `${formatCount(edge.count)} · ${formatCount(edge.heuristic)} guessed`;
+    confidence = `${formatCount(edge.heuristic)} of them are name matches.`;
+    label = `${formatCount(edge.count)}, ${formatCount(edge.heuristic)} guessed`;
   }
-  return { label, title: `${kinds} (${confidence})` };
+  return { label, title: `${kinds}. ${confidence}` };
 }
 
 /**
  * Turns the lifted edges of a level into React Flow edges. An edge whose underlying edges
  * are all heuristic is dashed; any exact edge behind it makes it solid.
+ * @param view - The level.
+ * @param routes - Corner points per edge ID from the layout. An edge with none is drawn
+ *   from block to block.
  */
-export function toFlowEdges(view: LevelView): LiftedFlowEdge[] {
-  return view.edges.map((edge) => {
-    const heuristic = isHeuristicLiftedEdge(edge);
-    const color = EDGE_KIND_COLOR[dominantKind(edge)];
-    const strokeWidth = edgeStrokeWidth(edge.count);
-    return {
-      id: edge.id,
-      type: LIFTED_EDGE_TYPE,
-      source: edge.source,
-      target: edge.target,
-      data: { edge, heuristic, color, strokeWidth, ...describeEdge(edge) },
-      // A fixed-size arrowhead: by default it would grow with the stroke width.
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        color,
-        width: 14,
-        height: 14,
-        markerUnits: 'userSpaceOnUse',
-      },
-      selectable: false,
-      deletable: false,
-    };
-  });
+export function toFlowEdges(
+  view: LevelView,
+  routes: Record<string, LevelPosition[]> = {},
+): LiftedFlowEdge[] {
+  return view.edges.map((edge, slot) => ({
+    id: edge.id,
+    type: LIFTED_EDGE_TYPE,
+    source: edge.source,
+    target: edge.target,
+    data: {
+      edge,
+      heuristic: isHeuristicLiftedEdge(edge),
+      head: EDGE_KIND_HEAD[dominantKind(edge)],
+      strokeWidth: edgeStrokeWidth(edge.count),
+      ...describeEdge(edge),
+      route: routes[edge.id] ?? null,
+      slot,
+    },
+    selectable: false,
+    deletable: false,
+  }));
 }

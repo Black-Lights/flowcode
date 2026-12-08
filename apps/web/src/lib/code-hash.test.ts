@@ -12,8 +12,18 @@ describe('code hash', () => {
       'py:a.py::f~2',
       'py:dir with space/ünï.py::x',
     ]) {
-      expect(parseCodeHash(formatCodeHash(id))).toBe(id);
+      expect(parseCodeHash(formatCodeHash(id))).toEqual({ levelId: id, selectId: null });
     }
+  });
+
+  it('should round-trip a level with a selected block', () => {
+    const hash = formatCodeHash('py:src/app.py', 'py:src/app.py::main');
+
+    expect(hash).toBe('#/code/py%3Asrc%2Fapp.py?select=py%3Asrc%2Fapp.py%3A%3Amain');
+    expect(parseCodeHash(hash)).toEqual({
+      levelId: 'py:src/app.py',
+      selectId: 'py:src/app.py::main',
+    });
   });
 
   it('should keep the ID in one path segment', () => {
@@ -23,8 +33,12 @@ describe('code hash', () => {
     );
   });
 
-  it('should accept a hash without the leading #', () => {
-    expect(parseCodeHash('/code/project%3A.')).toBe('project:.');
+  it('should accept a hash without the leading # and an empty selection', () => {
+    expect(parseCodeHash('/code/project%3A.')).toEqual({ levelId: 'project:.', selectId: null });
+    expect(parseCodeHash('#/code/project%3A.?select=')).toEqual({
+      levelId: 'project:.',
+      selectId: null,
+    });
   });
 
   it('should return null for a hash that names no level', () => {
@@ -33,5 +47,6 @@ describe('code hash', () => {
     expect(parseCodeHash('#/code/')).toBeNull();
     expect(parseCodeHash('#/settings')).toBeNull();
     expect(parseCodeHash('#/code/%E0%A4%A')).toBeNull();
+    expect(parseCodeHash('#/code/project%3A.?select=%E0%A4%A')).toBeNull();
   });
 });

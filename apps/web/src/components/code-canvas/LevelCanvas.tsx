@@ -1,21 +1,20 @@
 import {
-  Background,
-  BackgroundVariant,
   Controls,
   MiniMap,
   Panel,
   ReactFlow,
   useNodesState,
   useReactFlow,
+  useStore,
 } from '@xyflow/react';
 import type { EdgeTypes, NodeChange, NodeTypes } from '@xyflow/react';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import '@xyflow/react/dist/style.css';
 
 import type { LevelPosition } from '@flowcode/types';
 
-import { NODE_KIND_STYLE } from '../../lib/code-node-style';
+import { usePersistentState } from '../../hooks/use-persistent-state';
 import {
   CODE_BLOCK_NODE_TYPE,
   LIFTED_EDGE_TYPE,
@@ -26,9 +25,10 @@ import type { CodeBlockFlowNode } from '../../lib/level-to-flow';
 import { dispatchCanvas, useCodeCanvas } from '../../stores/code-canvas-runtime';
 import { LOAD_STATE } from '../../stores/code-canvas-store';
 
+import { CanvasLegend } from './CanvasLegend';
 import { CodeBlockNode } from './CodeBlockNode';
-import { EdgeLegend } from './EdgeLegend';
 import { LiftedEdgeView } from './LiftedEdgeView';
+import { WireHeads } from './WireHeads';
 
 const nodeTypes: NodeTypes = { [CODE_BLOCK_NODE_TYPE]: CodeBlockNode };
 const edgeTypes: EdgeTypes = { [LIFTED_EDGE_TYPE]: LiftedEdgeView };
@@ -36,6 +36,24 @@ const edgeTypes: EdgeTypes = { [LIFTED_EDGE_TYPE]: LiftedEdgeView };
 /** Zoom limits: far enough out to see a level of several hundred blocks. */
 const MIN_ZOOM = 0.03;
 const MAX_ZOOM = 2;
+
+/** Below this zoom the counts on wires are too small to read and are not drawn. */
+const FAR_ZOOM = 0.45;
+
+/**
+ * How long the view takes to glide to a newly opened level. The movement shows where the
+ * new level sits; it is skipped for people who ask for reduced motion.
+ */
+const GLIDE_MS = 220;
+
+/** Room kept free around a fitted level, and under it while the legend is open. */
+const FIT_MARGIN = '28px';
+const FIT_BOTTOM_WITH_LEGEND = '176px';
+
+/** A level this small is all on screen after a fit, so an overview of it adds nothing. */
+const OVERVIEW_FROM_BLOCKS = 30;
+
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
 
 /**
  * The canvas for one level: the children of the open container as blocks, with the lifted
@@ -45,29 +63,57 @@ const MAX_ZOOM = 2;
 export const LevelCanvas = () => {
   const level = useCodeCanvas((state) => state.level);
   const positions = useCodeCanvas((state) => state.positions);
+  const routes = useCodeCanvas((state) => state.routes);
   const selectedId = useCodeCanvas((state) => state.selectedId);
   const levelLoad = useCodeCanvas((state) => state.levelLoad);
   const levelError = useCodeCanvas((state) => state.levelError);
+
+  const [legendOpen, setLegendOpen] = usePersistentState('flowcode.legend', false, isBoolean);
+
+  // A route is right only while every block is where the layout put it. Once a drag
+  // starts the wires run from block to block until the next layout.
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    setDragging(false);
+  }, [routes]);
 
   const derived = useMemo(
     () => (level ? toFlowNodes(level, positions, selectedId) : []),
     [level, positions, selectedId],
   );
-  const edges = useMemo(() => (level ? toFlowEdges(level) : []), [level]);
+  const edges = useMemo(
+    () => (level ? toFlowEdges(level, dragging ? {} : routes) : []),
+    [level, routes, dragging],
+  );
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CodeBlockFlowNode>([]);
   const { fitView } = useReactFlow();
   const fitted = useRef<string | null>(null);
   const levelId = level?.container.id ?? null;
+  const firstBlockId = level?.blocks[0]?.node.id ?? null;
   useEffect(() => {
     setNodes(derived);
-    // Fit the view once per level. React Flow holds the request until the new blocks
-    // are in place, so it can be asked for together with them.
-    if (levelId !== null && fitted.current !== levelId && derived.length > 0) {
-      fitted.current = levelId;
-      void fitView({ padding: 0.15, maxZoom: 1.1, duration: 150 });
-    }
-  }, [derived, setNodes, levelId, fitView]);
+  }, [derived, setNodes]);
+  // Fit the view once per level. React Flow fits whatever blocks it holds when asked, so
+  // the request waits until the blocks it was given are the new level's: this effect runs
+  // after React Flow has taken the `nodes` of this render.
+  useEffect(() => {
+    if (levelId === null || fitted.current === levelId) return;
+    if (nodes.length === 0 || nodes[0]?.id !== firstBlockId) return;
+    fitted.current = levelId;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    void fitView({
+      padding: {
+        top: FIT_MARGIN,
+        right: FIT_MARGIN,
+        left: FIT_MARGIN,
+        // An open legend takes the bottom strip, so a fitted level stays clear of it.
+        bottom: legendOpen ? FIT_BOTTOM_WITH_LEGEND : FIT_MARGIN,
+      },
+      maxZoom: 1,
+      duration: reduced ? 0 : GLIDE_MS,
+    });
+  }, [nodes, levelId, firstBlockId, fitView, legendOpen]);
   // React Flow drops a pending fit when it unmounts, which React's StrictMode does once
   // on purpose in development. Forget the level then, so the next mount asks again.
   useEffect(
@@ -77,12 +123,32 @@ export const LevelCanvas = () => {
     [],
   );
 
-  // Selection belongs to the store, so React Flow's own selection changes are dropped.
+  // Selection belongs to the store. React Flow's own selection changes are turned into
+  // the select command (this is how Enter on a focused block selects it) and not applied.
   const handleNodesChange = useCallback(
     (changes: NodeChange<CodeBlockFlowNode>[]) => {
+      for (const change of changes) {
+        if (change.type === 'select' && change.selected) {
+          dispatchCanvas({ type: 'select-node', nodeId: change.id });
+        }
+      }
       onNodesChange(changes.filter((change) => change.type !== 'select'));
     },
     [onNodesChange],
+  );
+
+  // Keyboard: Tab moves between blocks, Enter selects the focused one, and Enter on the
+  // selected block opens it, which is what a double-click does with a mouse.
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (event.key !== 'Enter' || !(event.target instanceof HTMLElement)) return;
+      const focused = event.target.closest('.react-flow__node')?.getAttribute('data-id');
+      if (focused != null && focused === selectedId) {
+        event.stopPropagation();
+        dispatchCanvas({ type: 'open-level', nodeId: focused });
+      }
+    },
+    [selectedId],
   );
 
   const handleDragStop = useCallback(
@@ -97,14 +163,23 @@ export const LevelCanvas = () => {
         return !before || before.x !== position.x || before.y !== position.y;
       });
       if (moved) dispatchCanvas({ type: 'set-positions', levelId, positions: next });
+      else setDragging(false);
     },
     [levelId, nodes, positions],
   );
 
+  // Re-renders only when the zoom crosses the threshold, not on every zoom step.
+  const far = useStore((state) => state.transform[2] < FAR_ZOOM);
+
   const empty = level !== null && level.blocks.length === 0;
 
   return (
-    <div className="relative h-full w-full bg-canvas">
+    <div
+      className="cc-canvas relative h-full w-full bg-cc-paper"
+      data-far={far}
+      onKeyDownCapture={handleKeyDown}
+    >
+      <WireHeads />
       <ReactFlow<CodeBlockFlowNode>
         nodes={nodes}
         edges={edges}
@@ -120,6 +195,9 @@ export const LevelCanvas = () => {
         onPaneClick={() => {
           dispatchCanvas({ type: 'select-node', nodeId: null });
         }}
+        onNodeDragStart={() => {
+          setDragging(true);
+        }}
         onNodeDragStop={handleDragStop}
         nodesConnectable={false}
         edgesFocusable={false}
@@ -130,46 +208,42 @@ export const LevelCanvas = () => {
         onlyRenderVisibleElements
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#45475a" />
         <Controls showInteractive={false} />
-        <MiniMap
-          pannable
-          zoomable
-          maskColor="rgba(24, 24, 37, 0.7)"
-          nodeColor={(node) =>
-            NODE_KIND_STYLE[(node as CodeBlockFlowNode).data.block.node.kind].color
-          }
-        />
-        <Panel position="top-left">
-          <EdgeLegend />
+        {nodes.length >= OVERVIEW_FROM_BLOCKS && (
+          <MiniMap pannable zoomable ariaLabel="Overview of this level" />
+        )}
+        {/* Bottom left, beside the zoom controls: a fitted level is centred, so the
+            corners are the part of the canvas it leaves free. */}
+        <Panel position="bottom-left" className="!left-12">
+          <CanvasLegend open={legendOpen} onToggle={setLegendOpen} />
         </Panel>
       </ReactFlow>
 
       {empty && levelLoad !== LOAD_STATE.LOADING && (
-        <Overlay>
-          <p className="text-secondary">
-            Nothing is defined inside{' '}
-            <span className="font-mono text-primary">{level.container.label}</span>.
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+          <p className="text-cc-ink">
+            Nothing is defined inside <span className="font-cc-code">{level.container.label}</span>.
           </p>
-          <p className="mt-1 text-tertiary">Its code is in the panel on the right.</p>
-        </Overlay>
+          <p className="mt-1 text-cc-ink-2">Its code is in the side panel.</p>
+        </div>
       )}
       {levelLoad === LOAD_STATE.LOADING && (
-        <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md border border-default bg-surface-secondary px-3 py-1 text-xs text-secondary">
-          Loading level…
-        </div>
+        <p
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-[2px] border border-cc-rule bg-cc-sheet px-3 py-1 text-cc-ink-2"
+        >
+          Loading the level
+        </p>
       )}
       {levelLoad === LOAD_STATE.ERROR && (
-        <div className="absolute left-1/2 top-3 max-w-lg -translate-x-1/2 rounded-md border border-danger bg-surface-secondary px-3 py-1.5 text-xs text-danger">
-          {levelError ?? 'The level could not be loaded'}
-        </div>
+        <p
+          role="alert"
+          className="absolute left-1/2 top-3 max-w-xl -translate-x-1/2 rounded-[2px] border border-cc-redline bg-cc-sheet px-3 py-1.5 text-cc-ink"
+        >
+          <span className="font-semibold text-cc-redline">This level could not be opened. </span>
+          {levelError ?? ''} The level shown is the last one that loaded.
+        </p>
       )}
     </div>
   );
 };
-
-const Overlay = ({ children }: { readonly children: React.ReactNode }) => (
-  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-sm">
-    {children}
-  </div>
-);

@@ -1,13 +1,12 @@
-import { isHeuristicLiftedEdge } from '@flowcode/types';
-import type { LevelPosition, LevelView } from '@flowcode/types';
+import type { LevelPosition, LevelView, LiftedEdge } from '@flowcode/types';
 
 // ============================================================
 //  Constants
 // ============================================================
 
 /** Size of a block on the canvas. Every block has the same size, so layout needs no measuring. */
-export const BLOCK_WIDTH = 232;
-export const BLOCK_HEIGHT = 84;
+export const BLOCK_WIDTH = 248;
+export const BLOCK_HEIGHT = 96;
 
 /**
  * Above this many blocks a level is laid out on a grid. A layered layout of several
@@ -15,8 +14,8 @@ export const BLOCK_HEIGHT = 84;
  */
 export const GRID_LAYOUT_THRESHOLD = 150;
 
-const GRID_GAP_X = 28;
-const GRID_GAP_Y = 24;
+const GRID_GAP_X = 32;
+const GRID_GAP_Y = 28;
 /** Width to height ratio the grid aims for. */
 const GRID_ASPECT = 1.6;
 
@@ -35,12 +34,25 @@ export type LayoutMode = (typeof LAYOUT_MODE)[keyof typeof LAYOUT_MODE];
 //  Types
 // ============================================================
 
+interface ElkPoint {
+  x: number;
+  y: number;
+}
+
+interface ElkEdge {
+  id: string;
+  sources: string[];
+  targets: string[];
+  layoutOptions?: Record<string, string>;
+  sections?: { id: string; startPoint: ElkPoint; endPoint: ElkPoint; bendPoints?: ElkPoint[] }[];
+}
+
 /** The part of an ELK graph this module reads and writes. */
 export interface ElkGraph {
   id: string;
   layoutOptions?: Record<string, string>;
   children?: { id: string; width?: number; height?: number; x?: number; y?: number }[];
-  edges?: { id: string; sources: string[]; targets: string[] }[];
+  edges?: ElkEdge[];
 }
 
 /** The one elkjs call the layout needs. An `ELK` instance fits; tests pass a fake. */
@@ -51,22 +63,39 @@ export interface LayoutEngine {
 export interface LevelLayout {
   positions: Record<string, LevelPosition>;
   mode: LayoutMode;
+  /**
+   * The path of each edge as corner points from its source block to its target block, by
+   * lifted edge ID. Only a layered layout has routes; an edge with none is drawn straight
+   * from block to block.
+   */
+  routes: Record<string, LevelPosition[]>;
 }
 
-/** elkjs options for one level: layers left to right, callers before callees. */
+/**
+ * elkjs options for one level: layers left to right, callers before what they call, and
+ * wires with right-angle corners that go around blocks, as on a schematic.
+ */
 export const ELK_OPTIONS: Record<string, string> = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
-  // Room for the count label that sits on an edge between two layers.
+  'elk.edgeRouting': 'ORTHOGONAL',
+  // Room between two layers for the wires that turn there and for their count labels.
   'elk.layered.spacing.nodeNodeBetweenLayers': '150',
-  'elk.spacing.nodeNode': '28',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '28',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '16',
+  'elk.spacing.nodeNode': '36',
+  // Wires that run side by side stay far enough apart for a count label on each.
+  'elk.spacing.edgeEdge': '20',
+  'elk.spacing.edgeNode': '22',
   'elk.spacing.componentComponent': '56',
-  'elk.aspectRatio': String(GRID_ASPECT),
   // Keep blocks in source order where the edges leave a choice, so a level does not
   // reshuffle when one edge changes.
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-  'elk.layered.crossingMinimization.forceNodeModelOrder': 'false',
 };
+
+/** How strongly a wire with exact edges pulls its two blocks together, against a guess. */
+const EXACT_SHORTNESS = '10';
+const GUESS_SHORTNESS = '1';
 
 // ============================================================
 //  Layout
@@ -95,13 +124,14 @@ export function gridLayout(ids: readonly string[]): Record<string, LevelPosition
 }
 
 /**
- * Builds the ELK graph of a level. An edge that is only a guess still shapes the layout,
- * but exact edges are listed first so they win when the two disagree.
+ * Builds the ELK graph of a level from a chosen set of its edges.
+ * @param view - The level.
+ * @param edges - The edges to lay out, each with the direction to give elkjs.
  */
-export function toElkGraph(view: LevelView): ElkGraph {
-  const edges = [...view.edges].sort(
-    (a, b) => Number(isHeuristicLiftedEdge(a)) - Number(isHeuristicLiftedEdge(b)),
-  );
+export function toElkGraph(
+  view: LevelView,
+  edges: readonly { edge: LiftedEdge; reversed: boolean }[],
+): ElkGraph {
   return {
     id: view.container.id,
     layoutOptions: ELK_OPTIONS,
@@ -110,7 +140,17 @@ export function toElkGraph(view: LevelView): ElkGraph {
       width: BLOCK_WIDTH,
       height: BLOCK_HEIGHT,
     })),
-    edges: edges.map((edge) => ({ id: edge.id, sources: [edge.source], targets: [edge.target] })),
+    edges: edges.map(({ edge, reversed }) => ({
+      id: edge.id,
+      sources: [reversed ? edge.target : edge.source],
+      targets: [reversed ? edge.source : edge.target],
+      layoutOptions: {
+        // When blocks depend on each other in a cycle, elkjs must draw one edge against
+        // the flow. The more exact edges a wire stands for, the less likely it is the one.
+        'elk.layered.priority.direction': String(edge.exact),
+        'elk.layered.priority.shortness': edge.exact > 0 ? EXACT_SHORTNESS : GUESS_SHORTNESS,
+      },
+    })),
   };
 }
 
@@ -122,11 +162,12 @@ export function toElkGraph(view: LevelView): ElkGraph {
  * - Otherwise a layered layout by elkjs, falling back to the grid if it fails.
  *
  * A saved position always wins over a computed one, so a block the user placed stays put
- * when new blocks appear around it.
+ * when new blocks appear around it. Routes are returned only when every block is where
+ * elkjs put it.
  *
  * @param view - The level, with its saved positions.
  * @param engine - The elkjs instance.
- * @returns A position for every block and how they were found.
+ * @returns A position for every block, how they were found, and the edge routes.
  */
 export async function computeLevelLayout(
   view: LevelView,
@@ -135,17 +176,18 @@ export async function computeLevelLayout(
   const ids = view.blocks.map((block) => block.node.id);
   const saved = view.positions;
   if (ids.length > 0 && ids.every((id) => saved[id] !== undefined)) {
-    return { positions: pick(saved, ids), mode: LAYOUT_MODE.SAVED };
+    return { positions: pick(saved, ids), mode: LAYOUT_MODE.SAVED, routes: {} };
   }
 
   let computed: Record<string, LevelPosition>;
+  let routes: Record<string, LevelPosition[]> = {};
   let mode: LayoutMode;
   if (ids.length > GRID_LAYOUT_THRESHOLD) {
     computed = gridLayout(ids);
     mode = LAYOUT_MODE.GRID;
   } else {
     try {
-      computed = await layeredLayout(view, engine);
+      ({ positions: computed, routes } = await layeredLayout(view, engine));
       mode = LAYOUT_MODE.LAYERED;
     } catch {
       computed = gridLayout(ids);
@@ -154,17 +196,56 @@ export async function computeLevelLayout(
   }
 
   const positions: Record<string, LevelPosition> = {};
+  let moved = false;
   for (const id of ids) {
-    positions[id] = saved[id] ?? computed[id] ?? { x: 0, y: 0 };
+    const kept = saved[id];
+    if (kept) moved = true;
+    positions[id] = kept ?? computed[id] ?? { x: 0, y: 0 };
   }
-  return { positions, mode };
+  // A route is only right for the positions it was computed with.
+  return { positions, mode, routes: moved ? {} : routes };
 }
 
+/**
+ * Lays a level out in two passes, so that guesses cannot shape the drawing.
+ *
+ * 1. Only wires with at least one exact edge are given to elkjs. That fixes the layers:
+ *    what is known for certain decides which block is to the left of which.
+ * 2. Wires that are only name matches are added, each pointing the way the first pass
+ *    already runs, and elkjs routes everything.
+ *
+ * Without the first pass one wrong guess from a library back to its caller closes a
+ * cycle, and a level that is really four layers deep is drawn as one long row.
+ */
 async function layeredLayout(
   view: LevelView,
   engine: LayoutEngine,
-): Promise<Record<string, LevelPosition>> {
-  const result = await engine.layout(toElkGraph(view));
+): Promise<Pick<LevelLayout, 'positions' | 'routes'>> {
+  const certain = view.edges.filter((edge) => edge.exact > 0);
+  const guesses = view.edges.filter((edge) => edge.exact === 0);
+
+  // With no exact edge at all there is no skeleton to protect: the guesses are all there is.
+  const chosen = (certain.length > 0 ? certain : guesses).map((edge) => ({
+    edge,
+    reversed: false,
+  }));
+  if (certain.length > 0 && guesses.length > 0) {
+    const skeleton = await engine.layout(toElkGraph(view, chosen));
+    const column = new Map<string, number>();
+    for (const child of skeleton.children ?? []) column.set(child.id, child.x ?? 0);
+
+    for (const edge of guesses) {
+      const from = column.get(edge.source) ?? 0;
+      const to = column.get(edge.target) ?? 0;
+      // Two blocks of one layer: elkjs cannot route inside a layer without moving one of
+      // them, so this guess is drawn straight between the two.
+      if (from === to) continue;
+      chosen.push({ edge, reversed: from > to });
+    }
+  }
+
+  const result = await engine.layout(toElkGraph(view, chosen));
+
   const positions: Record<string, LevelPosition> = {};
   for (const child of result.children ?? []) {
     if (child.x === undefined || child.y === undefined) {
@@ -175,7 +256,19 @@ async function layeredLayout(
   if (Object.keys(positions).length !== view.blocks.length) {
     throw new Error('elkjs returned a different number of blocks');
   }
-  return positions;
+
+  const reversed = new Set(chosen.filter((entry) => entry.reversed).map((entry) => entry.edge.id));
+  const routes: Record<string, LevelPosition[]> = {};
+  for (const edge of result.edges ?? []) {
+    const section = edge.sections?.[0];
+    if (!section) continue;
+    const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map(
+      (point) => ({ x: Math.round(point.x), y: Math.round(point.y) }),
+    );
+    // A wire given to elkjs backwards is turned round again, so it ends at its real target.
+    routes[edge.id] = reversed.has(edge.id) ? points.reverse() : points;
+  }
+  return { positions, routes };
 }
 
 function pick(

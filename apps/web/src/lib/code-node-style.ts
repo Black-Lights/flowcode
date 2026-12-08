@@ -1,43 +1,55 @@
 import type { CodeEdgeKind, CodeNodeKind } from '@flowcode/types';
 
-/** How one kind of node looks. Colours come from the same palette as the theme tokens. */
-export interface NodeKindStyle {
-  /** Word shown on the block. */
-  label: string;
-  color: string;
-}
+/**
+ * How kinds are told apart on the code canvas. A kind is never a colour: a block's kind
+ * is its outline (see `BlockShape`) together with its word, and an edge's kind is the
+ * shape of its arrowhead. The reasons are in `docs/CODE_CANVAS_DESIGN.md`.
+ */
 
-export const NODE_KIND_STYLE: Record<CodeNodeKind, NodeKindStyle> = {
-  project: { label: 'project', color: '#b4befe' },
-  folder: { label: 'folder', color: '#f9e2af' },
-  file: { label: 'file', color: '#89b4fa' },
-  class: { label: 'class', color: '#cba6f7' },
-  function: { label: 'function', color: '#a6e3a1' },
-  method: { label: 'method', color: '#94e2d5' },
+/** The word for each kind of node, as written on a block and in the side panel. */
+export const NODE_KIND_WORD: Record<CodeNodeKind, string> = {
+  project: 'project',
+  folder: 'folder',
+  file: 'file',
+  class: 'class',
+  function: 'function',
+  method: 'method',
 };
 
-/** Colour of an edge by the kind most of its underlying edges have. */
-export const EDGE_KIND_COLOR: Record<CodeEdgeKind, string> = {
-  calls: '#89b4fa',
-  imports: '#9399b2',
-  inherits: '#cba6f7',
-  references: '#fab387',
-  'loads-script': '#fab387',
-  'loads-style': '#fab387',
-  'links-to': '#fab387',
+/** Arrowhead shapes. They follow UML: a filled head for a call, an open head for a
+ * dependency (an import), a hollow triangle for inheritance. */
+export const EDGE_HEAD = {
+  FILLED: 'filled',
+  OPEN: 'open',
+  HOLLOW: 'hollow',
+} as const;
+
+export type EdgeHead = (typeof EDGE_HEAD)[keyof typeof EDGE_HEAD];
+
+export const EDGE_KIND_HEAD: Record<CodeEdgeKind, EdgeHead> = {
+  calls: EDGE_HEAD.FILLED,
+  imports: EDGE_HEAD.OPEN,
+  inherits: EDGE_HEAD.HOLLOW,
+  references: EDGE_HEAD.OPEN,
+  'loads-script': EDGE_HEAD.OPEN,
+  'loads-style': EDGE_HEAD.OPEN,
+  'links-to': EDGE_HEAD.OPEN,
 };
 
 /** Edge kinds the legend lists: the ones the indexer emits today. */
 export const LEGEND_EDGE_KINDS: readonly CodeEdgeKind[] = ['calls', 'imports', 'inherits'];
 
-/** Word for what a node of a kind holds, for "12 files" style counts. */
+/** Node kinds that can appear as a block, in the order the legend lists them. */
+export const LEGEND_NODE_KINDS: readonly CodeNodeKind[] = ['folder', 'file', 'class', 'function'];
+
+/** Word for what a node of a kind holds, for "12 items" style counts. */
 const CHILD_NOUN: Record<CodeNodeKind, [singular: string, plural: string]> = {
   project: ['item', 'items'],
   folder: ['item', 'items'],
   file: ['definition', 'definitions'],
   class: ['member', 'members'],
-  function: ['nested', 'nested'],
-  method: ['nested', 'nested'],
+  function: ['nested definition', 'nested definitions'],
+  method: ['nested definition', 'nested definitions'],
 };
 
 /**
@@ -53,4 +65,15 @@ export function describeChildren(kind: CodeNodeKind, childCount: number): string
 /** Formats a count with thousands separators, the same in every locale. */
 export function formatCount(value: number): string {
   return value.toLocaleString('en-US');
+}
+
+/**
+ * Writes a place in a file the way compilers and editors do: `path:line`, or
+ * `path:first-last` for a range.
+ */
+export function formatLocation(path: string, startLine?: number, endLine?: number): string {
+  const shown = path === '' ? '.' : path;
+  if (startLine === undefined) return shown;
+  if (endLine === undefined || endLine === startLine) return `${shown}:${String(startLine)}`;
+  return `${shown}:${String(startLine)}-${String(endLine)}`;
 }

@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { createTestLevelBlock, createTestLevelView, createTestLiftedEdge } from '@flowcode/types';
 
-import { describeChildren, formatCount } from './code-node-style';
+import { describeChildren, formatCount, formatLocation } from './code-node-style';
 import {
   describeCalls,
   describeEdge,
+  describeOutside,
   dominantKind,
   edgeStrokeWidth,
   toFlowEdges,
@@ -47,6 +48,13 @@ describe('unresolvedCalls', () => {
     );
   });
 
+  it('should say how many edges leave the level at a block', () => {
+    expect(describeOutside(createTestLevelBlock({ external: { in: 479, out: 1028 } }))).toBe(
+      '479 in, 1,028 out',
+    );
+    expect(describeOutside(createTestLevelBlock())).toBe('');
+  });
+
   it('should be zero for a block with no code', () => {
     const block = createTestLevelBlock({ calls: null });
     expect(unresolvedCalls(block)).toBe(0);
@@ -63,8 +71,8 @@ describe('toFlowEdges', () => {
 
     expect(edge?.type).toBe('lifted');
     expect(edge?.data?.heuristic).toBe(false);
-    expect(edge?.data?.label).toBe('5 · 4 guessed');
-    expect(edge?.data?.title).toBe('5 calls (4 of them name matches)');
+    expect(edge?.data?.label).toBe('5, 4 guessed');
+    expect(edge?.data?.title).toBe('5 calls. 4 of them are name matches.');
   });
 
   it('should draw an edge dashed when every underlying edge is heuristic', () => {
@@ -75,35 +83,54 @@ describe('toFlowEdges', () => {
 
     expect(edge?.data?.heuristic).toBe(true);
     expect(edge?.data?.label).toBe('2 guessed');
-    expect(edge?.data?.title).toBe('2 calls (all name matches, may be wrong)');
+    expect(edge?.data?.title).toBe('2 calls. All name matches, may be wrong.');
   });
 
   it('should leave a single exact edge without a label', () => {
     const [edge] = toFlowEdges(createTestLevelView());
 
     expect(edge?.data?.label).toBe('');
-    expect(edge?.data?.title).toBe('1 calls (all exact)');
+    expect(edge?.data?.title).toBe('1 calls. All exact.');
+    expect(edge?.data?.head).toBe('filled');
+    expect(edge?.data?.route).toBeNull();
     expect(edge?.source).toBe('py:src/app.py::main');
     expect(edge?.target).toBe('py:src/app.py::helper');
   });
 
-  it('should label a single heuristic edge as guessed', () => {
+  it('should leave a single heuristic edge without a label: its dashes say it', () => {
     expect(describeEdge(createTestLiftedEdge({ exact: 0, heuristic: 1 }))).toEqual({
-      label: 'guessed',
-      title: '1 calls (a name match, may be wrong)',
+      label: '',
+      title: '1 calls. A name match, may be wrong.',
     });
   });
 
-  it('should colour an edge by its most common kind', () => {
+  it('should pick the arrowhead from the most common kind', () => {
     const edge = createTestLiftedEdge({ count: 6, kinds: { calls: 1, imports: 4, inherits: 1 } });
     expect(dominantKind(edge)).toBe('imports');
-    expect(describeEdge(edge).title).toBe('1 calls, 4 imports, 1 inherits (all exact)');
+    expect(describeEdge(edge).title).toBe('1 calls, 4 imports, 1 inherits. All exact.');
+
+    const [imports] = toFlowEdges(createTestLevelView({ edges: [edge] }));
+    expect(imports?.data?.head).toBe('open');
+    const [inherits] = toFlowEdges(
+      createTestLevelView({ edges: [createTestLiftedEdge({ kinds: { inherits: 1 } })] }),
+    );
+    expect(inherits?.data?.head).toBe('hollow');
+  });
+
+  it('should carry the route of an edge the layout routed', () => {
+    const view = createTestLevelView();
+    const route = [
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+    ];
+    const [edge] = toFlowEdges(view, { [view.edges[0]?.id ?? '']: route });
+    expect(edge?.data?.route).toBe(route);
   });
 
   it('should grow the stroke slowly and cap it', () => {
     expect(edgeStrokeWidth(1)).toBe(1.25);
-    expect(edgeStrokeWidth(16)).toBe(3.25);
-    expect(edgeStrokeWidth(1_000_000)).toBe(6);
+    expect(edgeStrokeWidth(16)).toBe(2.25);
+    expect(edgeStrokeWidth(1_000_000)).toBe(3.5);
     expect(edgeStrokeWidth(0)).toBe(1.25);
   });
 });
@@ -113,11 +140,19 @@ describe('describeChildren', () => {
     expect(describeChildren('folder', 12)).toBe('12 items');
     expect(describeChildren('file', 1)).toBe('1 definition');
     expect(describeChildren('class', 701)).toBe('701 members');
-    expect(describeChildren('function', 2)).toBe('2 nested');
+    expect(describeChildren('function', 2)).toBe('2 nested definitions');
     expect(describeChildren('method', 0)).toBe('');
   });
 
   it('should format large counts with separators', () => {
     expect(formatCount(37975)).toBe('37,975');
+  });
+
+  it('should write a place in a file as path and line', () => {
+    expect(formatLocation('src/app.py', 12)).toBe('src/app.py:12');
+    expect(formatLocation('src/app.py', 12, 40)).toBe('src/app.py:12-40');
+    expect(formatLocation('src/app.py', 12, 12)).toBe('src/app.py:12');
+    expect(formatLocation('src/app.py')).toBe('src/app.py');
+    expect(formatLocation('')).toBe('.');
   });
 });

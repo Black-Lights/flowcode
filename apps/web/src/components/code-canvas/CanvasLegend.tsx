@@ -1,0 +1,84 @@
+import {
+  EDGE_KIND_HEAD,
+  LEGEND_EDGE_KINDS,
+  LEGEND_NODE_KINDS,
+  NODE_KIND_WORD,
+} from '../../lib/code-node-style';
+
+import { BlockShape } from './BlockShape';
+import { wireHeadId } from './WireHeads';
+
+const COLUMN = 'grid grid-cols-[auto_1fr] content-start items-center gap-x-2.5 gap-y-1.5';
+
+interface CanvasLegendProps {
+  readonly open: boolean;
+  readonly onToggle: (open: boolean) => void;
+}
+
+/**
+ * The key to the drawing. Each entry shows the symbol itself: the outline of each kind of
+ * block, a wire of each certainty, and the arrowhead of each kind of edge.
+ */
+export const CanvasLegend = ({ open, onToggle }: CanvasLegendProps) => {
+  return (
+    <details
+      open={open}
+      onToggle={(event) => {
+        onToggle(event.currentTarget.open);
+      }}
+      className="rounded-[2px] border border-cc-rule bg-cc-sheet text-cc-ink-2"
+    >
+      <summary className="cursor-pointer select-none px-2.5 py-1 text-cc-ink">Legend</summary>
+      <div className="flex gap-5 border-t border-cc-rule px-2.5 py-2">
+        <div className={COLUMN}>
+          {LEGEND_NODE_KINDS.map((kind) => (
+            <LegendRow
+              key={kind}
+              label={kind === 'function' ? 'function or method' : NODE_KIND_WORD[kind]}
+            >
+              <BlockShape kind={kind} className="h-[18px] w-[44px]" />
+            </LegendRow>
+          ))}
+        </div>
+        <div className={COLUMN}>
+          <LegendRow label="exact: followed through the code">
+            <Wire guessed={false} head={null} />
+          </LegendRow>
+          <LegendRow label="guessed: matched by name, may be wrong">
+            <Wire guessed head={null} />
+          </LegendRow>
+          {LEGEND_EDGE_KINDS.map((kind) => (
+            <LegendRow key={kind} label={kind}>
+              <Wire guessed={false} head={wireHeadId(EDGE_KIND_HEAD[kind], false)} />
+            </LegendRow>
+          ))}
+        </div>
+      </div>
+    </details>
+  );
+};
+
+const LegendRow = ({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: React.ReactNode;
+}) => (
+  <>
+    <span className="flex w-[44px] items-center justify-center">{children}</span>
+    <span>{label}</span>
+  </>
+);
+
+const Wire = ({ guessed, head }: { readonly guessed: boolean; readonly head: string | null }) => (
+  <svg aria-hidden width="44" height="14" viewBox="0 0 44 14">
+    <path
+      d="M 1 7 H 42"
+      className="cc-wire"
+      data-guessed={guessed}
+      strokeWidth="1.6"
+      {...(head === null ? {} : { markerEnd: `url(#${head})` })}
+    />
+  </svg>
+);

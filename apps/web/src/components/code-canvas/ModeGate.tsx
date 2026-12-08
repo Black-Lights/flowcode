@@ -4,6 +4,7 @@ import { APP_MODE } from '@flowcode/types';
 import type { AppMode } from '@flowcode/types';
 
 import { createCodeApi } from '../../lib/code-api';
+import { MODE_STORAGE_KEY } from '../../lib/code-theme';
 
 // Loaded only in local mode, so the hosted app does not download the code canvas.
 const CodeCanvasShell = lazy(() =>
@@ -17,6 +18,20 @@ const CodeCanvasShell = lazy(() =>
 interface ModeGateProps {
   /** The hosted app: login and the pipeline builder. */
   readonly children: React.ReactNode;
+}
+
+/**
+ * Remembers the mode for the next visit: `index.html` reads it before the first paint, so
+ * a page last opened in local mode starts on the canvas's own ground.
+ */
+function rememberMode(mode: AppMode): void {
+  if (mode === APP_MODE.LOCAL) document.documentElement.setAttribute('data-mode', mode);
+  else document.documentElement.removeAttribute('data-mode');
+  try {
+    window.localStorage.setItem(MODE_STORAGE_KEY, mode);
+  } catch {
+    // Storage can be blocked; the next visit then starts on the default ground.
+  }
 }
 
 // ============================================================
@@ -37,24 +52,28 @@ export const ModeGate = ({ children }: ModeGateProps) => {
       .then((health) => health.mode)
       .catch((): AppMode => APP_MODE.CLOUD)
       .then((found) => {
-        if (!cancelled) setMode(found);
+        if (cancelled) return;
+        rememberMode(found);
+        setMode(found);
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  if (mode === null) return <Splash text="Starting…" />;
+  // The answer comes from this machine in a few milliseconds: until then the page keeps
+  // the ground index.html gave it, with nothing drawn on it.
+  if (mode === null) return null;
   if (mode === APP_MODE.CLOUD) return <>{children}</>;
   return (
-    <Suspense fallback={<Splash text="Loading the code canvas…" />}>
+    <Suspense
+      fallback={
+        <p role="status" className="cc flex h-dvh items-center justify-center text-cc-ink-2">
+          Loading the code canvas
+        </p>
+      }
+    >
       <CodeCanvasShell />
     </Suspense>
   );
 };
-
-const Splash = ({ text }: { readonly text: string }) => (
-  <div className="flex min-h-screen items-center justify-center bg-surface text-sm text-secondary">
-    {text}
-  </div>
-);

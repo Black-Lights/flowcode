@@ -5,6 +5,23 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FlowCode</title>
+    <script>
+      // Runs before the first paint: the stored theme and the last known server mode are
+      // put on <html>, so the page does not flash another theme while the app loads.
+      (function () {
+        try {
+          var theme = localStorage.getItem('flowcode.theme');
+          if (theme === 'light' || theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', theme);
+          }
+          if (localStorage.getItem('flowcode.mode') === 'local') {
+            document.documentElement.setAttribute('data-mode', 'local');
+          }
+        } catch (error) {
+          // Storage can be blocked; the defaults apply.
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

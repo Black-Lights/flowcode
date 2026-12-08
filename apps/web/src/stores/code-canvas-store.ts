@@ -61,6 +61,8 @@ export interface CodeCanvasState {
   levelError: string | null;
   /** Where each block of the loaded level is drawn. */
   positions: Record<string, LevelPosition>;
+  /** Corner points of the edges the layout routed, by lifted edge ID. */
+  routes: Record<string, LevelPosition[]>;
   layoutMode: LayoutMode | null;
 
   /** ID of the selected block of the loaded level, or null. */
@@ -81,8 +83,9 @@ export interface CodeCanvasActions {
   /**
    * Waits for the server's index, then opens a level.
    * @param initialNodeId - The level to open; the project when omitted or unknown.
+   * @param initialSelectId - A block of that level to select.
    */
-  boot: (initialNodeId?: string) => Promise<void>;
+  boot: (initialNodeId?: string, initialSelectId?: string) => Promise<void>;
 }
 
 export type CodeCanvasStore = StoreApi<CodeCanvasState & CodeCanvasActions>;
@@ -97,6 +100,7 @@ const INITIAL: CodeCanvasState = {
   levelLoad: LOAD_STATE.IDLE,
   levelError: null,
   positions: {},
+  routes: {},
   layoutMode: null,
   selectedId: null,
   focus: null,
@@ -191,6 +195,7 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
         set({
           level,
           positions: layout.positions,
+          routes: layout.routes,
           layoutMode: layout.mode,
           levelLoad: LOAD_STATE.READY,
           selectedId,
@@ -213,6 +218,8 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
         const pinned = level.blocks.every((block) => saved[block.node.id] !== undefined);
         set({
           positions: merged,
+          // A route is only right for the positions it was computed with.
+          routes: {},
           level: { ...level, positions: saved },
           layoutMode: pinned ? LAYOUT_MODE.SAVED : get().layoutMode,
         });
@@ -227,7 +234,12 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
       const cleared: LevelView = { ...level, positions: {} };
       const layout = await deps.layout(cleared);
       if (get().level?.container.id !== levelId) return;
-      set({ level: cleared, positions: layout.positions, layoutMode: layout.mode });
+      set({
+        level: cleared,
+        positions: layout.positions,
+        routes: layout.routes,
+        layoutMode: layout.mode,
+      });
     };
 
     const reindex = async (): Promise<void> => {
@@ -288,10 +300,10 @@ export function createCodeCanvasStore(deps: CodeCanvasDeps): CodeCanvasStore {
         }
       },
 
-      boot: async (initialNodeId) => {
+      boot: async (initialNodeId, initialSelectId) => {
         const status = await waitForIndex();
         if (!status || status.summary === null) return;
-        await openLevel(initialNodeId ?? status.rootId);
+        await openLevel(initialNodeId ?? status.rootId, initialSelectId);
         // A link to a node that no longer exists falls back to the project.
         if (
           get().levelLoad === LOAD_STATE.ERROR &&

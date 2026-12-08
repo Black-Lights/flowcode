@@ -2,11 +2,14 @@ import { Suspense, lazy, useState } from 'react';
 
 import type { CallStats, CodeNode } from '@flowcode/types';
 
-import { NODE_KIND_STYLE, formatCount } from '../../lib/code-node-style';
+import { usePersistentState } from '../../hooks/use-persistent-state';
+import { NODE_KIND_WORD, formatCount, formatLocation } from '../../lib/code-node-style';
+import type { ResolvedTheme } from '../../lib/code-theme';
 import { useCodeCanvas } from '../../stores/code-canvas-runtime';
 import { LOAD_STATE } from '../../stores/code-canvas-store';
 
 import { NodeLinks } from './NodeLinks';
+import { BUTTON } from './controls';
 
 // Monaco is large: load it only when a node with code is first shown.
 const CodePanel = lazy(() =>
@@ -15,68 +18,89 @@ const CodePanel = lazy(() =>
 
 const TAB = { CODE: 'code', OUTGOING: 'outgoing', INCOMING: 'incoming' } as const;
 type Tab = (typeof TAB)[keyof typeof TAB];
+const TABS: readonly Tab[] = Object.values(TAB);
+const isTab = (value: unknown): value is Tab => TABS.includes(value as Tab);
+
+interface NodePanelProps {
+  readonly theme: ResolvedTheme;
+}
 
 /**
  * The side panel. It describes the node in focus (the selected block, or the open level's
- * own node when nothing is selected): its ID, its call counts, its code, and the edges
- * that cross its boundary.
+ * own node when nothing is selected): its name and place, its call counts, its code, and
+ * the edges that cross its boundary.
  */
-export const NodePanel = () => {
+export const NodePanel = ({ theme }: NodePanelProps) => {
   const focus = useCodeCanvas((state) => state.focus);
-  const [tab, setTab] = useState<Tab>(TAB.CODE);
+  const [tab, setTab] = usePersistentState<Tab>('flowcode.panelTab', TAB.CODE, isTab);
 
   if (!focus) {
-    return <p className="p-4 text-xs text-tertiary">Open a project to see its code here.</p>;
+    return <p className="p-4 text-cc-ink-2">The code of the open level appears here.</p>;
   }
   if (focus.load === LOAD_STATE.ERROR) {
-    return <p className="p-4 text-xs text-danger">{focus.error}</p>;
+    return (
+      <p role="alert" className="p-4 text-cc-ink">
+        <span className="font-semibold text-cc-redline">This node could not be read. </span>
+        {focus.error}
+      </p>
+    );
   }
   const { details, source } = focus;
   if (!details) {
-    return <p className="p-4 text-xs text-tertiary">Loading…</p>;
+    return (
+      <p role="status" className="p-4 text-cc-ink-2">
+        Reading the node
+      </p>
+    );
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <NodeHeader node={details.node} calls={details.calls} />
 
-      <div role="tablist" className="flex shrink-0 border-b border-default text-xs">
+      <div
+        role="tablist"
+        aria-label="About this node"
+        className="flex shrink-0 border-b border-cc-rule"
+      >
         <TabButton tab={TAB.CODE} current={tab} onSelect={setTab} label="Code" />
         <TabButton
           tab={TAB.OUTGOING}
           current={tab}
           onSelect={setTab}
-          label={`Uses ${formatCount(details.outgoing.total)}`}
+          label={`Uses (${formatCount(details.outgoing.total)})`}
         />
         <TabButton
           tab={TAB.INCOMING}
           current={tab}
           onSelect={setTab}
-          label={`Used by ${formatCount(details.incoming.total)}`}
+          label={`Used by (${formatCount(details.incoming.total)})`}
         />
       </div>
 
-      <div className="min-h-0 flex-1">
+      <div role="tabpanel" className="min-h-0 flex-1">
         {tab === TAB.CODE &&
           (source ? (
-            <Suspense fallback={<p className="p-4 text-xs text-tertiary">Loading the editor…</p>}>
-              <CodePanel source={source} />
+            <Suspense fallback={<p className="p-4 text-cc-ink-2">Loading the code view</p>}>
+              <CodePanel source={source} theme={theme} />
             </Suspense>
           ) : (
-            <p className="p-4 text-xs leading-relaxed text-tertiary">
-              A {NODE_KIND_STYLE[details.node.kind].label} has no code of its own. Double-click a
-              block to go inside it, or select a file, class or function to read it here.
+            <p className="max-w-prose p-4 text-cc-ink-2">
+              A {NODE_KIND_WORD[details.node.kind]} has no code of its own. Double-click a block to
+              go inside it, or select a file, class or function to read it here.
             </p>
           ))}
         {tab === TAB.OUTGOING && (
           <NodeLinks
             links={details.outgoing}
+            heading="Uses"
             emptyText="Nothing inside it calls, imports or extends code outside it."
           />
         )}
         {tab === TAB.INCOMING && (
           <NodeLinks
             links={details.incoming}
+            heading="Used by"
             emptyText="No code outside it calls, imports or extends it."
           />
         )}
@@ -96,48 +120,49 @@ const NodeHeader = ({
   readonly node: CodeNode;
   readonly calls: CallStats | null;
 }) => {
-  const style = NODE_KIND_STYLE[node.kind];
   const [copied, setCopied] = useState(false);
   const copyId = (): void => {
     void navigator.clipboard.writeText(node.id).then(() => {
       setCopied(true);
       setTimeout(() => {
         setCopied(false);
-      }, 1200);
+      }, 1500);
     });
   };
+  const place =
+    node.kind === 'project'
+      ? null
+      : formatLocation(node.path, node.range?.startLine, node.range?.endLine);
 
   return (
-    <div className="shrink-0 border-b border-default px-3 py-2">
-      <div className="flex items-baseline gap-2">
-        <span
-          className="text-[10px] font-semibold uppercase tracking-wide"
-          style={{ color: style.color }}
-        >
-          {style.label}
-        </span>
-        <span className="truncate font-mono text-sm font-semibold text-primary">{node.label}</span>
-        {node.range && (
-          <span className="shrink-0 text-[11px] text-tertiary">
-            L{node.range.startLine}–{node.range.endLine}
-          </span>
+    <div className="shrink-0 border-b border-cc-rule px-3 py-2.5">
+      <h2 className="truncate font-cc-code text-[16px] font-semibold text-cc-ink">{node.label}</h2>
+      <p className="mt-0.5 truncate text-cc-ink-2">
+        {NODE_KIND_WORD[node.kind]}
+        {place !== null && (
+          <>
+            {node.kind === 'folder' || node.kind === 'file' ? ' at ' : ' in '}
+            <span className="font-cc-code">{place}</span>
+          </>
         )}
+      </p>
+
+      <div className="mt-2 flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate font-cc-code text-cc-ink-2" title={node.id}>
+          {node.id}
+        </code>
+        <button type="button" onClick={copyId} className={`${BUTTON} shrink-0`}>
+          {copied ? 'Copied' : 'Copy ID'}
+        </button>
       </div>
-      <button
-        type="button"
-        onClick={copyId}
-        title="Copy the node ID"
-        className="mt-1 block w-full truncate rounded bg-surface-tertiary/60 px-1.5 py-0.5 text-left font-mono text-[11px] text-secondary hover:bg-surface-tertiary"
-      >
-        {copied ? 'Copied' : node.id}
-      </button>
+
       {calls && calls.total > 0 && (
-        <p className="mt-1.5 text-[11px] text-tertiary">
-          {formatCount(calls.total)} call sites: {formatCount(calls.resolved)} with an edge,{' '}
-          <span className={calls.ambiguous > 0 ? 'font-semibold text-warning' : ''}>
-            {formatCount(calls.ambiguous)} unresolved
-          </span>
-          , {formatCount(calls.unmatched)} outside the project
+        <p className="mt-2 text-cc-ink-2">
+          {formatCount(calls.total)} call sites: {formatCount(calls.resolved)} have an edge,{' '}
+          <span className={calls.ambiguous > 0 ? 'font-semibold text-cc-redline' : ''}>
+            {formatCount(calls.ambiguous)} are unresolved
+          </span>{' '}
+          and {formatCount(calls.unmatched)} go outside the project.
         </p>
       )}
     </div>
@@ -154,20 +179,24 @@ const TabButton = ({
   readonly current: Tab;
   readonly onSelect: (tab: Tab) => void;
   readonly label: string;
-}) => (
-  <button
-    type="button"
-    role="tab"
-    aria-selected={tab === current}
-    onClick={() => {
-      onSelect(tab);
-    }}
-    className={`px-3 py-1.5 ${
-      tab === current
-        ? 'border-b-2 border-accent-primary text-primary'
-        : 'border-b-2 border-transparent text-secondary hover:text-primary'
-    }`}
-  >
-    {label}
-  </button>
-);
+}) => {
+  const active = tab === current;
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={() => {
+        onSelect(tab);
+      }}
+      // The open tab is the one whose ground continues into the panel below it.
+      className={`-mb-px border border-b-0 px-3 py-1.5 ${
+        active
+          ? 'border-cc-rule bg-cc-sheet font-semibold text-cc-ink'
+          : 'border-transparent text-cc-ink-2 hover:bg-cc-wash hover:text-cc-ink'
+      }`}
+    >
+      {label}
+    </button>
+  );
+};

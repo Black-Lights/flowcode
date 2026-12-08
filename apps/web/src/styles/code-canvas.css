@@ -1,0 +1,215 @@
+/* ============================================================
+   Code canvas: design tokens and the few rules utilities cannot say.
+
+   The canvas is drawn as an engineering drawing of the code. The two themes are the two
+   ways such drawings were reproduced: a whiteprint (dark blue lines on white paper) and a
+   blueprint (pale lines on Prussian blue). Three roles carry every colour:
+
+     ink      what is known for certain: text, block outlines, exact edges
+     pencil   what is provisional: guessed edges, secondary notes
+     redline  what needs a look: unresolved calls, failures
+
+   One more colour, literal, exists only inside the code panel, for strings and numbers.
+
+   The reasons and the sources are in docs/CODE_CANVAS_DESIGN.md.
+
+   The light values are set with no condition, so they exist for a visitor who has made
+   no choice. Dark applies when the system asks for it and no choice is stored, or when
+   dark was chosen.
+   ============================================================ */
+
+.cc {
+  --cc-paper: #f1f4f9;
+  --cc-sheet: #fbfcfe;
+  --cc-wash: #e4e9f2;
+  --cc-rule: #b9c3d6;
+  --cc-ink: #16245a;
+  --cc-ink-2: #36456f;
+  --cc-pencil: #5b6781;
+  --cc-redline: #b3261e;
+  --cc-literal: #7a4e00;
+
+  --cc-font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* The same stack the code panel uses, so a name on a block and in the editor match. */
+  --cc-font-code:
+    'Cascadia Code', 'Cascadia Mono', Consolas, 'SF Mono', Menlo, ui-monospace, monospace;
+
+  color-scheme: light;
+  background-color: var(--cc-paper);
+  color: var(--cc-ink);
+  font-family: var(--cc-font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .cc {
+    --cc-paper: #0e2746;
+    --cc-sheet: #133258;
+    --cc-wash: #1c406d;
+    --cc-rule: #34588a;
+    --cc-ink: #e7eef9;
+    --cc-ink-2: #c0d0e6;
+    --cc-pencil: #9bb0cc;
+    --cc-redline: #ffa294;
+    --cc-literal: #f2c879;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] .cc {
+  --cc-paper: #0e2746;
+  --cc-sheet: #133258;
+  --cc-wash: #1c406d;
+  --cc-rule: #34588a;
+  --cc-ink: #e7eef9;
+  --cc-ink-2: #c0d0e6;
+  --cc-pencil: #9bb0cc;
+  --cc-redline: #ffa294;
+  --cc-literal: #f2c879;
+  color-scheme: dark;
+}
+
+/* Before React runs: a page last opened in local mode starts on paper, not on the
+   pipeline builder's dark surface. index.html sets data-mode from the stored value. */
+:root[data-mode='local'] body {
+  background-color: #f1f4f9;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-mode='local']:not([data-theme]) body {
+    background-color: #0e2746;
+  }
+}
+:root[data-mode='local'][data-theme='dark'] body {
+  background-color: #0e2746;
+}
+
+/* ── Focus: one ring, on everything that takes focus ── */
+.cc :focus-visible {
+  outline: 2px solid var(--cc-ink);
+  outline-offset: 2px;
+}
+
+/* ── Blocks ── */
+.cc-block-outline {
+  fill: var(--cc-sheet);
+  stroke: var(--cc-ink);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.cc-block-detail {
+  fill: none;
+  stroke: var(--cc-ink);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+.cc-block:hover .cc-block-outline {
+  stroke-width: 2.25;
+}
+/* A picked block is marked with a wash and a heavier outline, never with a stripe. */
+.cc-block[data-selected='true'] .cc-block-outline {
+  fill: var(--cc-wash);
+  stroke-width: 3;
+}
+
+/* ── Wires ── */
+.cc-wire {
+  fill: none;
+  stroke: var(--cc-ink);
+}
+.cc-wire[data-guessed='true'] {
+  stroke: var(--cc-pencil);
+  stroke-dasharray: 7 5;
+}
+.cc-head-ink {
+  fill: var(--cc-ink);
+  stroke: var(--cc-ink);
+}
+.cc-head-pencil {
+  fill: var(--cc-pencil);
+  stroke: var(--cc-pencil);
+}
+.cc-head-open {
+  fill: none;
+}
+.cc-head-hollow {
+  fill: var(--cc-paper);
+}
+
+/* At this zoom a count on a wire is a few pixels tall: it is noise, so it is not drawn. */
+.cc-canvas[data-far='true'] .cc-wire-label {
+  display: none;
+}
+
+/* ── React Flow chrome, restated in the canvas's own tokens ── */
+.cc .react-flow__background {
+  background-color: var(--cc-paper) !important;
+}
+.cc .react-flow__controls {
+  background-color: var(--cc-sheet);
+  border: 1px solid var(--cc-rule);
+  border-radius: 2px;
+  box-shadow: none;
+}
+.cc .react-flow__controls button {
+  background-color: var(--cc-sheet);
+  color: var(--cc-ink);
+  border-bottom: 1px solid var(--cc-rule);
+  width: 30px;
+  height: 30px;
+}
+.cc .react-flow__controls button:hover {
+  background-color: var(--cc-wash);
+  color: var(--cc-ink);
+}
+.cc .react-flow__minimap {
+  background-color: var(--cc-sheet) !important;
+  border: 1px solid var(--cc-rule);
+  border-radius: 2px;
+}
+.cc .react-flow__minimap-node {
+  fill: var(--cc-pencil);
+  stroke: none;
+}
+.cc .react-flow__minimap-mask {
+  fill: var(--cc-paper);
+  fill-opacity: 0.75;
+}
+.cc .react-flow__node {
+  cursor: default;
+}
+
+/* ── The lines of the node in focus, in the code panel ── */
+.cc .code-panel-range {
+  background-color: color-mix(in srgb, var(--cc-ink) 9%, transparent);
+}
+.cc .code-panel-range-gutter {
+  background-color: var(--cc-ink);
+  width: 3px !important;
+  margin-left: 3px;
+}
+
+/* ── Link tables: real columns, the path scrolls inside its own cell ── */
+.cc-links {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.cc-links th {
+  position: sticky;
+  top: 0;
+  background-color: var(--cc-sheet);
+  text-align: left;
+  font-weight: 600;
+  color: var(--cc-ink-2);
+  border-bottom: 1px solid var(--cc-rule);
+  padding: 6px 12px;
+}
+.cc-links td {
+  border-bottom: 1px solid color-mix(in srgb, var(--cc-rule) 55%, transparent);
+  padding: 0;
+  vertical-align: top;
+}
+.cc-links tr:hover td {
+  background-color: var(--cc-wash);
+}

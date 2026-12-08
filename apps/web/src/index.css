@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './styles/code-canvas.css';
 
 /* ============================================================
    FlowCode Design Tokens — Dark Theme (VS Code–inspired)
@@ -31,6 +32,23 @@
   --color-success: var(--fc-success);
   --color-warning: var(--fc-warning);
   --color-danger: var(--fc-danger);
+}
+
+/* ── Code canvas (local mode). Values and reasons: styles/code-canvas.css ──
+   `inline` makes each utility use the canvas token itself. The tokens are set on the
+   canvas root, not on :root, so a theme variable that pointed at them from :root would
+   be empty. */
+@theme inline {
+  --color-cc-paper: var(--cc-paper);
+  --color-cc-sheet: var(--cc-sheet);
+  --color-cc-wash: var(--cc-wash);
+  --color-cc-rule: var(--cc-rule);
+  --color-cc-ink: var(--cc-ink);
+  --color-cc-ink-2: var(--cc-ink-2);
+  --color-cc-pencil: var(--cc-pencil);
+  --color-cc-redline: var(--cc-redline);
+  --font-cc-ui: var(--cc-font-ui);
+  --font-cc-code: var(--cc-font-code);
 }
 
 :root {
@@ -105,14 +123,4 @@ body {
 
 .react-flow__controls button svg {
   fill: currentColor;
-}
-
-/* ── Code canvas: the lines of the node in focus, in the read-only code panel ── */
-.code-panel-range {
-  background-color: rgba(137, 180, 250, 0.09);
-}
-
-.code-panel-range-gutter {
-  border-left: 3px solid var(--fc-accent-primary);
-  margin-left: 3px;
 }
