@@ -2,7 +2,8 @@
 
 Turns a project folder into a `CodeGraph`: a hierarchy of project, folders, files, classes,
 functions and methods, connected by `imports`, `calls` and `inherits` edges. Headless, with a
-CLI. Python only for now; the parser is tree-sitter compiled to WASM, so nothing is built
+CLI. It reads Python, JavaScript and TypeScript (`.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`,
+`.tsx`, `.mts`, `.cts`); the parser is tree-sitter compiled to WASM, so nothing is built
 natively.
 
 The graph is derived from the files and never stored as a second copy. The same folder gives
@@ -63,6 +64,8 @@ are left out, edges with one end outside the container are counted on the block
 | method                  | `py:shop/cart.py::Cart.total` |
 | nested function         | `py:a.py::outer.inner`        |
 | second `f` in one scope | `py:a.py::f~2`                |
+| TypeScript file         | `ts:src/cart.ts`              |
+| JavaScript method       | `js:src/cart.js::Cart.total`  |
 
 IDs are derived from the path and the qualified name, so they change when a file is moved or a
 symbol renamed. Every node carries a `hash` of its source text so that a later graph diff can
@@ -96,11 +99,53 @@ Calls that get no edge are counted, not lost. Every file, class, function and me
 - `ambiguous`: the project defines that name but the target could not be chosen. Dropped.
 - `unmatched`: no project definition has that name (builtins, third-party code, parameters).
 
+## JavaScript and TypeScript
+
+The two languages are one family: a `.ts` file can import a `.js` file and the other way
+round. Names are never matched across families, so a Python call is not linked to a
+TypeScript method of the same name.
+
+A definition is a function or class declaration, a variable whose value is a function or a
+class (`const f = () => {}`), a method, accessor or constructor with a body, and a class field
+or an object-literal property whose value is a function. A function on an object literal
+(`{ run() {} }`) is a child of the definition it is written in and can only be reached through
+a value (`service.run()`), never by its bare name. Interfaces, type aliases, overload
+signatures and `.d.ts` files give no nodes.
+
+A call site is a call, a `new`, a JSX element whose tag is a component (`<Panel />` calls
+`Panel`), and a decorator written without parentheses. A call belongs to the innermost
+enclosing definition; a function with no name of its own (a callback) passes its calls to the
+definition it is written in.
+
+An import specifier is resolved to a project file by:
+
+- a relative path, with the extension and `index` rules (`./x.js` in TypeScript means `x.ts`);
+- an alias from the nearest `tsconfig.json` with `paths` or `baseUrl` (a relative `extends` is
+  followed);
+- the name of a package of the same repository, to its entry. A `main` that points into a
+  build folder (`dist/index.js`) is read as the source of the same name (`src/index.ts`).
+
+`import type`, re-exports (`export { a } from`, `export * from`), `require('m')` and
+`import('m')` with a literal name all count as imports. Everything else (`react`, `node:fs`)
+is listed in `externalImports`.
+
+What differs from Python in resolution:
+
+- `this.method()` and `super.method()` are looked up on the class and its bases; `super()`
+  reaches the constructor the base class writes, or the base class itself.
+- A class member is never a bare name, so `helper()` inside a method means a function of the
+  module, not a method called `helper`.
+- When one scope defines a name more than once (two test blocks that each declare `const x`),
+  a call means the nearest definition written before it, not the last one.
+- `console.log()`, `Math.max()`, `setTimeout()` and the other names JavaScript provides are
+  known, so they are never matched to a project method that happens to share the name.
+
 ## Checking against a real repository
 
-`scripts/` holds three Python scripts that compare a graph with Python's own `ast` module
-and check where its edges point. See `scripts/README.md` for how to run them and the result
-on a 1,296-file repository.
+`scripts/` holds scripts that compare a graph with an independent parser and check where its
+edges point: Python's own `ast` module for Python, the TypeScript compiler (its parser, and
+its type checker for edges) for JavaScript and TypeScript. See `scripts/README.md` for how to
+run them and for the results on a 1,296-file Python repository and on this repository.
 
 ## Known limits
 
@@ -109,6 +154,13 @@ on a 1,296-file repository.
 - A definition's range includes comment lines that trail its body at the body's indentation,
   where Python's `ast` ends at the last statement.
 - `.pyi` stubs are not indexed. Files over 2 MB are skipped and reported in `diagnostics`.
+- JavaScript and TypeScript: a method call on a value is resolved by name only, so
+  `const cache = createCache(); cache.get()` gets no edge when `get` is a common name. On this
+  repository that is most of the 2% of calls the type checker resolves and the graph does not.
+- JavaScript and TypeScript: a function passed by reference (`onClick={handleClick}`,
+  `items.map(format)`) is not a call and gets no edge. `Foo.prototype.bar = function () {}` and
+  `module.exports.x = function () {}` are not definitions. A `this` inside an object-literal
+  method is read as the enclosing class's `this`.
 
 ## Layout
 
@@ -118,12 +170,16 @@ src/
   scan/                   file discovery, default ignores and .gitignore
   parse/                  tree-sitter setup, byte offsets, hashing
   languages/language.ts   FileFacts: what one file says on its own
-  languages/python/       extraction, module resolution, builtin names
-  resolve/                symbol tables, then imports, calls and inherits edges
+  languages/shared.ts     ranges, signatures and diagnostics, for every extractor
+  languages/python/       extraction, module resolution, builtin names, rules
+  languages/ecmascript/   the same for JavaScript and TypeScript, plus package.json and tsconfig
+  resolve/                symbol tables, then imports, calls and inherits edges; what differs
+                          between languages comes from each family's LanguageRules
   graph/                  graph assembly, queries, and levels with lifted edges
   cli/                    the flowcode command
 fixtures/sample-project/  a small Python project the integration tests index
-scripts/                  checks of a whole real repository against Python's ast
+scripts/                  checks of a whole real repository against Python's ast and the
+                          TypeScript compiler
 ```
 
 Extraction is per file and knows nothing about other files; resolution is a second pass over

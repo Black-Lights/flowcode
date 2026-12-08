@@ -358,6 +358,36 @@ compiler API) on a whole real repo, with the scripts kept next to the Python one
 Done when `flowcode index .` is correct on FlowCode itself and `flowcode query callers
 <id>` answers code-structure questions about this repo.
 
+_Status: done 2026-12-08 on `feat/code-canvas`. Details in `packages/indexer/README.md`;
+the checks are repeatable with `packages/indexer/scripts/compare_with_tsc.mjs` and
+`check_edges_with_tsc.mjs`._
+
+- **Split first.** `resolve/` no longer names a language. Each family (Python; JavaScript
+  and TypeScript together) supplies a `LanguageRules`: what `self` is called, whether a
+  class body is a scope, the built-in names, how an import finds its file and what it
+  binds. Names are only matched inside one family.
+- **What is a block.** Function and class declarations, variables holding a function or a
+  class, methods, class fields and object-literal properties holding a function. A JSX
+  element counts as a call to its component.
+- **Module resolution.** Relative paths with the extension and index rules, `tsconfig`
+  `paths` and `baseUrl`, and workspace package names, where a `main` in a build folder is
+  read as the source of the same name.
+- **Checked on FlowCode itself** (364 JS/TS files) against the TypeScript compiler:
+  all 1,153 definitions identical in kind, name and lines; all 20,568 call sites in the
+  same scope; all 1,311 import statements accounted for. With the type checker: 891 of
+  891 project imports resolve to the same file, 17 of 17 `extends` agree, none of 1,330
+  exact call edges is contradicted (1,274 confirmed, 54 in files no tsconfig covers, 2
+  unverifiable), and of 232 heuristic call edges it could judge, 228 are right (98.3%).
+  The graph has the edge for 4,126 of the 4,203 call sites the checker resolves to a
+  project definition (98.2%).
+- **Speed.** Indexing this repository takes about 0.9 s; a query from a saved graph about
+  1.1 s, most of it starting Node.
+- **`flowcode query` is now the way to navigate this repository**, with Graphify as the
+  fallback (section 7).
+- **Left for later:** following the type of a local value (`const cache = createCache();
+cache.get()`), which is most of the 77 missed call sites, and `references` edges for
+  functions passed by reference.
+
 **Step 4 - Editor, terminal, live updates.**
 Monaco per block with save; xterm.js + node-pty; chokidar + incremental re-index + graph
 diff stream; change highlights. Cache per-file facts by file hash first, so a re-index

@@ -96,13 +96,29 @@ Code is the single source of truth; the graph is derived. Every user action must
 typed command usable by agents.
 
 Progress on `feat/code-canvas`: Step 0 (Graphify), Step 1 (Python indexer,
-`packages/indexer`, `pnpm flowcode index|query`) and Step 2 (local mode and the drill-down
-canvas) done 2026-12-08. Next is the first Step 2 follow-up in the plan (boundary pins for
-edges that leave a level), then Step 3 (JS/TS indexing, moved ahead of the editor step).
-The branch has 1,383 tests (types 124, indexer 180, api 225, web 354, the rest unchanged);
+`packages/indexer`, `pnpm flowcode index|query`), Step 2 (local mode and the drill-down
+canvas), the UI pass (`docs/CODE_CANVAS_DESIGN.md`) and Step 3 (JS/TS indexing) done
+2026-12-08. Next is the first Step 2 follow-up in the plan (boundary pins for edges that
+leave a level), then Step 4 (editor, terminal, live updates).
+The branch has 1,431 tests (types 124, indexer 228, api 225, web 354, the rest unchanged);
 `main` is still at 1,015.
 
-Running the code canvas on a Python project (the indexer reads Python only until Step 3):
+**For code-structure questions about this repository, use `flowcode query` first** (since
+Step 3 it reads TypeScript, so it reads FlowCode). Save a graph once per session and query
+it; the node reference can be a full ID, the end of one, or a name:
+
+```bash
+pnpm -s flowcode index . --out .flowcode/self-graph.json
+pnpm -s flowcode query callers getLevelView --graph .flowcode/self-graph.json
+pnpm -s flowcode query callees "level-layout.ts::computeLevelLayout" --graph .flowcode/self-graph.json
+pnpm -s flowcode query outline apps/web/src/lib/level-layout.ts --graph .flowcode/self-graph.json
+```
+
+It answers who calls what, what a file defines and imports, and the path between two nodes.
+It does not follow a function passed by reference or the type of a local value. Graphify
+stays as the fallback, and for questions about documents.
+
+Running the code canvas on a project (Python, JavaScript or TypeScript; `.` opens FlowCode itself):
 
 ```bash
 pnpm --filter @flowcode/types build && pnpm --filter @flowcode/indexer build
