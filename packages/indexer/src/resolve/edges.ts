@@ -9,7 +9,6 @@ import type {
 
 import { CALL_RECEIVER } from '../languages/language';
 import type { RawCall } from '../languages/language';
-import { PYTHON_BUILTINS, isCommonMethodName } from '../languages/python/builtins';
 
 import { NAME_STATUS, weakest } from './symbols';
 import type { DefTarget, FileSymbols, ProjectSymbols } from './symbols';
@@ -93,7 +92,7 @@ function addImportEdges(
 ): void {
   for (const { statement, module } of file.imports) {
     if (!module) {
-      const name = '.'.repeat(statement.level) + statement.module;
+      const name = file.rules.externalName(statement);
       const external: ExternalImport = { source: file.id, module: name, line: statement.line };
       externalImports.set(`${file.id}\u0000${name}\u0000${String(statement.line)}`, external);
       continue;
@@ -106,6 +105,7 @@ function addImportEdges(
     add(module.file, module.confidence);
 
     // `from package import submodule` also depends on the submodule's file.
+    if (!file.rules.importsSubmodules) continue;
     for (const { name } of statement.names ?? []) {
       const member = symbols.moduleMember(module, name);
       if (member?.type === 'module') {
@@ -124,12 +124,18 @@ function resolveCall(symbols: ProjectSymbols, file: FileSymbols, call: RawCall):
   if (receiver === CALL_RECEIVER.SUPER) {
     const owner = symbols.enclosingClass(file, scope);
     const inherited = owner && parts.length === 1 ? symbols.classMember(owner, name, true) : null;
-    return inherited ?? dropped(symbols, file, call);
+    if (inherited) return inherited;
+    // `super(...)` with no constructor written in the project: it constructs the base.
+    if (owner && parts.length === 1 && name === file.rules.superCallName) {
+      const [base] = symbols.basesOf(owner);
+      if (base) return base.target;
+    }
+    return dropped(symbols, file, call);
   }
   if (receiver === CALL_RECEIVER.DYNAMIC) return uniqueMethod(symbols, file, call);
 
   const [root] = parts;
-  if ((root === 'self' || root === 'cls') && parts.length >= 2) {
+  if (root !== undefined && file.rules.selfNames.has(root) && parts.length >= 2) {
     const owner = symbols.enclosingClass(file, scope);
     if (owner) {
       // `self.method()` is looked up on the class and its bases. A miss means the method
@@ -141,7 +147,7 @@ function resolveCall(symbols: ProjectSymbols, file: FileSymbols, call: RawCall):
     }
   }
 
-  const resolution = symbols.resolveName(file, scope, parts);
+  const resolution = symbols.resolveName(file, scope, parts, call.line);
   switch (resolution.status) {
     case NAME_STATUS.RESOLVED:
       // Calling a class is instantiating it; calling a module or external name is not
@@ -153,10 +159,14 @@ function resolveCall(symbols: ProjectSymbols, file: FileSymbols, call: RawCall):
       // after it (`parser.parse()`), only the method name is known.
       return parts.length === 1 ? CALL_OUTCOME.UNMATCHED : uniqueMethod(symbols, file, call);
     case NAME_STATUS.UNBOUND:
-      if (parts.length > 1) return uniqueMethod(symbols, file, call);
-      if (PYTHON_BUILTINS.has(name)) return CALL_OUTCOME.UNMATCHED;
+      if (parts.length > 1) {
+        // `console.log()`, `Math.max()`: a method of an object the language provides.
+        if (root !== undefined && file.rules.isGlobalObject(root)) return CALL_OUTCOME.UNMATCHED;
+        return uniqueMethod(symbols, file, call);
+      }
+      if (file.rules.isBuiltinCallable(name)) return CALL_OUTCOME.UNMATCHED;
       // A bare name the file never binds cannot be reached by a name match alone.
-      return symbols.topLevelNamed(name).length > 0
+      return symbols.topLevelNamed(name, file).length > 0
         ? CALL_OUTCOME.AMBIGUOUS
         : CALL_OUTCOME.UNMATCHED;
     case NAME_STATUS.NO_MEMBER:
@@ -180,7 +190,7 @@ function uniqueMethod(symbols: ProjectSymbols, file: FileSymbols, call: RawCall)
   const candidates = symbols.methodsNamed(name, file, call.scope);
   const [only] = candidates;
   if (!only) return CALL_OUTCOME.UNMATCHED;
-  if (candidates.length > 1 || isCommonMethodName(name)) return CALL_OUTCOME.AMBIGUOUS;
+  if (candidates.length > 1 || file.rules.isCommonMethodName(name)) return CALL_OUTCOME.AMBIGUOUS;
   return { ...only, confidence: 'heuristic' };
 }
 

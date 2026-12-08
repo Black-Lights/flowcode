@@ -1,18 +1,6 @@
-import type { EdgeConfidence } from '@flowcode/types';
+import type { ModuleLocation, ResolvedModule } from '../../resolve/rules';
 
 const INIT = '__init__.py';
-
-/** Where a dotted module name points inside the project. */
-export interface ModuleLocation {
-  /** The module's file (`x.py` or `x/__init__.py`), or null for a package with no `__init__.py`. */
-  file: string | null;
-  /** The package folder, when the module is a package. Submodules are looked up here. */
-  packageDir: string | null;
-}
-
-export interface ResolvedModule extends ModuleLocation {
-  confidence: EdgeConfidence;
-}
 
 /**
  * Resolves Python module names to project files from the file layout alone.

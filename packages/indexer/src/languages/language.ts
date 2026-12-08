@@ -16,6 +16,19 @@ export interface FileFacts {
   imports: RawImport[];
   calls: RawCall[];
   diagnostics: RawDiagnostic[];
+  /**
+   * Names the file exports under a name other than the definition's own: `export default
+   * App`, `export { a as b }`. Absent for languages where every module-level name can be
+   * imported as it is.
+   */
+  exports?: RawExport[];
+}
+
+export interface RawExport {
+  /** The name importers use; `default` for a default export. */
+  exported: string;
+  /** The module-level name it stands for. */
+  local: string;
 }
 
 export interface RawDef {
@@ -33,6 +46,11 @@ export interface RawDef {
   bases: RawReference[];
   /** Parameters and assigned names, which shadow outer names. Empty for classes. */
   locals: string[];
+  /**
+   * True for a function that is a property of an object literal (`{ run() {} }`). It can
+   * be called on a value (`service.run()`) but its name is not in scope as a bare name.
+   */
+  property?: boolean;
 }
 
 export interface RawReference {
@@ -69,7 +87,10 @@ export interface RawCall {
 }
 
 export interface RawImport {
-  /** Dotted module, empty for `from . import x`. */
+  /**
+   * The module as the language names it: dotted for Python (empty for `from . import x`),
+   * the specifier string for JavaScript and TypeScript (`./cart`, `@scope/pkg`).
+   */
   module: string;
   /** Leading dots of a relative import; 0 for an absolute import. */
   level: number;
@@ -77,9 +98,14 @@ export interface RawImport {
   names: RawImportedName[] | null;
   /** True for `from module import *`. */
   wildcard: boolean;
-  /** Alias of a plain import (`import a.b as c`). */
+  /** Alias of a plain import (`import a.b as c`) or of a namespace (`import * as ns`). */
   alias: string | null;
   line: number;
+  /**
+   * True when the statement exports what it names without binding it in the file
+   * (`export { a } from './m'`, `export * from './m'`).
+   */
+  reexport?: boolean;
 }
 
 export interface RawImportedName {

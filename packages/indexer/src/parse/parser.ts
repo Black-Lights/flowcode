@@ -3,19 +3,30 @@ import { createRequire } from 'node:module';
 import { Language, Parser } from 'web-tree-sitter';
 import type { Tree } from 'web-tree-sitter';
 
-import type { CodeLanguage } from '@flowcode/types';
-
 import { IndexerError } from '../errors';
 
+/** The grammars the indexer can load. TSX is its own grammar: JSX changes how `<` is read. */
+export const GRAMMAR = {
+  PYTHON: 'python',
+  JAVASCRIPT: 'javascript',
+  TYPESCRIPT: 'typescript',
+  TSX: 'tsx',
+} as const;
+
+export type Grammar = (typeof GRAMMAR)[keyof typeof GRAMMAR];
+
 /** Grammar WASM files, resolved from the installed grammar packages. */
-const GRAMMAR_WASM: Partial<Record<CodeLanguage, string>> = {
+const GRAMMAR_WASM: Record<Grammar, string> = {
   python: 'tree-sitter-python/tree-sitter-python.wasm',
+  javascript: 'tree-sitter-javascript/tree-sitter-javascript.wasm',
+  typescript: 'tree-sitter-typescript/tree-sitter-typescript.wasm',
+  tsx: 'tree-sitter-typescript/tree-sitter-tsx.wasm',
 };
 
 const require = createRequire(import.meta.url);
 
 let runtime: Promise<void> | null = null;
-const grammars = new Map<CodeLanguage, Promise<Language>>();
+const grammars = new Map<Grammar, Promise<Language>>();
 
 /** A parser bound to one language. */
 export interface SourceParser {
@@ -26,16 +37,12 @@ export interface SourceParser {
   parse(text: string): Tree;
 }
 
-function loadGrammar(language: CodeLanguage): Promise<Language> {
-  const cached = grammars.get(language);
+function loadGrammar(grammar: Grammar): Promise<Language> {
+  const cached = grammars.get(grammar);
   if (cached) return cached;
 
-  const wasm = GRAMMAR_WASM[language];
-  if (wasm === undefined) {
-    throw new IndexerError(`No grammar is installed for ${language}`, { language });
-  }
-  const loading = Language.load(require.resolve(wasm));
-  grammars.set(language, loading);
+  const loading = Language.load(require.resolve(GRAMMAR_WASM[grammar]));
+  grammars.set(grammar, loading);
   return loading;
 }
 
@@ -45,7 +52,7 @@ function loadGrammar(language: CodeLanguage): Promise<Language> {
  * @param language - The language to parse.
  * @returns A parser ready to use synchronously.
  */
-export async function createSourceParser(language: CodeLanguage): Promise<SourceParser> {
+export async function createSourceParser(language: Grammar): Promise<SourceParser> {
   runtime ??= Parser.init();
   await runtime;
 

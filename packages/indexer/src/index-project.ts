@@ -5,11 +5,19 @@ import type { CodeDiagnostic, CodeGraph, CodeLanguage } from '@flowcode/types';
 
 import { IndexerError } from './errors';
 import { buildCodeGraph } from './graph/build';
+import { readEcmaProjectConfig } from './languages/ecmascript/config';
+import {
+  createJavaScriptExtractor,
+  createTypeScriptExtractor,
+} from './languages/ecmascript/extract';
 import type { FileFacts, LanguageExtractor } from './languages/language';
 import { createPythonExtractor } from './languages/python/extract';
+import { FAMILY_OF, LANGUAGE_FAMILY } from './resolve/rules';
 import { scanProject } from './scan/scan';
 
 const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+const DECLARATION_FILE = /\.d\.[cm]?ts$/i;
 
 /**
  * Parsing is synchronous. A server that indexes in the background still has to answer
@@ -40,7 +48,12 @@ export async function indexProject(
 
   const extractors = new Map<CodeLanguage, LanguageExtractor>();
   const languageByExtension = new Map<string, CodeLanguage>();
-  for (const extractor of [await createPythonExtractor()]) {
+  const available = await Promise.all([
+    createPythonExtractor(),
+    createJavaScriptExtractor(),
+    createTypeScriptExtractor(),
+  ]);
+  for (const extractor of available) {
     extractors.set(extractor.language, extractor);
     for (const extension of extractor.extensions) {
       languageByExtension.set(extension, extractor.language);
@@ -53,7 +66,8 @@ export async function indexProject(
   let visited = 0;
   for (const file of scanProject(absoluteRoot, { languageByExtension })) {
     const extractor = extractors.get(file.language);
-    if (!extractor) continue;
+    // A declaration file describes code that lives elsewhere: it has no blocks of its own.
+    if (!extractor || DECLARATION_FILE.test(file.path)) continue;
     visited += 1;
     if (visited % FILES_PER_TURN === 0) await nextTurn();
     try {
@@ -76,7 +90,12 @@ export async function indexProject(
     }
   }
 
-  return buildCodeGraph(basename(absoluteRoot), facts, diagnostics);
+  const ecmaPaths = facts
+    .filter((file) => FAMILY_OF[file.language] === LANGUAGE_FAMILY.ECMASCRIPT)
+    .map((file) => file.path);
+  return buildCodeGraph(basename(absoluteRoot), facts, diagnostics, {
+    ecma: readEcmaProjectConfig(absoluteRoot, ecmaPaths),
+  });
 }
 
 /** Resolves after pending I/O callbacks have run. */

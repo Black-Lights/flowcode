@@ -2,6 +2,7 @@
 export { indexProject } from './index-project';
 export type { IndexProjectOptions } from './index-project';
 export { buildCodeGraph } from './graph/build';
+export type { ProjectConfig } from './graph/build';
 
 // Queries
 export {
@@ -37,12 +38,23 @@ export { hashText, prepareSource } from './parse/text';
 
 // Per-file facts, for callers that re-index single files
 export { createPythonExtractor } from './languages/python/extract';
+export {
+  createJavaScriptExtractor,
+  createTypeScriptExtractor,
+} from './languages/ecmascript/extract';
+export { readEcmaProjectConfig } from './languages/ecmascript/config';
+export type {
+  EcmaProjectConfig,
+  PackageManifest,
+  TsConfigPaths,
+} from './languages/ecmascript/config';
 export type {
   FileFacts,
   LanguageExtractor,
   RawCall,
   RawDef,
   RawDiagnostic,
+  RawExport,
   RawImport,
   RawImportedName,
   RawReference,

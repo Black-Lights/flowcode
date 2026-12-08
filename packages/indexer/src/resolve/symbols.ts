@@ -2,11 +2,15 @@ import { createFileNodeId, createSymbolNodeId } from '@flowcode/types';
 import type { EdgeConfidence } from '@flowcode/types';
 
 import type { FileFacts, RawDef, RawImport } from '../languages/language';
+
+import { FAMILY_OF } from './rules';
 import type {
+  Binding,
+  LanguageFamily,
+  LanguageRules,
   ModuleLocation,
-  PythonModuleIndex,
   ResolvedModule,
-} from '../languages/python/modules';
+} from './rules';
 
 /** Key of the module scope in `FileSymbols.members`. */
 const MODULE_SCOPE = '';
@@ -19,13 +23,6 @@ export type Target =
 
 export type DefTarget = Extract<Target, { type: 'def' }>;
 
-/** What an import statement binds a local name to. */
-type Binding =
-  | { type: 'module'; module: ResolvedModule }
-  /** `from module import name`: resolved when used, because it may be a re-export. */
-  | { type: 'member'; module: ResolvedModule; name: string }
-  | { type: 'external' };
-
 export interface ResolvedImport {
   statement: RawImport;
   /** Null when the module is not in the project. */
@@ -34,6 +31,8 @@ export interface ResolvedImport {
 
 export interface FileSymbols {
   facts: FileFacts;
+  /** The rules of the file's language. */
+  rules: LanguageRules;
   /** ID of the file node. */
   id: string;
   defs: Map<string, RawDef>;
@@ -42,8 +41,18 @@ export interface FileSymbols {
    * by name. When a name is defined twice the last one wins, as it does at run time.
    */
   members: Map<string, Map<string, RawDef>>;
+  /** Every definition of a name a scope defines more than once, by `scope\0name`, in source order. */
+  repeated: Map<string, RawDef[]>;
   locals: Map<string, ReadonlySet<string>>;
   bindings: Map<string, Binding>;
+  /** Names importable from the file that it does not bind: `export { a } from './m'`. */
+  reexports: Map<string, Binding>;
+  /** Modules whose every name is importable from the file: `export * from './m'`. */
+  reexportedModules: ResolvedModule[];
+  /** Exported name to the module-level name it stands for: `default`, `export { a as b }`. */
+  exportAliases: Map<string, string>;
+  /** Functions that are properties of object literals, which a value can be called with. */
+  properties: RawDef[];
   imports: ResolvedImport[];
 }
 
@@ -78,7 +87,9 @@ export type NameResolution =
 
 /**
  * Symbol tables for a whole project and the rules for resolving a name to a definition.
- * The scoping rules are Python's.
+ * What differs between languages (scoping, built-in names, how an import finds its file)
+ * comes from each file's `LanguageRules`. Names are only ever matched inside one language
+ * family: a Python call is never linked to a TypeScript method of the same name.
  */
 export class ProjectSymbols {
   readonly files: FileSymbols[];
@@ -88,11 +99,21 @@ export class ProjectSymbols {
   private readonly topLevelByName = new Map<string, DefTarget[]>();
   private readonly bases = new Map<RawDef, ResolvedBase[] | null>();
 
+  /**
+   * @param facts - Facts of every indexed file.
+   * @param rules - The rules of each language family present in the project.
+   */
   constructor(
     facts: readonly FileFacts[],
-    private readonly modules: PythonModuleIndex,
+    private readonly rules: ReadonlyMap<LanguageFamily, LanguageRules>,
   ) {
-    this.files = facts.map(createFileSymbols);
+    this.files = [];
+    for (const file of facts) {
+      const family = FAMILY_OF[file.language];
+      const fileRules = family === undefined ? undefined : rules.get(family);
+      // A file of a language with no rules has nodes but takes no part in resolution.
+      if (fileRules) this.files.push(createFileSymbols(file, fileRules));
+    }
     for (const file of this.files) {
       this.byPath.set(file.facts.path, file);
       this.indexNames(file);
@@ -119,7 +140,9 @@ export class ProjectSymbols {
    * @param scope - Qualified name of the call's innermost enclosing definition, or null.
    */
   methodsNamed(name: string, file: FileSymbols, scope: string | null): DefTarget[] {
-    return (this.methodsByName.get(name) ?? []).filter((method) => {
+    return (this.methodsByName.get(key(file.rules, name)) ?? []).filter((method) => {
+      // A function on an object literal is usually returned from where it is written.
+      if (method.def.property === true) return true;
       const owner = localOwner(method);
       if (owner === null) return true;
       return (
@@ -128,9 +151,9 @@ export class ProjectSymbols {
     });
   }
 
-  /** Functions and classes defined at module level with this name, in any file. */
-  topLevelNamed(name: string): readonly DefTarget[] {
-    return this.topLevelByName.get(name) ?? [];
+  /** Functions and classes defined at module level with this name, in any file of the family. */
+  topLevelNamed(name: string, file: FileSymbols): readonly DefTarget[] {
+    return this.topLevelByName.get(key(file.rules, name)) ?? [];
   }
 
   /**
@@ -138,12 +161,18 @@ export class ProjectSymbols {
    * @param file - The file the name appears in.
    * @param scope - Qualified name of the innermost enclosing definition, or null.
    * @param parts - The dotted name, split.
+   * @param line - The line of the use, for languages where the nearest definition wins.
    */
-  resolveName(file: FileSymbols, scope: string | null, parts: readonly string[]): NameResolution {
+  resolveName(
+    file: FileSymbols,
+    scope: string | null,
+    parts: readonly string[],
+    line?: number,
+  ): NameResolution {
     const [root, ...rest] = parts;
     if (root === undefined) return { status: NAME_STATUS.UNBOUND };
 
-    const start = this.resolveRoot(file, scope, root);
+    const start = this.resolveRoot(file, scope, root, line);
     if (start === NAME_STATUS.UNBOUND) return { status: NAME_STATUS.UNBOUND };
     if (start === NAME_STATUS.SHADOWED) return { status: NAME_STATUS.SHADOWED };
     if (start === NAME_STATUS.OPAQUE) return { status: NAME_STATUS.OPAQUE };
@@ -218,7 +247,7 @@ export class ProjectSymbols {
       return null;
     }
     // A class defined inside a function cannot be a base of a class somewhere else.
-    const candidates = (this.classesByName.get(name) ?? []).filter(
+    const candidates = (this.classesByName.get(key(owner.file.rules, name)) ?? []).filter(
       (candidate) => localOwner(candidate) === null,
     );
     const [only] = candidates;
@@ -266,20 +295,36 @@ export class ProjectSymbols {
   ): Target | null {
     const file = location.file === null ? undefined : this.byPath.get(location.file);
     if (file) {
-      const key = `${file.facts.path}\u0000${name}`;
-      if (seen.has(key)) return null;
-      seen.add(key);
+      const visit = `${file.facts.path}\u0000${name}`;
+      if (seen.has(visit)) return null;
+      seen.add(visit);
 
-      const def = file.members.get(MODULE_SCOPE)?.get(name);
+      // `export default App` and `export { a as b }` name a module-level name of the file.
+      const local = file.exportAliases.get(name) ?? name;
+      const def = file.members.get(MODULE_SCOPE)?.get(local);
       if (def) return { type: 'def', file, def, confidence: 'exact' };
 
-      const binding = file.bindings.get(name);
+      const binding = file.bindings.get(local) ?? file.reexports.get(name);
       const bound = binding ? this.resolveBinding(binding, seen) : null;
       if (bound) return bound;
+
+      for (const module of file.reexportedModules) {
+        const member = this.findModuleMember(module, name, seen);
+        if (member) return withConfidence(member, module.confidence);
+      }
+
+      if (location.packageDir !== null) {
+        const submodule = file.rules.submodule(location.packageDir, name);
+        if (submodule) return { type: 'module', location: submodule, confidence: 'exact' };
+      }
+      return null;
     }
+    // A package with no file of its own: only its submodules can be named.
     if (location.packageDir !== null) {
-      const submodule = this.modules.submodule(location.packageDir, name);
-      if (submodule) return { type: 'module', location: submodule, confidence: 'exact' };
+      for (const rules of this.rules.values()) {
+        const submodule = rules.submodule(location.packageDir, name);
+        if (submodule) return { type: 'module', location: submodule, confidence: 'exact' };
+      }
     }
     return null;
   }
@@ -300,19 +345,21 @@ export class ProjectSymbols {
   /**
    * Resolves the first part of a name through the enclosing scopes. A function sees its
    * own nested definitions and locals, then those of enclosing functions, then the
-   * module. A class body is visible only to code directly inside it, not to its methods.
+   * module. A class body is visible only to code directly inside it, and only in a
+   * language where a class body is a scope; it is never visible to the class's methods.
    */
   private resolveRoot(
     file: FileSymbols,
     scope: string | null,
     name: string,
+    line?: number,
   ): Target | 'unbound' | 'shadowed' | 'opaque' {
     let innermost = true;
     for (let current = scope; current !== null; ) {
       const def = file.defs.get(current);
       if (!def) break;
-      if (def.kind !== 'class' || innermost) {
-        const nested = file.members.get(current)?.get(name);
+      if (def.kind !== 'class' || (innermost && file.rules.classBodyIsScope)) {
+        const nested = definedIn(file, current, name, line);
         if (nested) return { type: 'def', file, def: nested, confidence: 'exact' };
         if (file.locals.get(current)?.has(name) === true) return NAME_STATUS.SHADOWED;
       }
@@ -320,7 +367,7 @@ export class ProjectSymbols {
       current = def.parent;
     }
 
-    const def = file.members.get(MODULE_SCOPE)?.get(name);
+    const def = definedIn(file, MODULE_SCOPE, name, line);
     if (def) return { type: 'def', file, def, confidence: 'exact' };
 
     const binding = file.bindings.get(name);
@@ -332,53 +379,37 @@ export class ProjectSymbols {
     for (const [scope, members] of file.members) {
       for (const def of members.values()) {
         const target: DefTarget = { type: 'def', file, def, confidence: 'exact' };
-        if (def.kind === 'method') push(this.methodsByName, def.name, target);
-        if (def.kind === 'class') push(this.classesByName, def.name, target);
-        if (scope === MODULE_SCOPE) push(this.topLevelByName, def.name, target);
+        if (def.kind === 'method') push(this.methodsByName, key(file.rules, def.name), target);
+        if (def.kind === 'class') push(this.classesByName, key(file.rules, def.name), target);
+        if (scope === MODULE_SCOPE) push(this.topLevelByName, key(file.rules, def.name), target);
       }
+    }
+    for (const def of file.properties) {
+      const target: DefTarget = { type: 'def', file, def, confidence: 'exact' };
+      push(this.methodsByName, key(file.rules, def.name), target);
     }
   }
 
   private bindImports(file: FileSymbols): void {
     for (const statement of file.facts.imports) {
-      const module = this.modules.resolve(file.facts.path, statement.module, statement.level);
+      const module = file.rules.resolveImport(file.facts.path, statement);
       file.imports.push({ statement, module });
-
-      if (statement.names === null) {
-        this.bindPlainImport(file, statement, module);
-        continue;
-      }
-      for (const { name, alias } of statement.names) {
-        file.bindings.set(
-          alias ?? name,
-          module ? { type: 'member', module, name } : { type: 'external' },
-        );
-      }
-      if (statement.wildcard && module) {
-        for (const name of this.publicNames(module)) {
-          file.bindings.set(name, { type: 'member', module, name });
-        }
-      }
+      file.rules.bindImport(statement, module, {
+        bind: (name, binding) => file.bindings.set(name, binding),
+        reexport: (name, binding) => file.reexports.set(name, binding),
+        reexportAll: (source) => file.reexportedModules.push(source),
+        resolve: (name, level) =>
+          file.rules.resolveImport(file.facts.path, {
+            module: name,
+            level,
+            names: null,
+            wildcard: false,
+            alias: null,
+            line: statement.line,
+          }),
+        publicNames: (source) => this.publicNames(source),
+      });
     }
-  }
-
-  /** `import a.b.c` binds `a`; `import a.b.c as m` binds `m` to the module `a.b.c`. */
-  private bindPlainImport(
-    file: FileSymbols,
-    statement: RawImport,
-    module: ResolvedModule | null,
-  ): void {
-    if (statement.alias !== null) {
-      file.bindings.set(
-        statement.alias,
-        module ? { type: 'module', module } : { type: 'external' },
-      );
-      return;
-    }
-    const [top] = statement.module.split('.');
-    if (top === undefined || top === '') return;
-    const root = this.modules.resolve(file.facts.path, top, 0);
-    file.bindings.set(top, root ? { type: 'module', module: root } : { type: 'external' });
   }
 
   /** The names `from module import *` brings in: everything public the module defines or imports. */
@@ -400,30 +431,77 @@ export class ProjectSymbols {
   }
 }
 
-function createFileSymbols(facts: FileFacts): FileSymbols {
+function createFileSymbols(facts: FileFacts, rules: LanguageRules): FileSymbols {
   const defs = new Map<string, RawDef>();
   const members = new Map<string, Map<string, RawDef>>();
   const locals = new Map<string, ReadonlySet<string>>();
+  const repeated = new Map<string, RawDef[]>();
+  const properties: RawDef[] = [];
   for (const def of facts.defs) {
     defs.set(def.qualifiedName, def);
+    if (def.locals.length > 0) locals.set(def.qualifiedName, new Set(def.locals));
+    // A property of an object literal is not a name of the scope it is written in.
+    if (def.property === true) {
+      properties.push(def);
+      continue;
+    }
     const scope = def.parent ?? MODULE_SCOPE;
     let scopeMembers = members.get(scope);
     if (!scopeMembers) {
       scopeMembers = new Map();
       members.set(scope, scopeMembers);
     }
+    const earlier = scopeMembers.get(def.name);
+    if (earlier) {
+      const all = repeated.get(`${scope}\u0000${def.name}`) ?? [earlier];
+      all.push(def);
+      repeated.set(`${scope}\u0000${def.name}`, all);
+    }
     scopeMembers.set(def.name, def);
-    if (def.locals.length > 0) locals.set(def.qualifiedName, new Set(def.locals));
   }
   return {
     facts,
+    rules,
     id: createFileNodeId(facts.language, facts.path),
     defs,
     members,
+    repeated,
     locals,
     bindings: new Map(),
+    reexports: new Map(),
+    reexportedModules: [],
+    exportAliases: new Map((facts.exports ?? []).map((entry) => [entry.exported, entry.local])),
+    properties,
     imports: [],
   };
+}
+
+/**
+ * The definition a bare name means in a scope. When the scope defines the name more than
+ * once, the language decides: the last one, or the nearest one written before the use.
+ */
+function definedIn(
+  file: FileSymbols,
+  scope: string,
+  name: string,
+  line: number | undefined,
+): RawDef | undefined {
+  const last = file.members.get(scope)?.get(name);
+  if (!last || line === undefined || !file.rules.nearestDefinitionWins) return last;
+  const all = file.repeated.get(`${scope}\u0000${name}`);
+  if (!all) return last;
+  // The nearest definition that starts at or before the use; a use before every
+  // definition (a hoisted function) means the first one.
+  let nearest = all[0];
+  for (const def of all) {
+    if (def.range.startLine <= line) nearest = def;
+  }
+  return nearest ?? last;
+}
+
+/** Name indexes are kept per language family. */
+function key(rules: LanguageRules, name: string): string {
+  return `${rules.family}\u0000${name}`;
 }
 
 /**

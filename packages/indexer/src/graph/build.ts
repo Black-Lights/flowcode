@@ -6,10 +6,21 @@ import {
 } from '@flowcode/types';
 import type { CodeDiagnostic, CodeGraph, CodeNode } from '@flowcode/types';
 
+import { EMPTY_ECMA_CONFIG } from '../languages/ecmascript/config';
+import type { EcmaProjectConfig } from '../languages/ecmascript/config';
+import { createEcmaRules } from '../languages/ecmascript/rules';
 import type { FileFacts } from '../languages/language';
-import { PythonModuleIndex } from '../languages/python/modules';
+import { createPythonRules } from '../languages/python/rules';
 import { resolveEdges } from '../resolve/edges';
+import { FAMILY_OF, LANGUAGE_FAMILY } from '../resolve/rules';
+import type { LanguageFamily, LanguageRules } from '../resolve/rules';
 import { ProjectSymbols } from '../resolve/symbols';
+
+/** What the cross-file pass needs besides the facts of the files. */
+export interface ProjectConfig {
+  /** Manifests and path aliases, for JavaScript and TypeScript imports. */
+  ecma?: EcmaProjectConfig;
+}
 
 /**
  * Assembles a code graph from per-file facts. This is the cross-file pass: it builds the
@@ -19,18 +30,26 @@ import { ProjectSymbols } from '../resolve/symbols';
  * @param rootName - Name of the project folder, used as the project node's label.
  * @param files - Facts for every indexed file.
  * @param extraDiagnostics - Problems found before extraction, such as unreadable files.
+ * @param config - Project configuration read beside the files, such as package manifests.
  * @returns A deterministic graph: nodes and edges sorted by ID.
  */
 export function buildCodeGraph(
   rootName: string,
   files: readonly FileFacts[],
   extraDiagnostics: readonly CodeDiagnostic[] = [],
+  config: ProjectConfig = {},
 ): CodeGraph {
   const sorted = [...files].sort((a, b) => compare(a.path, b.path));
-  const modules = new PythonModuleIndex(
-    sorted.filter((file) => file.language === 'python').map((file) => file.path),
-  );
-  const resolved = resolveEdges(new ProjectSymbols(sorted, modules));
+  const pathsOf = (family: LanguageFamily): string[] =>
+    sorted.filter((file) => FAMILY_OF[file.language] === family).map((file) => file.path);
+  const rules = new Map<LanguageFamily, LanguageRules>([
+    [LANGUAGE_FAMILY.PYTHON, createPythonRules(pathsOf(LANGUAGE_FAMILY.PYTHON))],
+    [
+      LANGUAGE_FAMILY.ECMASCRIPT,
+      createEcmaRules(pathsOf(LANGUAGE_FAMILY.ECMASCRIPT), config.ecma ?? EMPTY_ECMA_CONFIG),
+    ],
+  ]);
+  const resolved = resolveEdges(new ProjectSymbols(sorted, rules));
 
   const nodes = new Map<string, CodeNode>();
   nodes.set(PROJECT_NODE_ID, {

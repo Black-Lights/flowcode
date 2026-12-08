@@ -1,7 +1,5 @@
 import type { Node } from 'web-tree-sitter';
 
-import type { SourceRange } from '@flowcode/types';
-
 import { createSourceParser } from '../../parse/parser';
 import type { SourceParser } from '../../parse/parser';
 import { hashText, prepareSource } from '../../parse/text';
@@ -13,13 +11,12 @@ import type {
   LanguageExtractor,
   RawCall,
   RawDef,
-  RawDiagnostic,
   RawImport,
   RawImportedName,
   RawReference,
 } from '../language';
+import { collapse, collectDiagnostics, rangeOf, signatureText } from '../shared';
 
-const MAX_DIAGNOSTICS_PER_FILE = 20;
 const MAX_DECORATOR_LENGTH = 200;
 
 const SCOPE_KIND = {
@@ -259,7 +256,7 @@ class PythonExtraction {
       parent: scope.qualifiedName,
       kind: isClass ? 'class' : scope.kind === SCOPE_KIND.CLASS ? 'method' : 'function',
       name,
-      range: this.rangeOf(rangeNode),
+      range: rangeOf(this.source, rangeNode),
       hash: hashText(this.source.text.slice(rangeNode.startIndex, rangeNode.endIndex)),
       bases,
       locals: [],
@@ -353,46 +350,10 @@ class PythonExtraction {
       line: node.startPosition.row + 1,
     });
   }
-
-  private rangeOf(node: Node): SourceRange {
-    const startLine = node.startPosition.row + 1;
-    const end = node.endPosition;
-    // A node that ends just after a newline ends on the previous line.
-    const endLine = end.column === 0 && end.row + 1 > startLine ? end.row : end.row + 1;
-    return {
-      startLine,
-      endLine,
-      startByte: this.source.byteOffset(node.startIndex),
-      endByte: this.source.byteOffset(node.endIndex),
-    };
-  }
 }
 
 function plainImport(module: string, alias: string | null, line: number): RawImport {
   return { module, level: 0, names: null, wildcard: false, alias, line };
-}
-
-function collapse(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
-/**
- * The text of a parameter list, base list or annotation on one line, as a reader would
- * write it: comments inside it are dropped (a `# noqa` after the opening bracket is not
- * part of the signature), and so are the spaces and the trailing comma that a list
- * spread over several lines leaves just inside its brackets.
- */
-function signatureText(node: Node): string {
-  let text = '';
-  let from = node.startIndex;
-  for (const comment of node.descendantsOfType('comment')) {
-    text += node.text.slice(from - node.startIndex, comment.startIndex - node.startIndex);
-    from = comment.endIndex;
-  }
-  text += node.text.slice(from - node.startIndex);
-  return collapse(text)
-    .replace(/^\(\s+/, '(')
-    .replace(/,?\s*\)$/, ')');
 }
 
 /** Joins the identifiers of a `dotted_name`, ignoring any whitespace around the dots. */
@@ -465,33 +426,4 @@ function addLocals(scope: Scope, target: Node | null): void {
         break;
     }
   }
-}
-
-function collectDiagnostics(root: Node): RawDiagnostic[] {
-  if (!root.hasError) return [];
-
-  const found = new Map<string, RawDiagnostic>();
-  const stack: Node[] = [root];
-  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-    if (found.size >= MAX_DIAGNOSTICS_PER_FILE) break;
-    if (node.isMissing) {
-      add(found, node.startPosition.row + 1, `Syntax error: missing ${node.type}`);
-    } else if (node.isError) {
-      // Do not descend: everything inside an error node is part of the same error.
-      add(found, node.startPosition.row + 1, 'Syntax error');
-    } else {
-      for (const child of node.children) {
-        if (child.hasError || child.isError || child.isMissing) stack.push(child);
-      }
-    }
-  }
-  return [...found.values()].sort((a, b) => a.line - b.line || compare(a.message, b.message));
-}
-
-function add(found: Map<string, RawDiagnostic>, line: number, message: string): void {
-  found.set(`${String(line)}:${message}`, { line, message });
-}
-
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
