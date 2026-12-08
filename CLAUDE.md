@@ -97,10 +97,11 @@ typed command usable by agents.
 
 Progress on `feat/code-canvas`: Step 0 (Graphify), Step 1 (Python indexer,
 `packages/indexer`, `pnpm flowcode index|query`), Step 2 (local mode and the drill-down
-canvas), the UI pass (`docs/CODE_CANVAS_DESIGN.md`) and Step 3 (JS/TS indexing) done
-2026-12-08. Next is the first Step 2 follow-up in the plan (boundary pins for edges that
-leave a level), then Step 4 (editor, terminal, live updates).
-The branch has 1,431 tests (types 124, indexer 228, api 225, web 354, the rest unchanged);
+canvas), the UI pass (`docs/CODE_CANVAS_DESIGN.md`), Step 3 (JS/TS indexing) and the
+large-level work (search, filter, list view, virtual groups) done 2026-12-08. Open: the
+first Step 2 follow-up in the plan (boundary pins for edges that leave a level), and
+Step 4 (editor, terminal, live updates).
+The branch has 1,499 tests (types 131, indexer 255, api 229, web 384, the rest unchanged);
 `main` is still at 1,015.
 
 **For code-structure questions about this repository, use `flowcode query` first** (since

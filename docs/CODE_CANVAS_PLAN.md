@@ -335,6 +335,15 @@ _Status: done 2026-12-08 on `feat/code-canvas`._ Start it with `pnpm canvas <fol
    their labels are not drawn when zoomed out. It is still a wall of 701 blocks; grouping
    them (by prefix, or by what calls what) is the real fix.
 
+   _Done 2026-12-08 (`docs/CODE_CANVAS_DESIGN.md`, section 6a):_ a level above 150 blocks
+   opens as a sortable list; every level has a filter box; Ctrl+K searches the whole
+   project (`GET /search`, the `find` query with loose matching); and a large level is
+   divided into virtual groups with stable IDs (`<node>#prefix:<words>`,
+   `<node>#calls:<block>`), shown as a Groups view and as one extra level per group. The
+   graph and its node IDs are unchanged. New commands: `set-view`, `filter-level`, and
+   `view` on `open-level`. On the 701-method class: 36 groups, the largest 59; grouping
+   takes about 30 ms, a search about 30 ms.
+
 _Done in the UI pass of 2026-12-08 (`docs/CODE_CANVAS_DESIGN.md`):_ the canvas was redrawn
 against the project's design standard (block outlines by kind, ink / pencil / redline, light
 and dark themes); dense levels are laid out in two passes so that guessed edges cannot

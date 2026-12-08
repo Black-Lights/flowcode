@@ -114,6 +114,68 @@ the side panel holds the code of the node in focus, and a bar below holds the in
 - Once the user moves a block, the level is theirs: positions are saved and wires run from
   block to block, because a route is right only for the positions it was computed with.
 
+## 6a. Large levels (added 2026-12-08, second pass)
+
+A level above 150 blocks is not a drawing any more, it is a wall. Four things make it
+usable. Sources looked up first:
+
+| Source                                                                                                                                                                                                                                                                                          | What was taken                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IEC 61082-1, rules for diagrams in electrotechnology: [edition 3 preview](https://www.vde-verlag.de/iec-normen/preview-pdf/info_iec61082-1{ed3.0}b.pdf), [catalogue entry](https://standards.iteh.ai/catalog/standards/iec/129a81b3-4c7b-4bd9-92c1-2e90fd482ca2/iec-61082-1-2014)               | The standard has a clause on boundary frames (7.1.5): a frame drawn round parts that belong together without being one component. The long-dash, short-dash line is the usual way to draw it; the clause's own text was not read.   |
+| Fuzzy finders and their scoring: [zf](https://github.com/natecraddock/zf), [hotfuzz](https://github.com/axelf4/hotfuzz), [NeoMutt's guide](https://docs.neomutt.org/howto/fuzzy-search.html), [a Vim patch on fuzzy matching](https://groups.google.com/g/vim_dev/c/n1IoqeX1jlA/m/Hi_Yl5zIGAAJ) | A match at the start of a word, of a path part or of a camel-case hump counts more; letters close together count more than letters far apart; a shorter candidate wins a tie; the file name matters more than the folders above it. |
+
+- **Search (Ctrl+K, Cmd+K on a Mac).** One box over the whole project, by name and by path.
+  Several words narrow the result. Enter opens the level that draws the chosen block and
+  selects it there. It is a dialog, which the standard lists as something to avoid for
+  dense tasks: this one is on screen for a few seconds and then gone, as the quick-open box
+  of an editor is. It has no shadow; the page behind is veiled with the paper colour.
+- **Filter.** Each level has a box that matches block names. In a drawing the blocks that
+  do not match stay in place and step back, so the picture does not jump; the count is
+  written beside the box. In the list the rows that do not match are left out, because a
+  list has no positions to keep.
+- **List view.** A large level opens as a list: name, kind, lines, used by, unresolved
+  calls, and the group. A click on a heading sorts; a number column starts with the largest.
+  A click selects a row, Enter or a double click opens it, the arrow keys move. The rows are
+  plain elements with `content-visibility: auto`, so the browser skips the ones off screen
+  and no scroll listener is needed. The view switch (Drawing, List, Groups) is on every
+  level; only the default differs by size.
+- **Groups.** A large level is divided into virtual groups (by the first words of the
+  names, or by what calls what; see `packages/indexer/README.md`). The Groups view draws one
+  block per group and a double click opens that group's own level. A group's outline is the
+  one outline that is not a solid line: a boundary frame, because a group is made by the
+  view and is not in the code. In the breadcrumb a group follows a `#`, as in its ID.
+
+Decisions that could look like mistakes:
+
+- **A dense drawing leaves out its thinnest wires.** More than two wires per block cover
+  each other and the blocks. The drawing keeps the heaviest (the smallest count at which no
+  more than two per block remain) and the level bar says how many of how many are drawn.
+  The others are still counted on the blocks and listed in the side panel. On the 36 groups
+  of `DeepAgentsApp`, 63 of 212 wires are drawn, those that stand for 3 edges or more.
+- **Group labels are in the code face.** `on_key_*` is a pattern over identifiers, and
+  `around run_agent` names a block.
+- **Rows are 34 px high**, 44 px on a touch screen. The list is dense data.
+- **The view is in the URL only when it is not the default**, so a link to a level stays
+  short and a large level still opens as a list for whoever follows it.
+
+Rejected:
+
+- **Windowing the list with a scroll listener.** It works, and it is the kind of per-frame
+  script the standard asks to avoid when the browser can do the job.
+- **Showing groups by default for a large level.** The owner asked for the list as the
+  default. Groups are one click away and the way back from a group leads to them.
+- **A group as a node of the graph.** It would change node IDs and parents, which layouts,
+  links and agents key on.
+
+Checked in Chrome on Windows (window 1568 px wide) on `DeepAgentsApp`, 701 methods, in both
+themes: search by initials, by name and by two words; opening a result into a list and into
+a drawing; the filter in the list, in the drawing and in the groups view; sorting; arrow keys
+and Enter in the list; the groups view, a group's level and the way back. The list was also
+opened in frames 390 and 800 px wide: no sideways page scroll. The audit script on the list
+view reports centred text on buttons, the code face on identifiers, and one inset shadow
+that belongs to the code editor. Not checked: a touch screen, a screen reader, the
+reduced-motion path, Lighthouse numbers.
+
 ## 7. Motion
 
 One movement: when a level opens, the view glides to it in 220 ms. It shows where the new

@@ -24,6 +24,8 @@ pnpm flowcode query importers <node>
 pnpm flowcode query outline <node> [--depth n]
 pnpm flowcode query children <node>
 pnpm flowcode query level <node>             # one canvas level: blocks and lifted edges
+pnpm flowcode query level <node> --groups    # a large level as its virtual groups
+pnpm flowcode query level "<node>#prefix:on" # the level of one of those groups
 pnpm flowcode query node <node>
 pnpm flowcode query path <from> <to>
 pnpm flowcode query find <text> [--kind class] [--limit n]
@@ -52,6 +54,46 @@ many are `exact` and `heuristic`; it is a guess only when none is exact. Edges i
 are left out, edges with one end outside the container are counted on the block
 (`external.in`, `external.out`), and each block carries the call stats of everything inside it.
 `getNodeDetails` lists the edges that cross one node's boundary.
+
+### Virtual groups of a large level
+
+A level with more than 150 blocks (`LARGE_LEVEL_BLOCKS`) is also divided into groups, so a
+class with 700 methods can be read a part at a time. `groupLevel` tries two divisions:
+
+- **By name.** Blocks are grouped by the first word of their name (`on_mount` and
+  `_on_key` both start with `on`; `handleKeyDown` starts with `handle`). A group that is
+  still large is split by the next word.
+- **By calls.** Blocks tied together by the level's edges are grouped by maximising
+  modularity (the Louvain method, visiting blocks in the order of the code, so the result is
+  the same every time). An edge matched by name only counts a quarter of an exact one.
+
+The division whose largest group is smaller is used. Groups under 3 blocks, and the
+smallest ones beyond 40 groups, go to a group called `others`.
+
+A group has an ID made of the container's ID, `#`, and a key taken from the code:
+`py:app.py::App#prefix:on_key`, `py:app.py::App#calls:run_agent` (the best connected block of
+the cluster), `py:app.py::App#rest`. The key stays the same while that part of the code
+does, so a link or a saved position of a group survives edits elsewhere. Groups exist in the
+level view only. The graph has no group nodes, and every block keeps its own ID and parent.
+
+`getLevelView(index, id)` names each block's group and lists the groups;
+`getLevelView(index, id, { groups: true })` returns the groups as the blocks, with edges
+lifted between groups; a group ID in place of the node ID returns that group's own level.
+`getNodeDetails` accepts a group ID too.
+
+On `DeepAgentsApp` in the test repository (701 methods): by name gives 40 groups with a
+largest of 253, by calls gives 36 groups with a largest of 59, so the calls division is
+used. Grouping that level takes about 30 ms.
+
+## Search
+
+`query find` (and `searchNodes` in code) searches names and paths. The text is split into
+words and every word must match. A word is tried as: the whole label, the start of the
+label, a part of the label, a part of the ID (which covers the path), the label's initials
+(`daa` finds `DeepAgentsApp`), the label's letters in order, and the ID's letters in order
+when they stay close together. Results are ordered by the sum of those ranks, then by how
+far apart the letters of a loose match are, then by the length of what was matched. A search
+over the 38,621 nodes of the test repository takes about 30 ms.
 
 ## Node IDs
 
