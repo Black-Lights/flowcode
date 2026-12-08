@@ -10,7 +10,8 @@
     "type-check": "tsc --noEmit",
     "lint": "eslint src/",
     "test": "vitest run --passWithNoTests",
-    "prisma:generate": "prisma generate"
+    "prisma:generate": "prisma generate",
+    "dev:local": "node --import=tsx src/local/main.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.988.0",
@@ -20,6 +21,7 @@
     "@flowcode/agentic": "workspace:*",
     "@flowcode/ai-client": "workspace:^",
     "@flowcode/code-gen": "workspace:*",
+    "@flowcode/indexer": "workspace:*",
     "@flowcode/types": "workspace:*",
     "@prisma/adapter-pg": "^7.4.0",
     "@prisma/client": "^7.3.0",

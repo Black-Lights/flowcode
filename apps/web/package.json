@@ -20,6 +20,7 @@
     "@xyflow/react": "^12.x",
     "ansi-to-html": "^0.7.2",
     "better-auth": "^1.4.18",
+    "elkjs": "^0.9.3",
     "immer": "^10.x",
     "nanoid": "^5.x",
     "react": "^18.x",
