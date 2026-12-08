@@ -84,6 +84,12 @@ Calls that get no edge are counted, not lost. Every file, class, function and me
 - `ambiguous`: the project defines that name but the target could not be chosen. Dropped.
 - `unmatched`: no project definition has that name (builtins, third-party code, parameters).
 
+## Checking against a real repository
+
+`scripts/` holds three Python scripts that compare a graph with Python's own `ast` module
+and check where its edges point. See `scripts/README.md` for how to run them and the result
+on a 1,296-file repository.
+
 ## Known limits
 
 - There is no type inference. `x = Parser(); x.parse()` is resolved by method name only.
@@ -105,6 +111,7 @@ src/
   graph/                  graph assembly and queries
   cli/                    the flowcode command
 fixtures/sample-project/  a small Python project the integration tests index
+scripts/                  checks of a whole real repository against Python's ast
 ```
 
 Extraction is per file and knows nothing about other files; resolution is a second pass over
