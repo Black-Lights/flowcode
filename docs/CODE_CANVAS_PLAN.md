@@ -1,0 +1,297 @@
+# FlowCode → Code Canvas: pivot plan and handoff
+
+Written 2026-12-08 from a planning conversation with Ammar. This file is the full context
+for continuing the work in Claude Code on the laptop. Put it at `docs/CODE_CANVAS_PLAN.md`
+and reference it from `CLAUDE.md` (snippet at the bottom).
+
+## 1. The idea in one paragraph
+
+Turn FlowCode from a data-science pipeline builder into a "Cadence Virtuoso for software":
+open any existing project folder (.py, .js/.ts, .html ...) and see it as blocks connected by
+edges on a canvas. Double-click a block to descend one level (project → folder → file →
+class → function), like descending into a sub-circuit. Edit the code inside a block, run a
+block ("simulate"), and watch values on edges like probes. A built-in terminal lets any CLI
+coding agent (Claude Code, Codex CLI) work inside the app while the graph updates live.
+
+**Original and continuing goal of FlowCode: make it easy for AI agents to work inside the
+system.** Every design choice below is checked against that goal (section 6).
+
+## 2. Prior art (so we know what is new)
+
+| Tool                                                              | What it covers                                         | What it lacks                                   |
+| ----------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------- |
+| Simulink / LabVIEW                                                | Hierarchical blocks, descend, edit, simulate           | Cannot import ordinary code                     |
+| Code Canvas, Code Bubbles, Debugger Canvas (MSR / Brown, 2010-11) | Zoomable canvas of real code; debug values on bubbles  | Research prototypes, dead                       |
+| Haystack Editor (YC S24)                                          | Functions/classes as a graph on a canvas, VS Code fork | Flat, no hierarchy descent, no block simulation |
+| Sourcetrail (discontinued 2021, forks alive)                      | Dependency graph + code view                           | Read-only                                       |
+| CodeViz                                                           | Architecture → function-call zoom levels               | Mostly explore, not edit/run                    |
+| Enso, Unit                                                        | Code and graph are the same thing; collapsible nodes   | Own languages, not Python/JS                    |
+| Graphify                                                          | AST knowledge graph for agents to save tokens          | No visual editing canvas                        |
+
+**Gap we fill:** auto-built hierarchy from an existing codebase + edit real code in a block
+
+- run one block in isolation with probes + agents working on the same graph.
+
+## 3. Decisions already made
+
+1. **Transform FlowCode itself** (it was idle since v0.6.0). The tag `v0.6.0` preserves the
+   data-science pipeline builder that the CV refers to. Do the pivot on a long-lived branch
+   (`feat/code-canvas`) until the MVP works; do not break `main`.
+2. **Code is the single source of truth.** The graph is never stored as a second copy.
+   - Code → graph: a parser regenerates the graph from files.
+   - Graph → code: every canvas action is applied as a code edit, then the file is
+     re-parsed. (Add block = create function; draw edge = insert call/import; rename block
+     = rename symbol.)
+   - The existing transpiler stays as the "build a new pipeline from blocks" path; its
+     output is ordinary Python that the parser reads back.
+   - Only layout (positions, collapsed state) is persisted separately, in a sidecar file
+     keyed by stable node IDs.
+3. **Local-first.** The app runs on the user's machine against a real folder. Start as a
+   local server opened in the browser (`flowcode <folder>`); Tauri (old Phase 3A) comes
+   later. Auth, quota, S3 and BullMQ are bypassed in local mode, not deleted.
+4. **Terminal is in the MVP**, because "watch your agent work on the map" is the most
+   distinctive feature and makes every CLI agent work with zero integration.
+5. **MVP first, then dogfood.** Use it daily on FlowCode itself and on a real repo
+   (e.g. deepagents) to find bugs and improvements.
+
+## 4. What exists in the repo and how it is reused
+
+| Existing piece                                                                                                    | Reuse                                                           |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `apps/web` React Flow canvas, `BlockNode`, `CustomEdge`, minimap, undo/redo, resizable panels                     | Canvas shell for the hierarchical view                          |
+| `packages/types/src/graph.ts` (`FlowGraph`, `FlowNode`, `NODE_TYPE.GROUP` declared but unused)                    | Extend with hierarchy fields (section 5)                        |
+| `packages/graph-engine` (validate, traverse, topological sort)                                                    | Works per level of the hierarchy                                |
+| `packages/code-gen` transpiler with `BlockMapping` (node → line range)                                            | Same idea in reverse: every node carries a source range         |
+| `apps/api/src/services/execution-service.ts` Docker sandbox + WebSocket streaming, run modes full/selection/quick | Basis for "simulate one block"; add a local (non-Docker) runner |
+| `packages/agentic` ReAct loop + typed tool registry                                                               | Tools become the shared command layer (section 6)               |
+| `ConsolePanel` (read-only output)                                                                                 | Sits beside the new terminal panel                              |
+
+Missing today: any code parser (no AST/tree-sitter anywhere), any hierarchy in the graph,
+a terminal, a file watcher, a code editor component (only `CodeViewer`).
+
+## 5. Architecture of the new parts
+
+### 5.1 New package `packages/indexer` (headless, no UI imports)
+
+- Input: a folder path. Output: a `CodeGraph` (JSON).
+- Parser: **tree-sitter** (one library for Python, JS/TS, HTML). Deterministic, no tokens.
+- Node kinds: `project`, `folder`, `file`, `class`, `function`, `method`,
+  later `statement-group`.
+- Edge kinds: `imports`, `calls`, `inherits`, `references`, and for HTML
+  `loads-script` / `loads-style` / `links-to`.
+- **Stable node IDs derived from the code, not random:**
+  `py:src/app/parser.py::Parser.parse`. Layout, agents and URLs all key on this.
+- Every node carries `{ filePath, startLine, endLine, startByte, endByte }`.
+- Every edge carries `confidence`: `exact` (resolved import) or `heuristic` (name match).
+  Later an LSP pass (Pyright / tsserver) upgrades heuristic edges.
+- Incremental: re-index a single changed file and emit a graph diff
+  (`added / removed / changed` node IDs).
+- CLI: `flowcode index <folder> --json` and
+  `flowcode query callers <nodeId>` etc. (see 6).
+
+### 5.2 Schema changes in `packages/types`
+
+Add a `CodeGraph` alongside `FlowGraph` (do not mutate `FlowGraph` in place):
+
+```ts
+interface CodeNode {
+  id: string; // stable symbol ID
+  kind: CodeNodeKind;
+  parentId: string | null;
+  label: string;
+  language: 'python' | 'javascript' | 'typescript' | 'html';
+  source: { filePath: string; startLine: number; endLine: number };
+  childCount: number; // lets the UI lazy-load a level
+  signature?: string; // params + return annotation, becomes ports
+}
+interface CodeEdge {
+  id: string;
+  source: string;
+  target: string;
+  kind: CodeEdgeKind;
+  confidence: 'exact' | 'heuristic';
+}
+```
+
+Edges between deep nodes are **lifted** when viewing a higher level: a call from
+`a.py::f` to `b.py::g` shows as one aggregated `a.py → b.py` edge at file level.
+
+### 5.3 Web app
+
+- **Level view:** the canvas shows the children of one container node. Double-click
+  descends; breadcrumb (`Project › src › parser.py › Parser › parse`) ascends.
+- **Layout:** `elkjs` layered layout per level; user-moved positions saved to
+  `.flowcode/layout.json` keyed by node ID.
+- **Editor:** Monaco inside a block panel, scoped to the node's line range, saves to the
+  real file.
+- **Terminal:** `xterm.js` in the bottom panel, `node-pty` in the API over WebSocket,
+  cwd = project folder.
+- **Live updates:** `chokidar` watcher → incremental re-index → graph diff over WebSocket →
+  changed blocks pulse. This works for edits from the editor, the terminal, or any agent.
+
+### 5.4 API (local mode)
+
+`FLOWCODE_MODE=local` skips auth/quota middleware. New routes: `/index`, `/graph/:nodeId`
+(children of a node), `/file` read/write by range, `/terminal` (WebSocket), `/watch`
+(WebSocket graph diffs).
+
+## 6. Designed for agents (the main goal)
+
+1. **Headless core.** Indexer, graph queries and code edits are plain packages with a CLI.
+   Nothing an agent needs requires the UI to be open.
+2. **One command layer.** Every user action (descend, rename symbol, create function,
+   connect, run block) is a typed command with a Zod schema, registered in the existing
+   tool registry in `packages/agentic`. The UI, the built-in agent and external agents all
+   call the same commands. No UI-only behaviour.
+3. **Stable, readable IDs** so an agent can say `py:src/app.py::main` and both the human
+   and the canvas know what it means.
+4. **Query before read.** `flowcode query` answers "what calls X", "what does X import",
+   "outline of file Y", "path from A to B" in a few hundred tokens instead of the agent
+   grepping and reading whole files. This is the same token-saving mechanism Graphify
+   uses, and it is our own product's index, so we dogfood it.
+5. **MCP server** (after MVP) exposing the queries and commands, plus `focus(nodeId)` so an
+   agent can point the human's canvas at what it is working on.
+6. **Graph diffs as events.** Agents and UI subscribe to the same change stream.
+7. **`AGENTS.md` + `CLAUDE.md` generated section** telling agents to use `flowcode query`
+   before searching raw files.
+
+## 7. Saving tokens during development
+
+**Graphify is used for developing this project.** Set it up in Step 0 (section 9) before
+any other work. Rules for Claude Code in this repo:
+
+- If `graphify-out/GRAPH_REPORT.md` exists, read it before using Glob/Grep or opening
+  files, and navigate via the graph to the few files that matter.
+- If it does not exist, stop and do Step 0 first.
+- After a large change (new package, many files moved), rebuild with `/graphify .`
+  or keep `graphify . --watch` running in a second terminal so the graph stays current.
+- The code/AST path is local and costs no tokens. Do not run deep/semantic extraction
+  over `docs/` (large .md/.pdf/.docx files) without asking Ammar; that path uses an LLM
+  and costs tokens.
+- Treat the advertised "71x" saving as a best case, not a promise.
+- Once our own `flowcode query` works (end of step 1), prefer it for code-structure
+  questions on this repo and keep Graphify as the fallback. That is dogfooding.
+- Keep `CLAUDE.md` short and point to this file; work one step per session; start each
+  session from a fresh context with the step's section only.
+- Add `graphify-out/` and `.flowcode/` to `.gitignore`.
+
+## 8. MVP scope
+
+In: local mode; Python + JS/TS + HTML indexing; hierarchical drill-down with breadcrumbs;
+auto layout; Monaco editing that saves to file; terminal; live graph updates with change
+highlights.
+
+Also in (cheap join of the two modes): the existing pipeline builder saves its generated
+Python as a normal `.py` file inside the open project folder (default
+`pipelines/<name>.py`, plus the `.fc` file next to it). The watcher indexes it, so a
+built pipeline appears in the code view as an ordinary file block. Do this in Step 4.
+
+Out (after MVP): canvas actions that write code; run-one-block with probes; MCP server;
+LSP-accurate edges; Tauri; statement-level dataflow inside a function.
+
+**Full join of the modes (after MVP, not a separate feature).** The pipeline canvas and
+the code canvas become one when the statement-level dataflow view exists: a pipeline is
+that view applied to a script, and the pipeline builder is the same view started empty.
+Until then, reopening a hand-edited generated `.py` as pipeline blocks is not supported;
+the `.fc` file remains the way to reopen a pipeline as blocks. Do not build a one-off
+code → `FlowGraph` converter in the meantime.
+
+## 9. Build steps
+
+Estimate: 3-5 focused days to a rough prototype, about 2 weeks to something dependable.
+These are estimates; revise after step 1.
+
+**Step 0 - Graphify setup (once, about 10 minutes).**
+Needs Python 3.10+ on the laptop (Windows). Run in the repo root:
+
+```bash
+python --version                 # must be 3.10 or newer
+pip install graphifyy            # note the double "y": PyPI package name
+graphify install                 # registers the /graphify skill (Windows is auto-detected;
+                                 # if not: graphify install --platform windows)
+```
+
+Then inside Claude Code, in the repo:
+
+```
+/graphify .
+```
+
+Then back in the terminal:
+
+```bash
+graphify claude install          # adds a CLAUDE.md section + a hook so Claude reads the
+                                 # graph report before every Glob/Grep
+```
+
+Finally add `graphify-out/` and `.flowcode/` to `.gitignore` and commit
+(`chore(deps): set up graphify for development`).
+Done when `graphify-out/GRAPH_REPORT.md` and `graphify-out/graph.json` exist and a new
+Claude Code session mentions the knowledge graph before searching.
+If a command differs from the above, trust `graphify --help` and the project README
+(github.com/safishamsi/graphify); the tool changes quickly.
+
+**Step 1 - Indexer (Python).**
+`packages/indexer` with tree-sitter; `CodeGraph` types + Zod schemas; stable IDs;
+imports + calls (heuristic) + inherits edges; CLI `flowcode index` / `flowcode query`;
+tests on fixtures and on the FlowCode-independent sample repo. Done when
+`flowcode index <some python repo> --json` is correct on a real repo and
+`flowcode query callers <id>` works.
+
+**Step 2 - Local mode + drill-down UI.**
+`FLOWCODE_MODE=local`; `/index` and `/graph/:nodeId`; level view, double-click descend,
+breadcrumbs, edge lifting, elkjs layout, layout sidecar. Read-only code panel.
+Done when you can open a folder and navigate project → function.
+
+**Step 3 - Editor, terminal, live updates.**
+Monaco per block with save; xterm.js + node-pty; chokidar + incremental re-index + graph
+diff stream; change highlights. Done when running Claude Code in the built-in terminal
+visibly updates the graph.
+
+**Step 4 - JS/TS/HTML + dogfooding.**
+Add grammars and HTML edges; use the tool on FlowCode itself and one external repo; fix
+performance (lazy levels), layout and wrong edges. Write `AGENTS.md`.
+Make the pipeline builder export into the project folder (see MVP scope) so built
+pipelines show up in the code view.
+
+**After MVP, in order:** graph → code commands (create/rename/connect) → run one block
+with probes (local runner first, Docker optional) → MCP server → LSP edges → Tauri.
+
+## 10. Known risks
+
+- Python call resolution is fuzzy in dynamic code; label heuristic edges visibly.
+- Large repos need lazy loading per level and incremental indexing from the start.
+- Auto layout usually needs several iterations to look good.
+- `node-pty` needs native build tools on Windows (the dev machine is Windows:
+  `C:\dev\FlowCode\FlowCode_V2_1`). Verify this early in step 3.
+- tree-sitter in Node: prefer `web-tree-sitter` (WASM) to avoid native builds on Windows.
+
+## 11. Repo rules that still apply
+
+From `CLAUDE.md`: never bypass Husky hooks; conventional commits with the scope enum
+(`canvas, ai, agentic, graph, code-gen, execution, ui, api, quota, deps, ci`) - add new
+scopes `indexer` and `terminal` to `commitlint.config.js` first; strict ESLint (no `any`);
+const objects not enums; Zod schema mirrors every interface; tests alongside every module;
+all existing 1,015 tests stay green.
+
+## 12. Snippet to add to CLAUDE.md
+
+```md
+## Current direction (since 2026-12-08)
+
+FlowCode is being transformed into a hierarchical code canvas ("Virtuoso for software").
+Full plan, decisions and build steps: `docs/CODE_CANVAS_PLAN.md`. Read that file before
+any work on branch `feat/code-canvas`. Work one build step per session.
+Graphify is set up for this repo: read `graphify-out/GRAPH_REPORT.md` before searching
+or opening files; if it is missing, do Step 0 of the plan first.
+Code is the single source of truth; the graph is derived. Every user action must be a
+typed command usable by agents.
+```
+
+## 13. First prompt to give Claude Code on the laptop
+
+> Read `docs/CODE_CANVAS_PLAN.md`. Create branch `feat/code-canvas`. First do Step 0
+> (Graphify setup) and confirm the graph report exists; from then on use the graph before
+> searching files. Then add the `indexer` and `terminal` commit scopes and implement
+> Step 1 only. Propose the `CodeGraph` types and
+> the package layout first and wait for my OK before writing the parser.

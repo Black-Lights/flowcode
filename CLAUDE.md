@@ -74,3 +74,13 @@ exactly the sort of person who will clone it.
 
 The canonical record of the project lives in the career database at `C:\dev\career-db`
 (card: `projects/prj-flowcode.md`).
+
+## Current direction (since 2026-12-08)
+
+FlowCode is being transformed into a hierarchical code canvas ("Virtuoso for software").
+Full plan, decisions and build steps: `docs/CODE_CANVAS_PLAN.md`. Read that file before
+any work on branch `feat/code-canvas`. Work one build step per session.
+Graphify is set up for this repo: read `graphify-out/GRAPH_REPORT.md` before searching
+or opening files; if it is missing, do Step 0 of the plan first.
+Code is the single source of truth; the graph is derived. Every user action must be a
+typed command usable by agents.
