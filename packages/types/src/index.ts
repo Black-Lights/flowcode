@@ -1,6 +1,9 @@
 // Graph types
 export * from './graph';
 
+// Code graph types (code canvas)
+export * from './code-graph';
+
 // Module definitions
 export * from './modules';
 

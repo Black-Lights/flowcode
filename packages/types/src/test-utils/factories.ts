@@ -1,6 +1,9 @@
 import { nanoid } from 'nanoid';
 
 import type {
+  CodeEdge,
+  CodeGraph,
+  CodeNode,
   ConfidenceScoreArtifact,
   FlowEdge,
   FlowGraph,
@@ -163,6 +166,77 @@ export function createTestPlanArtifact(overrides?: Partial<PlanArtifact>): PlanA
       estimatedBlocks: 1,
       estimatedConnections: 0,
     },
+    ...overrides,
+  };
+}
+
+/**
+ * Creates a test CodeNode (a Python function) with sensible defaults.
+ * @param overrides - Partial overrides for any node property.
+ * @returns A complete CodeNode for testing.
+ */
+export function createTestCodeNode(overrides?: Partial<CodeNode>): CodeNode {
+  return {
+    id: 'py:src/app.py::main',
+    kind: 'function',
+    parentId: 'py:src/app.py',
+    label: 'main',
+    language: 'python',
+    path: 'src/app.py',
+    range: { startLine: 1, endLine: 2, startByte: 0, endByte: 20 },
+    childCount: 0,
+    hash: '0000000000000000',
+    callStats: { total: 0, resolved: 0, ambiguous: 0, unmatched: 0 },
+    ...overrides,
+  };
+}
+
+/**
+ * Creates a test CodeEdge (an exact call) with sensible defaults.
+ * @param overrides - Partial overrides for any edge property.
+ * @returns A complete CodeEdge for testing.
+ */
+export function createTestCodeEdge(overrides?: Partial<CodeEdge>): CodeEdge {
+  const source = overrides?.source ?? 'py:src/app.py::main';
+  const target = overrides?.target ?? 'py:src/app.py::helper';
+  const kind = overrides?.kind ?? 'calls';
+  return {
+    id: `${kind}:${source}->${target}`,
+    source,
+    target,
+    kind,
+    confidence: 'exact',
+    lines: [1],
+    ...overrides,
+  };
+}
+
+/**
+ * Creates a test CodeGraph holding only the project node.
+ * @param overrides - Partial overrides for any graph property.
+ * @returns A complete CodeGraph for testing.
+ */
+export function createTestCodeGraph(overrides?: Partial<CodeGraph>): CodeGraph {
+  return {
+    version: '1.0',
+    rootId: 'project:.',
+    rootName: 'test-project',
+    nodes: [
+      createTestCodeNode({
+        id: 'project:.',
+        kind: 'project',
+        parentId: null,
+        label: 'test-project',
+        language: null,
+        path: '',
+        range: null,
+        hash: null,
+        callStats: null,
+      }),
+    ],
+    edges: [],
+    externalImports: [],
+    diagnostics: [],
     ...overrides,
   };
 }
