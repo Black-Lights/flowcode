@@ -236,20 +236,20 @@ class PythonExtraction {
     if (isClass) {
       const superclasses = definition.childForFieldName('superclasses');
       if (superclasses) {
-        signature = collapse(superclasses.text);
+        signature = signatureText(superclasses);
         bases.push(...baseReferences(superclasses));
         pending.push({ node: superclasses, scope });
       }
     } else {
       const parameters = definition.childForFieldName('parameters');
       const returnType = definition.childForFieldName('return_type');
-      signature = parameters ? collapse(parameters.text) : '()';
+      signature = parameters ? signatureText(parameters) : '()';
       if (parameters) {
         for (const parameter of parameterNames(parameters)) inner.locals?.add(parameter);
         pending.push({ node: parameters, scope });
       }
       if (returnType) {
-        signature += ` -> ${collapse(returnType.text)}`;
+        signature += ` -> ${signatureText(returnType)}`;
         pending.push({ node: returnType, scope });
       }
     }
@@ -374,6 +374,25 @@ function plainImport(module: string, alias: string | null, line: number): RawImp
 
 function collapse(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The text of a parameter list, base list or annotation on one line, as a reader would
+ * write it: comments inside it are dropped (a `# noqa` after the opening bracket is not
+ * part of the signature), and so are the spaces and the trailing comma that a list
+ * spread over several lines leaves just inside its brackets.
+ */
+function signatureText(node: Node): string {
+  let text = '';
+  let from = node.startIndex;
+  for (const comment of node.descendantsOfType('comment')) {
+    text += node.text.slice(from - node.startIndex, comment.startIndex - node.startIndex);
+    from = comment.endIndex;
+  }
+  text += node.text.slice(from - node.startIndex);
+  return collapse(text)
+    .replace(/^\(\s+/, '(')
+    .replace(/,?\s*\)$/, ')');
 }
 
 /** Joins the identifiers of a `dotted_name`, ignoring any whitespace around the dots. */

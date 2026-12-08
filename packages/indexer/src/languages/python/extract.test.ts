@@ -159,6 +159,35 @@ describe('Python definitions', () => {
     expect(def(facts, 'Alone').signature).toBeUndefined();
   });
 
+  it('should keep comments and multi-line padding out of a signature', () => {
+    const facts = extract(
+      [
+        'def build(  # noqa: C901, PLR0912  # Complex by design',
+        '    model: str | None = None,',
+        '    tools: list[str] = (1,),  # the tools',
+        '    *,',
+        '    debug: bool = False,',
+        ') -> dict[',
+        '    str,  # key',
+        '    int,',
+        ']: ...',
+        'class Store(',
+        '    Base,  # storage',
+        '    Mixin,',
+        '): ...',
+        'def one(a=(1,)): ...',
+        '',
+      ].join('\n'),
+    );
+
+    expect(def(facts, 'build').signature).toBe(
+      '(model: str | None = None, tools: list[str] = (1,), *, debug: bool = False) -> dict[ str, int, ]',
+    );
+    expect(def(facts, 'Store').signature).toBe('(Base, Mixin)');
+    // A one-element tuple keeps its comma: only the list's own trailing comma goes.
+    expect(def(facts, 'one').signature).toBe('(a=(1,))');
+  });
+
   it('should record decorators without the at sign', () => {
     const facts = extract(
       ['@staticmethod', '@app.route("/x",  methods=["GET"])', 'def view(): ...', ''].join('\n'),
