@@ -17,6 +17,8 @@
     "@flowcode/types": "workspace:*",
     "@flowcode/ui": "workspace:*",
     "@monaco-editor/react": "^4.7.0",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "@xyflow/react": "^12.x",
     "ansi-to-html": "^0.7.2",
     "better-auth": "^1.4.18",
