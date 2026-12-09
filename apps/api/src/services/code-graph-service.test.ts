@@ -1,4 +1,4 @@
-import { renameSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -359,5 +359,71 @@ describe('createCodeGraphService', () => {
       unlinkSync(join(project.root, 'main.py'));
       expect(() => service.getSource('py:main.py')).toThrow(SourceUnavailableError);
     });
+  });
+});
+
+describe('the fact cache of a served project', () => {
+  let project: TempProject;
+  const cacheFile = (): string => join(project.root, '.flowcode', 'cache', 'facts.json');
+
+  beforeEach(() => {
+    project = createTempProject();
+  });
+
+  afterEach(() => {
+    project.remove();
+  });
+
+  it('should write nothing into the project unless the server is started with a cache', async () => {
+    const service = createCodeGraphService({ root: project.root });
+    await service.reindex();
+    await service.saveCache();
+
+    expect(existsSync(join(project.root, '.flowcode'))).toBe(false);
+  });
+
+  it('should write the facts after the first index and give the same graph from them', async () => {
+    const first = createCodeGraphService({ root: project.root, cache: true });
+    await first.reindex();
+    await first.saveCache();
+    expect(existsSync(cacheFile())).toBe(true);
+
+    const second = createCodeGraphService({ root: project.root, cache: true });
+    await second.reindex();
+
+    expect(second.getStatus().summary).toEqual(first.getStatus().summary);
+    expect(second.getLevel('py:shop/cart.py')).toEqual(first.getLevel('py:shop/cart.py'));
+  });
+
+  it('should see a file that changed while no server was running', async () => {
+    const first = createCodeGraphService({ root: project.root, cache: true });
+    await first.reindex();
+    await first.saveCache();
+    project.write(
+      'shop/models.py',
+      'class Item:\n    def label(self):\n        return "x"\n\ndef extra():\n    pass\n',
+    );
+
+    const second = createCodeGraphService({ root: project.root, cache: true });
+    await second.reindex();
+
+    expect(second.getLevel('py:shop/models.py').blocks.map((block) => block.node.label)).toEqual([
+      'Item',
+      'extra',
+    ]);
+  });
+
+  it('should keep a change made after the first index for the next start', async () => {
+    const first = createCodeGraphService({ root: project.root, cache: true });
+    await first.reindex();
+    project.write('main.py', 'print("changed")\n');
+    await first.applyChanges(['main.py']);
+    await first.saveCache();
+
+    const stored = JSON.parse(readFileSync(cacheFile(), 'utf8')) as {
+      facts: Record<string, { path: string; calls: unknown[] }>;
+    };
+    const main = Object.values(stored.facts).find((facts) => facts.path === 'main.py');
+    expect(main?.calls).toHaveLength(1);
   });
 });

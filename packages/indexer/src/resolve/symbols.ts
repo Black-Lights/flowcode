@@ -30,6 +30,8 @@ export interface NameMatch {
   reachable: boolean;
 }
 
+const NO_MATCHES: readonly NameMatch[] = [];
+
 export interface ResolvedImport {
   statement: RawImport;
   /** Null when the module is not in the project. */
@@ -77,6 +79,12 @@ export interface ResolvedBase {
   line: number;
 }
 
+/** The resolved bases of a class, with what finding them looked at. */
+interface CachedBases {
+  resolved: ResolvedBase[];
+  deps: Set<string>;
+}
+
 export const NAME_STATUS = {
   RESOLVED: 'resolved',
   UNBOUND: 'unbound',
@@ -117,9 +125,19 @@ export class ProjectSymbols {
    * Resolved bases by class. The key is the class's node ID, not its `RawDef`: two files
    * with the same content share their facts, so one `RawDef` can be a class of each.
    */
-  private readonly bases = new Map<string, ResolvedBase[] | null>();
+  private readonly bases = new Map<string, CachedBases | null>();
   /** For each sub-project, the sub-projects a name match from it may reach. */
-  private readonly visible = new Map<string, Set<string>>();
+  private visible = new Map<string, Set<string>>();
+  private readonly position = new Map<string, number>();
+  /** Answers of `matchesOnce`, and whether a method name has a method local to a function. */
+  private readonly matched = new Map<string, NameMatch[]>();
+  private readonly hasLocal = new Map<string, boolean>();
+  /**
+   * What the work in progress has looked at: other files' tables (`f:<path>`) and the
+   * lists of definitions that share a name (`m:`, `c:`, `t:` and the name). Null when
+   * nothing is being recorded.
+   */
+  private watching: Set<string> | null = null;
 
   /**
    * @param facts - Facts of every indexed file.
@@ -138,13 +156,124 @@ export class ProjectSymbols {
       // A file of a language with no rules has nodes but takes no part in resolution.
       if (fileRules) this.files.push(createFileSymbols(file, fileRules, scopes.of(file.path)));
     }
-    for (const file of this.files) {
+    for (const [index, file] of this.files.entries()) {
       this.byPath.set(file.facts.path, file);
+      this.position.set(file.facts.path, index);
       this.indexNames(file);
     }
+  }
+
+  /**
+   * Binds the imports of every file and works out which sub-projects see which. Call it
+   * once after construction; `bindFile` then repeats it for single files.
+   * @param depsOf - Gives the set that records what binding a file looked at.
+   */
+  bindAll(depsOf?: (file: FileSymbols) => Set<string>): void {
     // Bindings need every file's definitions, for `from module import *`.
-    for (const file of this.files) this.bindImports(file);
+    for (const file of this.files) this.bindFile(file, depsOf?.(file));
+    this.refreshVisibleScopes();
+  }
+
+  /**
+   * Binds the imports of one file again, after it or a file it imports from changed.
+   * @param deps - Records what the binding looked at.
+   */
+  bindFile(file: FileSymbols, deps?: Set<string>): void {
+    file.bindings.clear();
+    file.reexports.clear();
+    file.reexportedModules.length = 0;
+    file.imports.length = 0;
+    if (deps)
+      this.track(deps, () => {
+        this.bindImports(file);
+      });
+    else this.bindImports(file);
+  }
+
+  /**
+   * Runs some resolution and records in `deps` what it looked at outside its own file.
+   * A later change to one of those things means the result may differ.
+   */
+  track<T>(deps: Set<string>, run: () => T): T {
+    const before = this.watching;
+    this.watching = deps;
+    try {
+      return run();
+    } finally {
+      this.watching = before;
+    }
+  }
+
+  /**
+   * Replaces the facts of one file, whose path stays the same. Its imports are not bound
+   * yet: call `bindFile` for it and for every file that has to be resolved again.
+   * @returns The new symbols of the file, or null when the file takes no part in resolution.
+   */
+  replaceFile(facts: FileFacts): FileSymbols | null {
+    const old = this.byPath.get(facts.path);
+    const index = this.position.get(facts.path);
+    if (!old || index === undefined) return null;
+    this.unindexNames(old);
+    this.matched.clear();
+    this.hasLocal.clear();
+    const next = createFileSymbols(facts, old.rules, old.scope);
+    this.files[index] = next;
+    this.byPath.set(facts.path, next);
+    this.indexNames(next);
+    return next;
+  }
+
+  /** The symbols of a file, or undefined when it takes no part in resolution. */
+  fileAt(path: string): FileSymbols | undefined {
+    return this.byPath.get(path);
+  }
+
+  /** Forgets resolved base classes. They are worked out again when asked for. */
+  forgetBases(): void {
+    this.bases.clear();
+  }
+
+  /**
+   * Works out again which sub-projects see which, from every file's resolved imports.
+   * @returns True when the answer changed, which can alter a name match in any file.
+   */
+  refreshVisibleScopes(): boolean {
+    const before = this.visible;
+    this.matched.clear();
+    this.visible = new Map();
     for (const file of this.files) this.noteImportedScopes(file);
+    if (before.size !== this.visible.size) return true;
+    for (const [scope, seen] of this.visible) {
+      const old = before.get(scope);
+      if (old?.size !== seen.size) return true;
+      for (const other of seen) if (!old.has(other)) return true;
+    }
+    return false;
+  }
+
+  private saw(file: FileSymbols): void {
+    this.watching?.add(`f:${file.facts.path}`);
+  }
+
+  /**
+   * Records that a name was looked for among a file's definitions and not found there.
+   * If the file later gains a definition of that name, the result of the lookup changes.
+   * @param name - A module-level name, or `Class.member`.
+   */
+  private missed(file: FileSymbols, name: string): void {
+    this.watching?.add(missKey(file.facts.path, name));
+  }
+
+  /**
+   * Whether one copy of a definition stands for the group rather than another: the
+   * caller's own copy first, then one it can reach, then the one whose path sorts first,
+   * so that the choice never depends on the order the files were read in.
+   */
+  private standsFor(file: FileSymbols, candidate: NameMatch, known: NameMatch): boolean {
+    const own = (match: NameMatch): boolean => match.target.file.scope === file.scope;
+    if (own(candidate) !== own(known)) return own(candidate);
+    if (candidate.reachable !== known.reachable) return candidate.reachable;
+    return candidate.target.file.facts.path < known.target.file.facts.path;
   }
 
   /**
@@ -188,8 +317,22 @@ export class ProjectSymbols {
    * @param file - The file the call is in.
    * @param scope - Qualified name of the call's innermost enclosing definition, or null.
    */
-  methodsNamed(name: string, file: FileSymbols, scope: string | null): NameMatch[] {
-    const methods = (this.methodsByName.get(key(file.rules, name)) ?? []).filter((method) => {
+  methodsNamed(name: string, file: FileSymbols, scope: string | null): readonly NameMatch[] {
+    const id = key(file.rules, name);
+    this.watching?.add(`m:${id}`);
+    const all = this.methodsByName.get(id);
+    if (!all) return NO_MATCHES;
+
+    // Almost every name has no method of a class written inside a function. The answer
+    // then depends only on where the caller is, and is worked out once per place.
+    let local = this.hasLocal.get(id);
+    if (local === undefined) {
+      local = all.some((method) => method.def.property !== true && localOwner(method) !== null);
+      this.hasLocal.set(id, local);
+    }
+    if (!local) return this.matchesOnce(`m|${id}`, file, all);
+
+    const methods = all.filter((method) => {
       // A function on an object literal is usually returned from where it is written.
       if (method.def.property === true) return true;
       const owner = localOwner(method);
@@ -203,7 +346,28 @@ export class ProjectSymbols {
 
   /** Functions and classes defined at module level with this name, in any file of the family. */
   topLevelNamed(name: string, file: FileSymbols): readonly NameMatch[] {
-    return this.matchesFor(file, this.topLevelByName.get(key(file.rules, name)) ?? []);
+    const id = key(file.rules, name);
+    this.watching?.add(`t:${id}`);
+    const all = this.topLevelByName.get(id);
+    return all ? this.matchesOnce(`t|${id}`, file, all) : NO_MATCHES;
+  }
+
+  /**
+   * `matchesFor` for a whole list of a name index, remembered per sub-project and per
+   * side of the test boundary: every caller there gets the same answer.
+   */
+  private matchesOnce(
+    list: string,
+    file: FileSymbols,
+    candidates: readonly DefTarget[],
+  ): readonly NameMatch[] {
+    const id = `${list}|${file.scope}|${file.test ? 't' : 's'}`;
+    let matches = this.matched.get(id);
+    if (!matches) {
+      matches = this.matchesFor(file, candidates);
+      this.matched.set(id, matches);
+    }
+    return matches;
   }
 
   /**
@@ -229,13 +393,9 @@ export class ProjectSymbols {
     for (const target of visible) {
       const inScope = target.file.facts.path.slice(target.file.scope.length);
       const copy = `${inScope}\u0000${target.def.qualifiedName}`;
-      const reachable = this.canReach(file, target.file);
+      const match: NameMatch = { target, reachable: this.canReach(file, target.file) };
       const known = byCopy.get(copy);
-      // The caller's own copy stands for the group; failing that, one it can reach.
-      if (!known || target.file.scope === file.scope || (reachable && !known.reachable)) {
-        if (known?.target.file.scope === file.scope) continue;
-        byCopy.set(copy, { target, reachable });
-      }
+      if (!known || this.standsFor(file, match, known)) byCopy.set(copy, match);
     }
     return [...byCopy.values()];
   }
@@ -336,15 +496,23 @@ export class ProjectSymbols {
     const id = this.defId(owner);
     const cached = this.bases.get(id);
     // Null marks a class whose bases are being resolved: a cycle, which has no bases.
-    if (cached !== undefined) return cached ?? [];
+    if (cached !== undefined) {
+      // Whoever asks now depends on what finding the bases looked at then.
+      if (cached && this.watching) for (const dep of cached.deps) this.watching.add(dep);
+      return cached?.resolved ?? [];
+    }
 
     this.bases.set(id, null);
     const resolved: ResolvedBase[] = [];
-    for (const base of owner.def.bases) {
-      const target = this.resolveBase(owner, base.parts);
-      if (target) resolved.push({ target, line: base.line });
-    }
-    this.bases.set(id, resolved);
+    const deps = new Set<string>([`f:${owner.file.facts.path}`]);
+    this.track(deps, () => {
+      for (const base of owner.def.bases) {
+        const target = this.resolveBase(owner, base.parts);
+        if (target) resolved.push({ target, line: base.line });
+      }
+    });
+    this.bases.set(id, { resolved, deps });
+    if (this.watching) for (const dep of deps) this.watching.add(dep);
     return resolved;
   }
 
@@ -369,11 +537,12 @@ export class ProjectSymbols {
       return null;
     }
     // A class defined inside a function cannot be a base of a class somewhere else.
-    const candidates = this.matchesFor(
+    const id = key(owner.file.rules, name);
+    this.watching?.add(`c:${id}`);
+    const candidates = this.matchesOnce(
+      `c|${id}`,
       owner.file,
-      (this.classesByName.get(key(owner.file.rules, name)) ?? []).filter(
-        (candidate) => localOwner(candidate) === null,
-      ),
+      (this.classesByName.get(id) ?? []).filter((candidate) => localOwner(candidate) === null),
     );
     const [only] = candidates;
     return candidates.length === 1 && only?.reachable === true
@@ -390,10 +559,12 @@ export class ProjectSymbols {
     const id = this.defId(owner);
     if (visiting.has(id)) return null;
     visiting.add(id);
+    this.saw(owner.file);
 
     if (!inheritedOnly) {
       const own = owner.file.members.get(owner.def.qualifiedName)?.get(name);
       if (own) return { type: 'def', file: owner.file, def: own, confidence: owner.confidence };
+      this.missed(owner.file, `${owner.def.qualifiedName}.${name}`);
     }
     for (const base of this.basesOf(owner)) {
       const confidence = weakest(owner.confidence, base.target.confidence);
@@ -425,6 +596,7 @@ export class ProjectSymbols {
   ): Target | null {
     const file = location.file === null ? undefined : this.byPath.get(location.file);
     if (file) {
+      this.saw(file);
       const visit = `${file.facts.path}\u0000${name}`;
       if (seen.has(visit)) return null;
       seen.add(visit);
@@ -435,6 +607,7 @@ export class ProjectSymbols {
       if (def) return { type: 'def', file, def, confidence: 'exact' };
       const variable = values ? file.variables.get(local) : undefined;
       if (variable) return { type: 'def', file, def: variable, confidence: 'exact' };
+      this.missed(file, local);
 
       const binding = file.bindings.get(local) ?? file.reexports.get(name);
       const bound = binding ? this.resolveBinding(binding, seen, values) : null;
@@ -525,6 +698,24 @@ export class ProjectSymbols {
     }
   }
 
+  /** Takes a file's definitions out of the name indexes. */
+  private unindexNames(file: FileSymbols): void {
+    const drop = (index: Map<string, DefTarget[]>, name: string): void => {
+      const id = key(file.rules, name);
+      const kept = (index.get(id) ?? []).filter((target) => target.file !== file);
+      if (kept.length > 0) index.set(id, kept);
+      else index.delete(id);
+    };
+    for (const members of file.members.values()) {
+      for (const def of members.values()) {
+        drop(this.methodsByName, def.name);
+        drop(this.classesByName, def.name);
+        drop(this.topLevelByName, def.name);
+      }
+    }
+    for (const def of file.properties) drop(this.methodsByName, def.name);
+  }
+
   private bindImports(file: FileSymbols): void {
     for (const statement of file.facts.imports) {
       const module = file.rules.resolveImport(file.facts.path, statement);
@@ -551,6 +742,9 @@ export class ProjectSymbols {
   private publicNames(module: ModuleLocation): string[] {
     const file = module.file === null ? undefined : this.byPath.get(module.file);
     if (!file) return [];
+    this.saw(file);
+    // Every public name of the file is taken: any new one changes the result.
+    this.watching?.add(`w:${file.facts.path}`);
 
     const names = new Set<string>(file.members.get(MODULE_SCOPE)?.keys());
     for (const statement of file.facts.imports) {
@@ -675,4 +869,156 @@ export function weakest(a: EdgeConfidence, b: EdgeConfidence): EdgeConfidence {
 function withConfidence(target: Target, through: EdgeConfidence): Target {
   if (target.type === 'external') return target;
   return { ...target, confidence: weakest(target.confidence, through) };
+}
+
+/**
+ * What other files can see of a file: its definitions with their names, kinds, parents
+ * and bases, its imports and its exports. Two versions of a file with the same interface
+ * resolve every other file's names the same way, so an edit inside a function body
+ * changes nothing outside its own file.
+ * @returns A string that is equal for equal interfaces.
+ */
+export function interfaceOf(facts: FileFacts): string {
+  const known = INTERFACES.get(facts);
+  if (known !== undefined) return known;
+  const text = JSON.stringify([
+    facts.defs.map((def) => [
+      def.qualifiedName,
+      def.kind,
+      def.parent,
+      def.property === true,
+      def.bases.map((base) => base.parts.join('.')),
+    ]),
+    facts.imports.map((statement) => [
+      statement.module,
+      statement.level,
+      statement.names,
+      statement.wildcard,
+      statement.alias,
+      statement.reexport === true,
+    ]),
+    facts.exports ?? [],
+  ]);
+  INTERFACES.set(facts, text);
+  return text;
+}
+
+const INTERFACES = new WeakMap<FileFacts, string>();
+
+/**
+ * The entries a file adds to the lists of definitions that share a name, as dependency
+ * keys (`m:`, `c:`, `t:` and the name) with what it adds under each. A name match
+ * elsewhere can only change when one of these changes.
+ */
+export function nameContributions(file: FileSymbols): Map<string, string> {
+  const lists = new Map<string, string[]>();
+  const add = (kind: string, def: RawDef): void => {
+    const id = `${kind}:${key(file.rules, def.name)}`;
+    const entry = `${def.qualifiedName}|${def.kind}|${String(def.property === true)}`;
+    const list = lists.get(id);
+    if (list) list.push(entry);
+    else lists.set(id, [entry]);
+  };
+  for (const [scope, members] of file.members) {
+    for (const def of members.values()) {
+      if (def.kind === 'method') add('m', def);
+      if (def.kind === 'class') add('c', def);
+      if (scope === MODULE_SCOPE) add('t', def);
+    }
+  }
+  for (const def of file.properties) add('m', def);
+  return new Map([...lists].map(([id, list]) => [id, list.sort().join(',')]));
+}
+
+/** What a file's imports bind, as a string that is equal for equal bindings. */
+export function bindingsDigest(file: FileSymbols): string {
+  const one = (binding: Binding): string =>
+    binding.type === 'external'
+      ? 'x'
+      : `${binding.type}|${binding.module.file ?? ''}|${binding.module.packageDir ?? ''}|` +
+        `${binding.module.confidence}|${binding.type === 'member' ? binding.name : ''}`;
+  const maps = [file.bindings, file.reexports].map((map) =>
+    [...map].map(([name, binding]) => `${name}=${one(binding)}`).sort(),
+  );
+  const modules = file.reexportedModules.map(
+    (module) => `${module.file ?? ''}|${module.packageDir ?? ''}|${module.confidence}`,
+  );
+  const imports = file.imports.map(({ module }) =>
+    module ? `${module.file ?? ''}|${module.packageDir ?? ''}|${module.confidence}` : '-',
+  );
+  return JSON.stringify([maps, modules, imports]);
+}
+
+/** The dependency key of a lookup that did not find `name` among a file's definitions. */
+function missKey(path: string, name: string): string {
+  return `x:${path}:${name}`;
+}
+
+/**
+ * Tells whether a file only gained definitions: every name it defined before still means
+ * the same definition, and its imports and exports are what they were. That is the usual
+ * edit, a function or a method added, and it can change another file's resolution in one
+ * way only: a lookup of one of the new names that used to miss.
+ * @returns The dependency keys of the lookups that can now find something, or null when
+ *   the file changed in any other way and everything that looked into it has to be
+ *   resolved again.
+ */
+export function gainedOnly(before: FileSymbols, after: FileSymbols): string[] | null {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  if (!same(importsOf(before.facts), importsOf(after.facts))) return null;
+  if (!same(before.facts.exports ?? [], after.facts.exports ?? [])) return null;
+
+  const path = after.facts.path;
+  const gained: string[] = [`w:${path}`];
+  for (const [scope, members] of before.members) {
+    const now = after.members.get(scope);
+    for (const [name, def] of members) {
+      const next = now?.get(name);
+      if (next?.qualifiedName !== def.qualifiedName || next.kind !== def.kind) return null;
+      if (!same(def.bases, next.bases) && !sameBases(def, next)) return null;
+    }
+  }
+  for (const name of before.variables.keys()) if (!after.variables.has(name)) return null;
+  if (!same(namesOf(before.properties), namesOf(after.properties))) return null;
+
+  for (const [scope, members] of after.members) {
+    const old = before.members.get(scope);
+    for (const name of members.keys()) {
+      if (old?.has(name) === true) continue;
+      // A new module-level name that the file also imports now means something else.
+      if (scope === MODULE_SCOPE && (before.bindings.has(name) || before.reexports.has(name))) {
+        return null;
+      }
+      gained.push(missKey(path, scope === MODULE_SCOPE ? name : `${scope}.${name}`));
+    }
+  }
+  for (const name of after.variables.keys()) {
+    if (before.variables.has(name)) continue;
+    if (before.bindings.has(name) || before.reexports.has(name)) return null;
+    gained.push(missKey(path, name));
+  }
+  return gained;
+}
+
+function importsOf(facts: FileFacts): unknown {
+  return facts.imports.map((statement) => [
+    statement.module,
+    statement.level,
+    statement.names,
+    statement.wildcard,
+    statement.alias,
+    statement.reexport === true,
+  ]);
+}
+
+function namesOf(defs: readonly RawDef[]): string[] {
+  return defs.map((def) => def.qualifiedName);
+}
+
+/** Whether two versions of a class name the same bases, wherever the lines moved to. */
+function sameBases(a: RawDef, b: RawDef): boolean {
+  return (
+    a.bases.length === b.bases.length &&
+    a.bases.every((base, index) => base.parts.join('.') === b.bases[index]?.parts.join('.'))
+  );
 }

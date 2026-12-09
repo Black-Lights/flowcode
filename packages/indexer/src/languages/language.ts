@@ -1,6 +1,14 @@
 import type { CodeLanguage, SourceRange } from '@flowcode/types';
 
 /**
+ * The version of the facts an extractor produces. Facts are kept on disk between runs
+ * (`.flowcode/cache/`), and a cache written by another version is thrown away. Change it
+ * whenever `FileFacts` or what any extractor puts into it changes; `facts-version.test.ts`
+ * fails until you do.
+ */
+export const FACTS_VERSION = '2026-12-09.1';
+
+/**
  * Facts read from one file with no knowledge of any other file. Extraction is pure, so a
  * file's facts can be recomputed alone when that file changes; names are resolved across
  * files in a second pass.

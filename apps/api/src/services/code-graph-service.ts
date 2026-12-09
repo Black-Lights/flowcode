@@ -85,7 +85,16 @@ export interface CodeGraphServiceOptions {
   index?: (root: string) => Promise<CodeGraph>;
   /** The current time. Replaced in tests. */
   now?: () => Date;
+  /**
+   * Keep the facts of every file in the project's `.flowcode/cache/` folder, so that the
+   * next start reads only the files that changed. Off unless asked for: it writes into
+   * the project folder.
+   */
+  cache?: boolean;
 }
+
+/** How long after the last change the fact cache is written. */
+const CACHE_SAVE_DELAY_MS = 5000;
 
 /**
  * Holds the code graph of one project folder in memory. The folder is indexed when asked
@@ -108,6 +117,11 @@ export interface CodeGraphService {
    * @returns What changed in the graph, or null when nothing did or the run failed.
    */
   applyChanges(paths: readonly string[]): Promise<GraphChange | null>;
+  /**
+   * Writes the fact cache now, when the service keeps one. Called when the server stops,
+   * so that the next start does not parse what this run already parsed.
+   */
+  saveCache(): Promise<void>;
   /**
    * Calls a listener after every run that changed the graph, a full index included.
    * @returns A function that removes the listener.
@@ -201,9 +215,31 @@ export function createCodeGraphService(options: CodeGraphServiceOptions): CodeGr
   /** Builds the graph: everything when `paths` is null, else only what those files changed. */
   const produce = async (paths: readonly string[] | null): Promise<CodeGraph> => {
     if (options.index) return options.index(root);
-    indexer ??= createProjectIndexer(root);
+    indexer ??= createProjectIndexer(root, { cache: options.cache === true });
     const project = await indexer;
-    return (paths === null ? await project.indexAll() : await project.update(paths)).graph;
+    if (paths !== null) {
+      const updated = await project.update(paths);
+      saveCacheLater();
+      return updated.graph;
+    }
+    // The first index trusts what the cache says about unchanged files. An index the user
+    // asks for reads every file: that is what asking again is for.
+    const indexed = await project.indexAll({ fresh: snapshot !== null });
+    void project.saveCache();
+    return indexed.graph;
+  };
+
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Writes the fact cache a little after the last change, not after every one. */
+  const saveCacheLater = (): void => {
+    if (options.cache !== true) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      void indexer?.then((project) => project.saveCache());
+    }, CACHE_SAVE_DELAY_MS);
+    // A pending save must not keep the server alive.
+    saveTimer.unref();
   };
 
   /** One run: build the graph, compare it with the one before, and tell the listeners. */
@@ -311,6 +347,12 @@ export function createCodeGraphService(options: CodeGraphServiceOptions): CodeGr
 
     applyChanges(paths: readonly string[]): Promise<GraphChange | null> {
       return enqueue(() => run(paths));
+    },
+
+    async saveCache(): Promise<void> {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = null;
+      await (await indexer)?.saveCache();
     },
 
     onChange(listener: (change: GraphChange) => void): () => void {

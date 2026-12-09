@@ -28,6 +28,16 @@ const CALL_OUTCOME = {
 /** A call resolves to a definition, or it is dropped as ambiguous or unmatched. */
 type CallOutcome = DefTarget | (typeof CALL_OUTCOME)[keyof typeof CALL_OUTCOME];
 
+/** What one file contributes to the graph besides its nodes. */
+export interface FileResolution {
+  /** Edges that start in the file, sorted by ID. */
+  edges: CodeEdge[];
+  /** Imports of the file that left the project, sorted by line and module. */
+  externalImports: ExternalImport[];
+  /** Call statistics by node ID, for the file and every definition in it. */
+  callStats: Map<string, CallStats>;
+}
+
 /**
  * Resolves every import, base class and call of a project into edges.
  * @param symbols - The project's symbol tables.
@@ -35,63 +45,80 @@ type CallOutcome = DefTarget | (typeof CALL_OUTCOME)[keyof typeof CALL_OUTCOME];
  *   statistics that account for every call site, including the dropped ones.
  */
 export function resolveEdges(symbols: ProjectSymbols): ResolvedEdges {
+  const edges: CodeEdge[] = [];
+  const externalImports: ExternalImport[] = [];
+  const callStats = new Map<string, CallStats>();
+  for (const file of symbols.files) {
+    const resolved = resolveFile(symbols, file);
+    edges.push(...resolved.edges);
+    externalImports.push(...resolved.externalImports);
+    for (const [id, stats] of resolved.callStats) callStats.set(id, stats);
+  }
+  return {
+    edges: edges.sort((a, b) => compare(a.id, b.id)),
+    externalImports: externalImports.sort(compareExternal),
+    callStats,
+  };
+}
+
+/** The order of `externalImports` in a graph. */
+export function compareExternal(a: ExternalImport, b: ExternalImport): number {
+  return compare(a.source, b.source) || a.line - b.line || compare(a.module, b.module);
+}
+
+/**
+ * Resolves the imports, base classes, calls and uses of one file. Every edge it returns
+ * starts in that file, so a file's edges can be computed again without touching those of
+ * any other file.
+ */
+export function resolveFile(symbols: ProjectSymbols, file: FileSymbols): FileResolution {
   const collector = new EdgeCollector();
   const externalImports = new Map<string, ExternalImport>();
   const callStats = new Map<string, CallStats>();
 
-  for (const file of symbols.files) {
-    addImportEdges(symbols, file, collector, externalImports);
+  addImportEdges(symbols, file, collector, externalImports);
 
-    callStats.set(file.id, emptyStats());
-    for (const def of file.facts.defs) {
-      const target: DefTarget = { type: 'def', file, def, confidence: 'exact' };
-      const id = symbols.defId(target);
-      callStats.set(id, emptyStats());
-      for (const base of symbols.basesOf(target)) {
-        collector.add(
-          'inherits',
-          id,
-          symbols.defId(base.target),
-          base.target.confidence,
-          base.line,
-        );
-      }
+  callStats.set(file.id, emptyStats());
+  for (const def of file.facts.defs) {
+    const target: DefTarget = { type: 'def', file, def, confidence: 'exact' };
+    const id = symbols.defId(target);
+    callStats.set(id, emptyStats());
+    for (const base of symbols.basesOf(target)) {
+      collector.add('inherits', id, symbols.defId(base.target), base.target.confidence, base.line);
+    }
+  }
+
+  for (const call of file.facts.calls) {
+    // A call outside any definition belongs to the file itself.
+    const source = call.scope === null ? file.id : createSymbolNodeId(file.id, call.scope);
+    const stats = callStats.get(source) ?? emptyStats();
+    callStats.set(source, stats);
+
+    const outcome = resolveCall(symbols, file, call);
+    stats.total += 1;
+    if (outcome === CALL_OUTCOME.AMBIGUOUS) stats.ambiguous += 1;
+    else if (outcome === CALL_OUTCOME.UNMATCHED) stats.unmatched += 1;
+    else {
+      stats.resolved += 1;
+      collector.add('calls', source, symbols.defId(outcome), outcome.confidence, call.line);
     }
 
-    for (const call of file.facts.calls) {
-      // A call outside any definition belongs to the file itself.
-      const source = call.scope === null ? file.id : createSymbolNodeId(file.id, call.scope);
-      const stats = callStats.get(source) ?? emptyStats();
-      callStats.set(source, stats);
-
-      const outcome = resolveCall(symbols, file, call);
-      stats.total += 1;
-      if (outcome === CALL_OUTCOME.AMBIGUOUS) stats.ambiguous += 1;
-      else if (outcome === CALL_OUTCOME.UNMATCHED) stats.unmatched += 1;
-      else {
-        stats.resolved += 1;
-        collector.add('calls', source, symbols.defId(outcome), outcome.confidence, call.line);
-      }
-
-      // `TABLE.get(key)` and `handler()` read a module-level variable to make the call.
-      if (call.receiver === CALL_RECEIVER.NAME) {
-        const read = symbols.resolveValue(file, call.scope, call.parts, call.line);
-        if (read?.def.kind === 'variable') addReference(collector, source, read, [call.line]);
-      }
+    // `TABLE.get(key)` and `handler()` read a module-level variable to make the call.
+    if (call.receiver === CALL_RECEIVER.NAME) {
+      const read = symbols.resolveValue(file, call.scope, call.parts, call.line);
+      if (read?.def.kind === 'variable') addReference(collector, source, read, [call.line]);
     }
+  }
 
-    for (const ref of file.facts.refs) {
-      const source = ref.scope === null ? file.id : createSymbolNodeId(file.id, ref.scope);
-      const target = symbols.resolveValue(file, ref.scope, ref.parts, ref.lines[0]);
-      if (target) addReference(collector, source, target, ref.lines);
-    }
+  for (const ref of file.facts.refs) {
+    const source = ref.scope === null ? file.id : createSymbolNodeId(file.id, ref.scope);
+    const target = symbols.resolveValue(file, ref.scope, ref.parts, ref.lines[0]);
+    if (target) addReference(collector, source, target, ref.lines);
   }
 
   return {
     edges: collector.finish(),
-    externalImports: [...externalImports.values()].sort(
-      (a, b) => compare(a.source, b.source) || a.line - b.line || compare(a.module, b.module),
-    ),
+    externalImports: [...externalImports.values()].sort(compareExternal),
     callStats,
   };
 }

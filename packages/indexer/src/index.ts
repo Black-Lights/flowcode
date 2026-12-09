@@ -1,12 +1,19 @@
 // Indexing
 export { createProjectIndexer, indexProject } from './project-indexer';
-export type { IndexProjectOptions, IndexRun, ProjectIndexer } from './project-indexer';
+export type {
+  IndexAllOptions,
+  IndexProjectOptions,
+  IndexRun,
+  ProjectIndexer,
+} from './project-indexer';
 export { isIgnoredFolderName } from './scan/scan';
 
 // What changed between two graphs
 export { diffGraphs, getChangeLoci } from './graph/diff';
-export { buildCodeGraph } from './graph/build';
-export type { ProjectConfig } from './graph/build';
+export { GraphBuilder, buildCodeGraph } from './graph/build';
+export type { BuildStats, ProjectConfig } from './graph/build';
+export { readProjectScopes } from './resolve/scopes';
+export { FACTS_VERSION } from './languages/language';
 
 // Queries
 export {

@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -38,11 +46,19 @@ describe('createProjectIndexer', () => {
     expect(first.parsed).toBe(3);
     expect(first.reused).toBe(0);
 
+    // Same size and modification time: the files are not even read.
     const second = await indexer.indexAll();
     expect(second.parsed).toBe(0);
-    expect(second.reused).toBe(3);
+    expect(second.untouched).toBe(3);
+    expect(second.resolved).toBe(0);
     expect(second.graph).toEqual(first.graph);
     expect(second.graph).toEqual(await indexProject(root));
+
+    // Asked to look again, it reads them and finds content it knows.
+    const third = await indexer.indexAll({ fresh: true });
+    expect(third.parsed).toBe(0);
+    expect(third.reused).toBe(3);
+    expect(third.untouched).toBe(0);
   });
 
   it('should parse only the file that changed and give the graph of a full index', async () => {
@@ -213,5 +229,128 @@ describe('diffGraphs', () => {
     expect(diff.edges).toEqual({ added: 0, removed: 1 });
     expect(diff.changed).toEqual(['py:a.py', 'py:a.py::g']);
     expect(getChangeLoci(diff, createGraphIndex(after))).toEqual(['py:a.py::g']);
+  });
+});
+
+describe('the fact cache on disk', () => {
+  let root: string;
+
+  const write = (path: string, text: string): void => {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text, 'utf8');
+  };
+  const cacheFile = (): string => join(root, '.flowcode', 'cache', 'facts.json');
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'flowcode-cache-'));
+    write('app/main.py', py('from app.util import helper', '', 'def run():', '    helper()'));
+    write('app/util.py', py('def helper():', '    return 1'));
+    write('copy/util.py', py('def helper():', '    return 1'));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('should write nothing into the project unless asked to', async () => {
+    const indexer = await createProjectIndexer(root);
+    await indexer.indexAll();
+
+    expect(await indexer.saveCache()).toBe(false);
+    expect(existsSync(join(root, '.flowcode'))).toBe(false);
+  });
+
+  it('should start from the cache without reading a file that did not change', async () => {
+    const first = await createProjectIndexer(root, { cache: true });
+    const before = await first.indexAll();
+    expect(before.parsed).toBe(2);
+    expect(await first.saveCache()).toBe(true);
+    // Nothing changed since: nothing to write.
+    expect(await first.saveCache()).toBe(false);
+
+    const second = await createProjectIndexer(root, { cache: true });
+    const run = await second.indexAll();
+
+    expect(run).toMatchObject({ parsed: 0, reused: 0, untouched: 3 });
+    expect(run.graph).toEqual(before.graph);
+  });
+
+  it('should keep one copy of the facts for files with the same content', async () => {
+    const indexer = await createProjectIndexer(root, { cache: true });
+    await indexer.indexAll();
+    await indexer.saveCache();
+
+    const stored = JSON.parse(readFileSync(cacheFile(), 'utf8')) as {
+      files: Record<string, unknown>;
+      facts: Record<string, unknown>;
+    };
+    expect(Object.keys(stored.files)).toHaveLength(3);
+    expect(Object.keys(stored.facts)).toHaveLength(2);
+  });
+
+  it('should parse a file again when it changed while the server was off', async () => {
+    const first = await createProjectIndexer(root, { cache: true });
+    await first.indexAll();
+    await first.saveCache();
+    write('app/util.py', py('def helper():', '    return 2', '', 'def extra():', '    pass'));
+
+    const second = await createProjectIndexer(root, { cache: true });
+    const run = await second.indexAll();
+
+    expect(run).toMatchObject({ parsed: 1, untouched: 2 });
+    expect(run.graph).toEqual(await indexProject(root));
+    expect(run.graph.nodes.map((node) => node.id)).toContain('py:app/util.py::extra');
+  });
+
+  it('should drop a file that was removed while the server was off', async () => {
+    const first = await createProjectIndexer(root, { cache: true });
+    await first.indexAll();
+    await first.saveCache();
+    rmSync(join(root, 'copy'), { recursive: true });
+
+    const second = await createProjectIndexer(root, { cache: true });
+    const run = await second.indexAll();
+    expect(run.graph.nodes.map((node) => node.id)).not.toContain('py:copy/util.py');
+    expect(await second.saveCache()).toBe(true);
+    const stored = JSON.parse(readFileSync(cacheFile(), 'utf8')) as { files: object };
+    expect(Object.keys(stored.files)).toEqual(['app/main.py', 'app/util.py']);
+  });
+
+  it('should ignore a cache written by another version or a broken one', async () => {
+    const first = await createProjectIndexer(root, { cache: true });
+    await first.indexAll();
+    await first.saveCache();
+
+    const stored = JSON.parse(readFileSync(cacheFile(), 'utf8')) as { version: string };
+    writeFileSync(cacheFile(), JSON.stringify({ ...stored, version: 'older' }), 'utf8');
+    const other = await createProjectIndexer(root, { cache: true });
+    expect((await other.indexAll()).parsed).toBe(2);
+
+    writeFileSync(cacheFile(), '{ not json', 'utf8');
+    const broken = await createProjectIndexer(root, { cache: true });
+    expect((await broken.indexAll()).parsed).toBe(2);
+  });
+
+  it('should keep the cache out of the project history and not index it', async () => {
+    const indexer = await createProjectIndexer(root, { cache: true });
+    await indexer.indexAll();
+    await indexer.saveCache();
+
+    expect(readFileSync(join(root, '.flowcode', '.gitignore'), 'utf8')).toBe('cache/\n');
+    const again = await indexer.indexAll({ fresh: true });
+    expect(again.graph.nodes.some((node) => node.path.startsWith('.flowcode'))).toBe(false);
+  });
+
+  it('should save after an update and read that file from the cache next time', async () => {
+    const first = await createProjectIndexer(root, { cache: true });
+    await first.indexAll();
+    await first.saveCache();
+    write('app/util.py', py('def helper():', '    return 3'));
+    await first.update(['app/util.py']);
+    expect(await first.saveCache()).toBe(true);
+
+    const second = await createProjectIndexer(root, { cache: true });
+    expect(await second.indexAll()).toMatchObject({ parsed: 0, untouched: 3 });
   });
 });

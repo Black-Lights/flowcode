@@ -53,6 +53,12 @@ export interface LocalAppOptions {
    */
   watch?: boolean;
   /**
+   * Keep the facts of every file in the project's `.flowcode/cache/` folder, so the next
+   * start reads only what changed. On when the server is started for use; off by default
+   * here, so a test writes nothing into the folder it serves.
+   */
+  cache?: boolean;
+  /**
    * Serve the built-in terminal: a shell in the project folder. Off unless asked for.
    * The options choose the shell and its environment; tests pass a fake one.
    */
@@ -133,8 +139,10 @@ export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp>
 
   const graph = createCodeGraphService({
     root,
+    cache: options.cache === true,
     ...(options.index ? { index: options.index } : {}),
   });
+  app.addHook('onClose', () => graph.saveCache());
   const layout = createLayoutService({
     root,
     warn: (message) => {
@@ -221,6 +229,7 @@ export async function startLocalServer(options: StartLocalServerOptions): Promis
     token,
     logger: true,
     watch: true,
+    cache: true,
     // Programs run in the terminal, a coding agent for one, can ask this server about the
     // code instead of reading files: they are given its address and the session token.
     terminal: {
@@ -232,6 +241,12 @@ export async function startLocalServer(options: StartLocalServerOptions): Promis
   });
   await app.listen({ port, host: LOOPBACK_ADDRESS });
   app.log.info(`FlowCode local mode: serving ${projectRoot}`);
+  // Ctrl+C closes the app first: the shell is ended and the fact cache is written.
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      void app.close().finally(() => process.exit(0));
+    });
+  }
   // Printed once, outside the request log, like the link a notebook server prints.
   const [webOrigin] = allowedOrigins;
   if (webOrigin !== undefined) {

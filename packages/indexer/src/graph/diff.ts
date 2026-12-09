@@ -25,18 +25,25 @@ import type { GraphIndex } from './query';
  * @returns The difference as sorted node IDs.
  */
 export function diffGraphs(before: CodeGraph, after: CodeGraph): GraphDiff {
-  const old = new Map(before.nodes.map((node) => [node.id, node]));
-  const now = new Map(after.nodes.map((node) => [node.id, node]));
-
   const removed = new Set<string>();
   const added = new Set<string>();
   const changed: string[] = [];
-  for (const [id, node] of old) {
-    const next = now.get(id);
-    if (!next) removed.add(id);
-    else if (differs(node, next)) changed.push(id);
-  }
-  for (const id of now.keys()) if (!old.has(id)) added.add(id);
+  // Both lists are sorted by ID, so one walk over the two finds what left, what came and
+  // what changed. A node that is the same object in both graphs (the builder hands back
+  // the nodes of files it did not resolve again) needs no look at all.
+  walkSorted(
+    before.nodes,
+    after.nodes,
+    (node) => removed.add(node.id),
+    (node) => added.add(node.id),
+    (node, next) => {
+      if (node !== next && differs(node, next)) changed.push(node.id);
+    },
+  );
+  // The lookups by ID are only needed to tell a move from a removal and an addition.
+  const moving = removed.size > 0 && added.size > 0;
+  const old = moving ? new Map(before.nodes.map((node) => [node.id, node])) : NO_NODES;
+  const now = moving ? new Map(after.nodes.map((node) => [node.id, node])) : NO_NODES;
 
   const moved: NodeMove[] = [];
   const move = (from: string, to: string): void => {
@@ -88,12 +95,15 @@ export function diffGraphs(before: CodeGraph, after: CodeGraph): GraphDiff {
   );
   for (const [from, to] of symbolMoves) move(from.id, to.id);
 
-  const oldEdges = new Set(before.edges.map((edge) => edge.id));
-  const newEdges = new Set(after.edges.map((edge) => edge.id));
   let edgesAdded = 0;
   let edgesRemoved = 0;
-  for (const id of newEdges) if (!oldEdges.has(id)) edgesAdded += 1;
-  for (const id of oldEdges) if (!newEdges.has(id)) edgesRemoved += 1;
+  walkSorted(
+    before.edges,
+    after.edges,
+    () => (edgesRemoved += 1),
+    () => (edgesAdded += 1),
+    () => undefined,
+  );
 
   return {
     added: [...added].sort(compare),
@@ -124,6 +134,42 @@ export function getChangeLoci(diff: GraphDiff, index: GraphIndex): string[] {
     if (!children.some((child) => touched.has(child.id))) loci.push(id);
   }
   return loci.sort(compare);
+}
+
+const NO_NODES: ReadonlyMap<string, CodeNode> = new Map();
+
+/**
+ * Walks two lists sorted by ID side by side.
+ * @param onlyBefore - Called for an item whose ID is in the first list only.
+ * @param onlyAfter - Called for an item whose ID is in the second list only.
+ * @param both - Called for the two items of an ID that is in both.
+ */
+function walkSorted<T extends { id: string }>(
+  before: readonly T[],
+  after: readonly T[],
+  onlyBefore: (item: T) => void,
+  onlyAfter: (item: T) => void,
+  both: (before: T, after: T) => void,
+): void {
+  let i = 0;
+  let j = 0;
+  while (i < before.length && j < after.length) {
+    const a = before[i] as T;
+    const b = after[j] as T;
+    if (a === b || a.id === b.id) {
+      both(a, b);
+      i += 1;
+      j += 1;
+    } else if (a.id < b.id) {
+      onlyBefore(a);
+      i += 1;
+    } else {
+      onlyAfter(b);
+      j += 1;
+    }
+  }
+  while (i < before.length) onlyBefore(before[i++] as T);
+  while (j < after.length) onlyAfter(after[j++] as T);
 }
 
 function differs(before: CodeNode, after: CodeNode): boolean {

@@ -424,8 +424,8 @@ _Status: done 2026-12-09 on `feat/code-canvas`._
   its socket open.
 - **Fact cache and updates** (`packages/indexer/src/project-indexer.ts`). Facts are kept
   in memory by language and content hash; `update(paths)` parses only changed files and a
-  moved file is not parsed at all. There is no cache on disk: the facts of a large project
-  are tens of megabytes of JSON, and reading them back would cost about what parsing does.
+  moved file is not parsed at all. (Since 2026-12-09 the facts are also kept on disk and
+  the cross-file pass is incremental; see the speed pass below.)
 - **Watcher and diff.** chokidar reports changes (120 ms after the last event), the graph
   is rebuilt, and `diffGraphs` gives added, removed, changed and moved node IDs, pushed on
   the `/watch` WebSocket. Moved nodes are found by kind and hash, files first; the layout
@@ -450,8 +450,7 @@ _Status: done 2026-12-09 on `feat/code-canvas`._
 - **Checked in Chrome:** a command typed in the built-in terminal appended a function to a
   Python file and wrote a TypeScript file (deepagents has no TypeScript of its own); the
   graph followed both and the new blocks were marked.
-- **Left for later:** the cross-file pass is redone in full on every change, which is
-  where the 1.1 s goes; canvas commands are still not in the `agentic` tool registry.
+- **Left for later:** canvas commands are still not in the `agentic` tool registry.
 
 **Graph accuracy pass (2026-12-09, after first use on real projects).**
 
@@ -469,6 +468,21 @@ _Status: done 2026-12-09 on `feat/code-canvas`._
   Pyright on deepagents the judged precision is 98.9% (was 98.6%) and the estimate for all
   heuristic call edges about 98% (was 96%).
 - Details and all numbers: `packages/indexer/README.md` and `scripts/README.md`.
+
+**Speed pass (2026-12-09).**
+
+- **Facts on disk.** The canvas server writes the facts of every file to
+  `.flowcode/cache/facts.json` in the project and starts from them: a file whose size and
+  modification time are unchanged is not read. A folder of twelve copies of one project
+  (3,500 files) starts in 4.0 s instead of 13.7 s, the test repository in 1.9 s instead
+  of 12.9 s (2.1 s and 13.9 s as the server reports them). What is left is the cross-file
+  pass, which a start still does in full.
+- **Incremental cross-file pass.** A change resolves only the files it can reach
+  (`GraphBuilder`, `packages/indexer/README.md`). On the test repository, from the file
+  being written to the block on screen: 0.26 to 0.28 s for an added function, 0.38 to
+  0.41 s for a removed one, 0.24 to 0.26 s for an edit inside a function. It was 1.3 to
+  1.75 s to the new graph alone. The watcher's 120 ms wait for further events is in
+  those numbers.
 
 **Step 5 - HTML + dogfooding.**
 Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use

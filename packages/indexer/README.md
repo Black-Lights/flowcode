@@ -87,19 +87,64 @@ used. Grouping that level takes about 30 ms.
 
 ## Indexing again, and what changed
 
-`createProjectIndexer(root)` indexes a folder more than once. It keeps the facts of every
-file by language and content hash, so `indexAll()` after the first run, and
-`update(paths)` after a change, parse only the files whose content is new. A file that was
-moved or renamed is not parsed again. The cross-file pass is still done over all files.
+`createProjectIndexer(root)` indexes a folder more than once and does as little as it can
+each time.
+
+**Parsing.** The facts of every file are kept by language and content hash, so a later
+`indexAll()` and an `update(paths)` parse only files whose content is new. A file that was
+moved or renamed is not parsed again.
+
+**Between runs.** With `{ cache: true }` the facts are also written to
+`.flowcode/cache/facts.json` in the project (`saveCache()`), once per content, with the size
+and modification time of each file. The next start takes a file's facts from there without
+reading the file when both are unchanged. `indexAll({ fresh: true })` reads every file
+anyway, for a refresh the user asks for. A cache written by another version of the
+extractors is ignored (`FACTS_VERSION`; a test fails when an extractor changes and the
+version does not). The folder gets a `.gitignore` for `cache/`. The option is off by
+default, so indexing a folder writes nothing into it; the canvas server turns it on.
+
+**The cross-file pass.** `GraphBuilder` keeps the symbol tables and each file's edges. It
+records what the resolution of a file looked at outside the file: other files' tables, the
+lists of definitions that share a name, and names it looked for in a file and did not find.
+After a change it resolves again only:
+
+- the changed files;
+- when a changed file only gained definitions, the files that had looked for one of the
+  new names in it;
+- when it changed in any other way that others can see (a definition, import or export
+  removed or renamed), every file that looked into it;
+- every file that looked up a name whose list of definitions changed, and on through any
+  file whose imports bind something else as a result.
+
+An edit inside a function body resolves one file. A file added or removed resolves
+everything, because where an import leads depends on the whole set of paths. The graph is
+the same one a build from nothing gives; `build.test.ts` checks that after every step of a
+series of edits, and the same was checked on the test repository over 70 edits of 12
+files (comments, added and removed and renamed functions, added imports).
 
 `diffGraphs(before, after)` gives the added, removed and changed node IDs and the nodes
 that moved: a removed and an added node with the same kind and hash are one node under a
 new ID (files first, then what they define, then the folders around them). A file moved
 and edited in one step is reported as removed and added. `getChangeLoci` narrows a diff to
-the innermost changed nodes, the places a reader has to look at.
+the innermost changed nodes, the places a reader has to look at. Both graphs are sorted by
+ID, so the diff is one walk over the two.
 
-On the test repository an update after one changed file takes about 1.1 s and the diff
-0.09 s.
+Measured on 2026-12-09 (Windows, Node 24; times in the indexer, without the file watcher):
+
+| What                                                       | Before   | After  |
+| ---------------------------------------------------------- | -------- | ------ |
+| Test repository (1,328 files): update after a body edit    | 1.59 s   | 0.11 s |
+| the same, after a function was added                       | 1.59 s   | 0.11 s |
+| the same, after a function was removed (83 files resolved) | 1.59 s   | 0.25 s |
+| the same, in a file of 33,000 lines (parsing it is 0.38 s) | 1.73 s\* | 0.52 s |
+| Test repository: second start                              | 12.9 s   | 1.9 s  |
+| Twelve copies of one project (3,500 files): second start   | 13.7 s   | 4.0 s  |
+
+\* Measured the day before, to the new graph only and before `references` edges existed.
+
+An update is the parse of the changed file, the cross-file pass, the lookup tables
+(`createGraphIndex`, about 45 ms) and the diff (about 4 ms). The cache file is 45 MB for
+the test repository and 18 MB for the twelve copies, where most files share their facts.
 
 ## Search
 
