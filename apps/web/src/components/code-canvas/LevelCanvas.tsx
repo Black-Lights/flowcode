@@ -12,26 +12,36 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import '@xyflow/react/dist/style.css';
 
-import type { LevelPosition } from '@flowcode/types';
+import type { CodeNode, LevelPosition } from '@flowcode/types';
 
+import { useElementSize } from '../../hooks/use-element-size';
 import { usePersistentState } from '../../hooks/use-persistent-state';
 import { filterLevel } from '../../lib/block-filter';
+import { placePins } from '../../lib/level-pins';
 import {
+  BOUNDARY_PIN_NODE_TYPE,
   CODE_BLOCK_NODE_TYPE,
   LIFTED_EDGE_TYPE,
   toFlowEdges,
   toFlowNodes,
+  toPinEdges,
+  toPinNodes,
 } from '../../lib/level-to-flow';
-import type { CodeBlockFlowNode } from '../../lib/level-to-flow';
+import type { LevelFlowNode } from '../../lib/level-to-flow';
+import { openingView } from '../../lib/level-viewport';
 import { dispatchCanvas, useCodeCanvas } from '../../stores/code-canvas-runtime';
 import { LOAD_STATE } from '../../stores/code-canvas-store';
 
+import { BoundaryPinNode } from './BoundaryPinNode';
 import { CanvasLegend } from './CanvasLegend';
 import { CodeBlockNode } from './CodeBlockNode';
 import { LiftedEdgeView } from './LiftedEdgeView';
 import { WireHeads } from './WireHeads';
 
-const nodeTypes: NodeTypes = { [CODE_BLOCK_NODE_TYPE]: CodeBlockNode };
+const nodeTypes: NodeTypes = {
+  [CODE_BLOCK_NODE_TYPE]: CodeBlockNode,
+  [BOUNDARY_PIN_NODE_TYPE]: BoundaryPinNode,
+};
 const edgeTypes: EdgeTypes = { [LIFTED_EDGE_TYPE]: LiftedEdgeView };
 
 /** Zoom limits: far enough out to see a level of several hundred blocks. */
@@ -48,21 +58,26 @@ const FAR_ZOOM = 0.45;
 const GLIDE_MS = 220;
 
 /** Room kept free around a fitted level, and under it while the legend is open. */
-const FIT_MARGIN = '28px';
-const FIT_BOTTOM_WITH_LEGEND = '176px';
+const FIT_MARGIN = 28;
+const FIT_BOTTOM_WITH_LEGEND = 190;
 
 /**
- * When fitting a whole level would shrink it below this zoom, a block picked from
- * elsewhere (the search box, a link) could not be read or even found: the view goes to
- * that block instead, at a zoom that shows it with its neighbours.
+ * A small level that is all on screen needs no overview. One is shown from this many
+ * blocks, and for any level that did not fit and has to be panned.
  */
-const READABLE_ZOOM = 0.4;
-const SELECTED_ZOOM = 0.8;
-
-/** A level this small is all on screen after a fit, so an overview of it adds nothing. */
 const OVERVIEW_FROM_BLOCKS = 30;
 
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+
+/** Opens the level a node is drawn on and selects the node there. */
+function goTo(node: Pick<CodeNode, 'id' | 'parentId'>): void {
+  dispatchCanvas({
+    type: 'open-level',
+    // A node is drawn on its parent's level; the project has no parent.
+    nodeId: node.parentId ?? node.id,
+    ...(node.parentId === null ? {} : { select: node.id }),
+  });
+}
 
 /**
  * The canvas for one level: the children of the open container as blocks, with the lifted
@@ -88,60 +103,94 @@ export const LevelCanvas = () => {
   }, [routes]);
 
   const found = useMemo(() => (level ? filterLevel(level, filter) : null), [level, filter]);
-  const derived = useMemo(
-    () => (level ? toFlowNodes(level, positions, selectedId, found) : []),
-    [level, positions, selectedId, found],
+  // The pins stand beside the blocks, at the height of what they are wired to.
+  const pinPositions = useMemo(
+    () => (level ? placePins(level, positions) : {}),
+    [level, positions],
   );
-  const edges = useMemo(
-    () => (level ? toFlowEdges(level, dragging ? {} : routes, found) : []),
-    [level, routes, dragging, found],
+  const derived = useMemo<LevelFlowNode[]>(
+    () =>
+      level
+        ? [...toFlowNodes(level, positions, selectedId, found), ...toPinNodes(level, pinPositions)]
+        : [],
+    [level, positions, pinPositions, selectedId, found],
   );
+  const edges = useMemo(() => {
+    if (!level) return [];
+    const placed = new Set(Object.keys(pinPositions));
+    return [
+      ...toFlowEdges(level, dragging ? {} : routes, found),
+      ...toPinEdges(level, placed, found),
+    ];
+  }, [level, routes, dragging, found, pinPositions]);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<CodeBlockFlowNode>([]);
-  const { fitView, getNodesBounds } = useReactFlow();
+  const [nodes, setNodes, onNodesChange] = useNodesState<LevelFlowNode>([]);
+  const { setViewport, getNodesBounds } = useReactFlow();
   const fitted = useRef<string | null>(null);
-  const frame = useRef<HTMLDivElement>(null);
+  const [frame, frameSize] = useElementSize<HTMLDivElement>();
+  // True once the user has panned or zoomed the open level: the view is theirs then, and
+  // a change of the canvas's size no longer moves it.
+  const moved = useRef(false);
+  // False when the open level is larger than the canvas and has to be panned.
+  const [whole, setWhole] = useState(true);
   const levelId = level?.container.id ?? null;
   const firstBlockId = level?.blocks[0]?.node.id ?? null;
   useEffect(() => {
     setNodes(derived);
   }, [derived, setNodes]);
-  // Fit the view once per level. React Flow fits whatever blocks it holds when asked, so
-  // the request waits until the blocks it was given are the new level's: this effect runs
-  // after React Flow has taken the `nodes` of this render.
+
+  /**
+   * Shows the level as it opens: whole when it fits, else at the smallest readable size
+   * on the picked block or the top left corner (`openingView`).
+   */
+  const showLevel = useCallback(
+    (glide: boolean): void => {
+      const canvas = frame.current;
+      if (!canvas || nodes.length === 0) return;
+      const picked = nodes.find((node) => node.id === selectedId);
+      const view = openingView(
+        getNodesBounds(nodes),
+        { width: canvas.clientWidth, height: canvas.clientHeight },
+        {
+          top: FIT_MARGIN,
+          right: FIT_MARGIN,
+          left: FIT_MARGIN,
+          // An open legend takes the bottom strip, so a fitted level stays clear of it.
+          bottom: legendOpen ? FIT_BOTTOM_WITH_LEGEND : FIT_MARGIN,
+        },
+        picked ? getNodesBounds([picked]) : null,
+      );
+      setWhole(view.whole);
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      void setViewport(view.viewport, { duration: glide && !reduced ? GLIDE_MS : 0 });
+    },
+    // `selectedId` is read when the level is shown and left out of the list below: a
+    // later click on a block must not move the view.
+    [nodes, frame, getNodesBounds, setViewport, legendOpen],
+  );
+  // Show the level once when it opens. The request waits until the blocks React Flow
+  // holds are the new level's: this effect runs after it has taken the `nodes` of this
+  // render.
   useEffect(() => {
     if (levelId === null || fitted.current === levelId) return;
     if (nodes.length === 0 || nodes[0]?.id !== firstBlockId) return;
     fitted.current = levelId;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const bounds = getNodesBounds(nodes);
-    const fitZoom = Math.min(
-      (frame.current?.clientWidth ?? 0) / Math.max(1, bounds.width),
-      (frame.current?.clientHeight ?? 0) / Math.max(1, bounds.height),
-    );
-    if (selectedId !== null && fitZoom < READABLE_ZOOM) {
-      void fitView({
-        nodes: [{ id: selectedId }],
-        minZoom: SELECTED_ZOOM,
-        maxZoom: SELECTED_ZOOM,
-        duration: reduced ? 0 : GLIDE_MS,
-      });
-      return;
-    }
-    void fitView({
-      padding: {
-        top: FIT_MARGIN,
-        right: FIT_MARGIN,
-        left: FIT_MARGIN,
-        // An open legend takes the bottom strip, so a fitted level stays clear of it.
-        bottom: legendOpen ? FIT_BOTTOM_WITH_LEGEND : FIT_MARGIN,
-      },
-      maxZoom: 1,
-      duration: reduced ? 0 : GLIDE_MS,
-    });
-    // `selectedId` is read when the level is first shown and left out of the list below:
-    // a later click on a block must not move the view.
-  }, [nodes, levelId, firstBlockId, fitView, getNodesBounds, legendOpen]);
+    moved.current = false;
+    showLevel(true);
+  }, [nodes, levelId, firstBlockId, showLevel]);
+  // The canvas changed size (the terminal was opened, docked or dragged, the window was
+  // resized): show the level again for the new size, unless the user has moved the view.
+  const frameWidth = frameSize?.width ?? 0;
+  const frameHeight = frameSize?.height ?? 0;
+  const lastFrame = useRef('');
+  useEffect(() => {
+    const size = `${String(frameWidth)}x${String(frameHeight)}`;
+    if (size === lastFrame.current) return;
+    const first = lastFrame.current === '';
+    lastFrame.current = size;
+    if (first || moved.current || fitted.current !== levelId) return;
+    showLevel(false);
+  }, [frameWidth, frameHeight, levelId, showLevel]);
   // React Flow drops a pending fit when it unmounts, which React's StrictMode does once
   // on purpose in development. Forget the level then, so the next mount asks again.
   useEffect(
@@ -154,7 +203,7 @@ export const LevelCanvas = () => {
   // Selection belongs to the store. React Flow's own selection changes are turned into
   // the select command (this is how Enter on a focused block selects it) and not applied.
   const handleNodesChange = useCallback(
-    (changes: NodeChange<CodeBlockFlowNode>[]) => {
+    (changes: NodeChange<LevelFlowNode>[]) => {
       for (const change of changes) {
         if (change.type === 'select' && change.selected) {
           dispatchCanvas({ type: 'select-node', nodeId: change.id });
@@ -171,21 +220,29 @@ export const LevelCanvas = () => {
     (event: React.KeyboardEvent) => {
       if (event.key !== 'Enter' || !(event.target instanceof HTMLElement)) return;
       const focused = event.target.closest('.react-flow__node')?.getAttribute('data-id');
-      if (focused != null && focused === selectedId) {
+      if (focused == null) return;
+      const pin = level?.boundary.pins.find((entry) => entry.id === focused);
+      if (pin) {
+        event.stopPropagation();
+        goTo(pin.node);
+      } else if (focused === selectedId) {
         event.stopPropagation();
         dispatchCanvas({ type: 'open-level', nodeId: focused });
       }
     },
-    [selectedId],
+    [selectedId, level],
   );
 
   const handleDragStop = useCallback(
-    (_event: unknown, _node: CodeBlockFlowNode, dragged: CodeBlockFlowNode[]) => {
+    (_event: unknown, _node: LevelFlowNode, dragged: LevelFlowNode[]) => {
       if (levelId === null) return;
-      // The first drag pins the whole level: every block is saved where it is now.
+      // The first drag pins the whole level: every block is saved where it is now. Pins
+      // are placed by the canvas and are not part of the saved layout.
       const next: Record<string, LevelPosition> = {};
-      for (const node of nodes) next[node.id] = { x: node.position.x, y: node.position.y };
-      for (const node of dragged) next[node.id] = { x: node.position.x, y: node.position.y };
+      for (const node of [...nodes, ...dragged]) {
+        if (node.type !== CODE_BLOCK_NODE_TYPE) continue;
+        next[node.id] = { x: node.position.x, y: node.position.y };
+      }
       const moved = Object.entries(next).some(([id, position]) => {
         const before = positions[id];
         return !before || before.x !== position.x || before.y !== position.y;
@@ -209,17 +266,25 @@ export const LevelCanvas = () => {
       onKeyDownCapture={handleKeyDown}
     >
       <WireHeads />
-      <ReactFlow<CodeBlockFlowNode>
+      <ReactFlow<LevelFlowNode>
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
         onNodeClick={(_event, node) => {
-          dispatchCanvas({ type: 'select-node', nodeId: node.id });
+          // A pin is not a block of this level: there is nothing of it to select here.
+          if (node.type === CODE_BLOCK_NODE_TYPE) {
+            dispatchCanvas({ type: 'select-node', nodeId: node.id });
+          }
         }}
         onNodeDoubleClick={(_event, node) => {
-          dispatchCanvas({ type: 'open-level', nodeId: node.id });
+          if (node.type === BOUNDARY_PIN_NODE_TYPE) goTo(node.data.pin.node);
+          else dispatchCanvas({ type: 'open-level', nodeId: node.id });
+        }}
+        onMoveStart={(event) => {
+          // A move the code asked for has no event behind it.
+          if (event) moved.current = true;
         }}
         onPaneClick={() => {
           dispatchCanvas({ type: 'select-node', nodeId: null });
@@ -242,7 +307,7 @@ export const LevelCanvas = () => {
         proOptions={{ hideAttribution: true }}
       >
         <Controls showInteractive={false} />
-        {nodes.length >= OVERVIEW_FROM_BLOCKS && (
+        {(nodes.length >= OVERVIEW_FROM_BLOCKS || !whole) && (
           <MiniMap pannable zoomable ariaLabel="Overview of this level" />
         )}
         {/* Bottom left, beside the zoom controls: a fitted level is centred, so the

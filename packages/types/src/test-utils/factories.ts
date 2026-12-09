@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid';
 
+import { emptyBoundary } from '../code-level';
 import type {
   CodeEdge,
   CodeGraph,
@@ -313,6 +314,7 @@ export function createTestLevelView(overrides?: Partial<LevelView>): LevelView {
     edges: [createTestLiftedEdge()],
     positions: {},
     grouping: null,
+    boundary: emptyBoundary(),
     ...overrides,
   };
 }

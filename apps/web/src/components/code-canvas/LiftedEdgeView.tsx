@@ -56,6 +56,7 @@ export const LiftedEdgeView = memo(
           className="cc-wire"
           data-guessed={data.heuristic}
           data-reference={data.reference}
+          data-boundary={data.boundary}
           data-dimmed={data.dimmed}
           strokeWidth={data.strokeWidth}
           markerEnd={`url(#${wireHeadId(data.head, data.heuristic)})`}

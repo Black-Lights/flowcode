@@ -330,7 +330,11 @@ _Status: done 2026-12-08 on `feat/code-canvas`._ Start it with `pnpm canvas <fol
 
 **Follow-ups after Step 2, in order:**
 
-1. **Boundary pins for edges that leave the level.** Most edges cross the level boundary
+1. _Done 2026-12-09 (`docs/CODE_CANVAS_DESIGN.md`, section 6d): one pin per outside block
+   at the nearest shared level, users on the left and used blocks on the right, at most
+   eight a side; `LevelView.boundary` carries them, so `flowcode query level` lists them
+   too._
+   **Boundary pins for edges that leave the level.** Most edges cross the level boundary
    (in `libs/code/tests/unit_tests`, 12 edges stay inside the level and 14,893 leave it),
    and today they are only a pair of counts on the block. Draw them as pins on the edge of
    the canvas, one per outside block at the nearest shared ancestor level, like the pins

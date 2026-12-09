@@ -99,10 +99,9 @@ editor and a terminal, it must work offline, and it loads no font file. Code ide
 is given, so a name on a block and the same name in the editor look alike. Monospace is used
 for those data values only, never for a label or a sentence.
 
-**Sizes.** Interface text is 14 px or larger. Two things are smaller, on purpose: the second
-and third line of a block are 13 px and the count on a wire is 12 px. Both are dense data on
-a canvas that zooms, and a block at 14 px throughout would need to be a fifth larger, which
-costs more on a level of fifty blocks than it gains.
+**Sizes.** Interface text is 14 px or larger, the second and third line of a block included
+(since 2026-12-09; they were 13 px). One thing is smaller, on purpose: the count on a wire
+is 12 px, dense data on a canvas that zooms.
 
 ## 5. Layout of the page
 
@@ -285,6 +284,56 @@ edge (a name used as a value without being called). Sources looked up first:
 Rejected: a parallelogram (the flowchart symbol for input and output, which a constant is
 not); a cylinder (a database); a smaller cell for variables, which every layout routine
 would have to learn; a second colour for uses.
+
+## 6d. Opening a level, and what leaves it (added 2026-12-09)
+
+Sources looked up first, for the pins:
+
+| Source                                                                                                                                          | What was taken                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [KiCad, schematic creation and editing](https://docs.kicad.org/8.0/en/eeschema/eeschema_schematic_creation_and_editing.html)                    | A sub-sheet is connected to its parent through sheet pins, and they sit on the left and right sides of the sheet's symbol. |
+| Altium, [sheet entry](https://www.altium.com/documentation/cstu/sheet-entry?version=6.0) and [port](https://altium.com/documentation/cstu/port) | A port is drawn as a box with a pointed end, and the point follows the direction of the signal (input, output).            |
+
+- **A level opens readable, not whole.** A level that fits is shown whole and centred,
+  never enlarged past its designed size. A level that would have to shrink until a block's
+  name is under 12 px is not shrunk: it opens at that size on the block that was picked,
+  or else on its top left corner, and the rest is reached by panning. The overview map is
+  shown whenever a level did not fit, however few blocks it has. (`level-viewport.ts`.)
+  Before, every level was fitted whatever it cost, and a level of forty blocks opened as
+  forty grey rectangles.
+- **The view follows the canvas until the user takes it.** When the canvas changes size
+  (the terminal is opened or docked, a panel is dragged, the window is resized) the level
+  is shown again for the new size, unless the user has panned or zoomed since it opened.
+- **The second and third line of a block are 14 px** (they were 13). The owner found
+  them too small, and the standard's floor is 14. The block kept its size: the gap under
+  the name gave the pixels.
+- **Boundary pins.** Most edges of a level leave it, and they used to be two numbers on a
+  block ("25 in") with no wire to show for them. Now each block outside the level that the
+  level has edges with is a pin on the edge of the sheet: what uses the level on the left,
+  what the level uses on the right, as on a sub-sheet of a schematic. The outside block is
+  taken at the nearest level the two share, so from inside a file a sibling file is one
+  pin and the whole test folder is another. A pin is a box with a pointed end; the point
+  shows the way the edges run, left to right on both sides. It is drawn on the paper's own
+  colour with a thin line, and its wires are lighter than the level's own: they say where
+  the level is connected, not how it works inside. A pin stands at the height of the
+  blocks it is wired to. Double-clicking it, or Enter on it, goes to that block.
+- **At most eight pins a side, at most six wires a pin.** The outside blocks with the most
+  edges get the pins and the bar above the level says how many others there are; a pin
+  wired to many blocks draws its heaviest wires and says how many blocks it reaches. The
+  full lists are in the side panel, as before.
+
+Rejected: pins on the edge of the window instead of the edge of the drawing (they would
+move against the blocks on every pan); a pin per outside function (hundreds, on a file
+that the tests use); selecting a pin (it is not a block of the level, so there is nothing
+of it to show in the panel of this level; going there is one double-click).
+
+Checked in Chrome on Windows on `eo-tool-router`, both themes: the folder level
+`src/eo_tool_router` (nine files, wider than the canvas: opens at the readable size with
+the overview map, pins `scripts` and `tests` wired to the files they use), the file level
+`obs.py` (fits whole, two pins), a double-click on the `tests` pin, and the refit when the
+terminal is opened. Not checked: a level with more than eight outside blocks a side on a
+real project in the browser (covered by a unit test), pins in the groups view, a touch
+screen.
 
 ## 7. Motion
 

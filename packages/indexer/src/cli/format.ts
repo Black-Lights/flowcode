@@ -160,6 +160,20 @@ export function formatLevel(view: LevelView): string {
           : `${String(edge.heuristic)} heuristic`;
     lines.push(`${INDENT}${edge.source} -> ${edge.target}  ${kinds}  ${confidence}`);
   }
+  const pinLine = (side: 'in' | 'out', title: string): void => {
+    const pins = view.boundary.pins.filter((pin) => pin.side === side);
+    const hidden = view.boundary.hidden[side];
+    if (pins.length === 0 && hidden.pins === 0) return;
+    lines.push(title);
+    for (const pin of pins) {
+      lines.push(`${INDENT}${formatNodeLine(pin.node)}  ${count(pin.count, 'edge')}`);
+    }
+    if (hidden.pins > 0) {
+      lines.push(`${INDENT}and ${count(hidden.pins, 'other')} with ${count(hidden.edges, 'edge')}`);
+    }
+  };
+  pinLine('in', 'Used from outside the level by:');
+  pinLine('out', 'Uses outside the level:');
   return lines.join('\n');
 }
 

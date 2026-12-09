@@ -1,17 +1,29 @@
-import { GROUP_KIND, LARGE_LEVEL_BLOCKS, createLiftedEdgeId, parseGroupId } from '@flowcode/types';
+import {
+  GROUP_KIND,
+  LARGE_LEVEL_BLOCKS,
+  MAX_PINS_PER_SIDE,
+  PIN_SIDE,
+  createLiftedEdgeId,
+  createPinId,
+  emptyBoundary,
+  parseGroupId,
+} from '@flowcode/types';
 import type {
   CallStats,
   CodeEdge,
   CodeNode,
   LevelBlock,
+  LevelBoundary,
   LevelCrumb,
   LevelGrouping,
   LevelNode,
+  LevelPin,
   LevelView,
   LiftedEdge,
   NodeDetails,
   NodeLink,
   NodeLinkList,
+  PinSide,
 } from '@flowcode/types';
 
 import { NodeNotFoundError } from '../errors';
@@ -40,7 +52,8 @@ export interface LevelViewOptions {
  * graph's edges lifted onto those blocks. An edge from `a.py::f` to `b.py::g` shows as
  * `a.py -> b.py` when the level holds the two files, and as `pkg -> lib` one level up.
  * Edges that stay inside one block are left out; edges with one end outside the level
- * are counted on the block as `external`.
+ * are counted on the block as `external` and gathered at the level's `boundary`, on one
+ * pin per outside block.
  *
  * A large level is also divided into virtual groups (`groupLevel`). Each of its blocks
  * then names its group, `options.groups` shows the groups themselves as the blocks, and
@@ -136,17 +149,22 @@ function buildLevel(index: GraphIndex, container: CodeNode): LevelView {
   const lifted = new Map<string, LiftedEdge>();
   const external = new Map<string, { in: number; out: number }>();
   for (const child of children) external.set(child.id, { in: 0, out: 0 });
+  const pins = new PinCollector(index, container);
 
   for (const [member, block] of blockOf) {
     const counts = external.get(block);
     if (!counts) continue;
     for (const edge of index.outgoing.get(member) ?? []) {
       const targetBlock = blockOf.get(edge.target);
-      if (targetBlock === undefined) counts.out += 1;
-      else if (targetBlock !== block) addToLifted(lifted, block, targetBlock, edge);
+      if (targetBlock === undefined) {
+        counts.out += 1;
+        pins.add(PIN_SIDE.OUT, edge.target, block, edge);
+      } else if (targetBlock !== block) addToLifted(lifted, block, targetBlock, edge);
     }
     for (const edge of index.incoming.get(member) ?? []) {
-      if (!blockOf.has(edge.source)) counts.in += 1;
+      if (blockOf.has(edge.source)) continue;
+      counts.in += 1;
+      pins.add(PIN_SIDE.IN, edge.source, block, edge);
     }
   }
 
@@ -163,6 +181,126 @@ function buildLevel(index: GraphIndex, container: CodeNode): LevelView {
     edges: [...lifted.values()].map(withSortedKinds).sort((a, b) => compare(a.id, b.id)),
     positions: {},
     grouping: null,
+    boundary: pins.finish(),
+  };
+}
+
+// ============================================================
+//  Boundary pins
+// ============================================================
+
+/**
+ * Gathers the edges that leave a level onto pins. The pin of an outside node is the
+ * block that would stand for it on the nearest level the two share: the child of the
+ * nearest common ancestor on the way to the outside node.
+ */
+class PinCollector {
+  /** The container and everything above it. */
+  private readonly above = new Set<string>();
+  /** Outside node to the node its pin stands for, or null when it gets no pin. */
+  private readonly standIn = new Map<string, CodeNode | null>();
+  private readonly pins = new Map<string, LevelPin>();
+  private readonly edges = new Map<string, LiftedEdge>();
+
+  constructor(
+    private readonly index: GraphIndex,
+    container: CodeNode,
+  ) {
+    for (let node: CodeNode | undefined = container; node; node = this.parentOf(node)) {
+      this.above.add(node.id);
+    }
+  }
+
+  /**
+   * @param outside - The end of the edge that is not in the level.
+   * @param block - The block of the level that holds the other end.
+   */
+  add(side: PinSide, outside: string, block: string, edge: CodeEdge): void {
+    const node = this.standInOf(outside);
+    if (!node) return;
+    const id = createPinId(side, node.id);
+    const pin = this.pins.get(id);
+    if (pin) pin.count += 1;
+    else this.pins.set(id, { id, side, node, count: 1 });
+    if (side === PIN_SIDE.IN) addToLifted(this.edges, id, block, edge);
+    else addToLifted(this.edges, block, id, edge);
+  }
+
+  finish(): LevelBoundary {
+    const boundary = emptyBoundary();
+    const kept = new Set<string>();
+    for (const side of [PIN_SIDE.IN, PIN_SIDE.OUT]) {
+      const onSide = [...this.pins.values()]
+        .filter((pin) => pin.side === side)
+        .sort((a, b) => b.count - a.count || compare(a.node.id, b.node.id));
+      for (const [position, pin] of onSide.entries()) {
+        if (position < MAX_PINS_PER_SIDE) {
+          boundary.pins.push(pin);
+          kept.add(pin.id);
+        } else {
+          boundary.hidden[side].pins += 1;
+          boundary.hidden[side].edges += pin.count;
+        }
+      }
+    }
+    boundary.edges = [...this.edges.values()]
+      .filter((edge) => kept.has(edge.source) || kept.has(edge.target))
+      .map(withSortedKinds)
+      .sort((a, b) => compare(a.id, b.id));
+    return boundary;
+  }
+
+  private standInOf(outside: string): CodeNode | null {
+    const known = this.standIn.get(outside);
+    if (known !== undefined) return known;
+    let node = this.index.nodes.get(outside);
+    // An edge to something the level is inside of has no place on the level's edge.
+    let found: CodeNode | null = null;
+    if (node && !this.above.has(node.id)) {
+      for (let parent = this.parentOf(node); parent; parent = this.parentOf(node)) {
+        if (this.above.has(parent.id)) {
+          found = node;
+          break;
+        }
+        node = parent;
+      }
+    }
+    this.standIn.set(outside, found);
+    return found;
+  }
+
+  private parentOf(node: CodeNode): CodeNode | undefined {
+    return node.parentId === null ? undefined : this.index.nodes.get(node.parentId);
+  }
+}
+
+/**
+ * The boundary of a view whose blocks stand for the blocks of another: pin edges are
+ * moved onto the new blocks, and a pin none of them reaches is dropped.
+ * @param blockOf - The new block of an old one, or undefined when the view leaves it out.
+ */
+function remapBoundary(
+  boundary: LevelBoundary,
+  blockOf: (block: string) => string | undefined,
+): LevelBoundary {
+  const pinIds = new Set(boundary.pins.map((pin) => pin.id));
+  const edges = new Map<string, LiftedEdge>();
+  const counts = new Map<string, number>();
+  for (const edge of boundary.edges) {
+    const incoming = pinIds.has(edge.source);
+    const pin = incoming ? edge.source : edge.target;
+    const block = blockOf(incoming ? edge.target : edge.source);
+    if (block === undefined) continue;
+    mergeLifted(edges, incoming ? pin : block, incoming ? block : pin, edge);
+    counts.set(pin, (counts.get(pin) ?? 0) + edge.count);
+  }
+  return {
+    pins: boundary.pins.flatMap((pin) => {
+      const count = counts.get(pin.id);
+      return count === undefined ? [] : [{ ...pin, count }];
+    }),
+    edges: [...edges.values()].map(withSortedKinds).sort((a, b) => compare(a.id, b.id)),
+    hidden: boundary.hidden,
   };
 }
 
@@ -251,6 +389,7 @@ function groupsView(
     blocks,
     edges: [...lifted.values()].map(withSortedKinds).sort((a, b) => compare(a.id, b.id)),
     grouping: summary,
+    boundary: remapBoundary(base.boundary, (block) => groupOf.get(block)),
   };
 }
 
@@ -297,6 +436,8 @@ function groupView(base: LevelView, group: VirtualGroup): LevelView {
     edges,
     positions: {},
     grouping: null,
+    // Pins for what leaves the container. Edges to blocks of other groups stay counts.
+    boundary: remapBoundary(base.boundary, (block) => (inside.has(block) ? block : undefined)),
   };
 }
 

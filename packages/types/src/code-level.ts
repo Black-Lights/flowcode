@@ -175,6 +175,58 @@ export interface LiftedEdge {
   heuristic: number;
 }
 
+/** Which way the edges of a boundary pin run. */
+export const PIN_SIDE = {
+  /** The outside block uses blocks of this level: its edges come in. */
+  IN: 'in',
+  /** Blocks of this level use the outside block: their edges go out. */
+  OUT: 'out',
+} as const;
+
+export type PinSide = (typeof PIN_SIDE)[keyof typeof PIN_SIDE];
+
+/** Most pins a level shows on one side. The outside blocks with the most edges get them. */
+export const MAX_PINS_PER_SIDE = 8;
+
+/**
+ * Creates the ID of a boundary pin. It is not a node ID: a pin exists only in the view of
+ * one level.
+ */
+export function createPinId(side: PinSide, nodeId: string): string {
+  return `pin:${side}:${nodeId}`;
+}
+
+/**
+ * A pin on the edge of a level, like the pin of a sub-circuit: it stands for one block
+ * outside the level that the level's blocks have edges with.
+ *
+ * The outside block is taken at the nearest level the two share. From inside the file
+ * `rules.py`, an edge to a function in `obs.py` of the same folder leads to the pin
+ * `obs.py`; an edge from a test in `tests/` leads to the pin `tests`.
+ */
+export interface LevelPin {
+  /** `createPinId(side, node.id)`. */
+  id: string;
+  side: PinSide;
+  /** The outside block the pin stands for. */
+  node: CodeNode;
+  /** Number of graph edges between the outside block and the level's blocks, on this side. */
+  count: number;
+}
+
+/** What leaves a level: its pins and the edges between them and the level's blocks. */
+export interface LevelBoundary {
+  /** At most `MAX_PINS_PER_SIDE` per side: incoming first, each side by count. */
+  pins: LevelPin[];
+  /**
+   * Lifted edges with a pin at one end and a block of the level at the other: a pin is
+   * the source on the incoming side and the target on the outgoing side.
+   */
+  edges: LiftedEdge[];
+  /** Outside blocks that got no pin, and the graph edges they stand for, per side. */
+  hidden: Record<PinSide, { pins: number; edges: number }>;
+}
+
 /** The children of one container node with the edges between them. */
 export interface LevelView {
   /** The node whose children are shown, or the stand-in of a group for a group's level. */
@@ -189,6 +241,13 @@ export interface LevelView {
   positions: Record<string, LevelPosition>;
   /** The virtual groups of the container's level, or null when it is not a large level. */
   grouping: LevelGrouping | null;
+  /** The edges that leave the level, drawn to pins on its edge. */
+  boundary: LevelBoundary;
+}
+
+/** The boundary of a level nothing leaves. */
+export function emptyBoundary(): LevelBoundary {
+  return { pins: [], edges: [], hidden: { in: { pins: 0, edges: 0 }, out: { pins: 0, edges: 0 } } };
 }
 
 // ============================================================
@@ -428,6 +487,26 @@ export const LiftedEdgeSchema = z.object({
 
 const PositionsSchema = z.record(z.string().min(1), LevelPositionSchema);
 
+export const PinSideSchema = z.enum(['in', 'out']);
+
+export const LevelPinSchema = z.object({
+  id: z.string().min(1),
+  side: PinSideSchema,
+  node: CodeNodeSchema,
+  count: z.number().int().min(1),
+});
+
+const HiddenPinsSchema = z.object({
+  pins: z.number().int().min(0),
+  edges: z.number().int().min(0),
+});
+
+export const LevelBoundarySchema = z.object({
+  pins: z.array(LevelPinSchema),
+  edges: z.array(LiftedEdgeSchema),
+  hidden: z.object({ in: HiddenPinsSchema, out: HiddenPinsSchema }),
+});
+
 export const LevelViewSchema = z.object({
   container: LevelNodeSchema,
   breadcrumbs: z.array(LevelCrumbSchema).min(1),
@@ -435,6 +514,7 @@ export const LevelViewSchema = z.object({
   edges: z.array(LiftedEdgeSchema),
   positions: PositionsSchema,
   grouping: LevelGroupingSchema.nullable(),
+  boundary: LevelBoundarySchema,
 });
 
 export const NodeLinkEndSchema = LevelCrumbSchema.extend({

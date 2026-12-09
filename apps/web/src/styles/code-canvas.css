@@ -162,6 +162,25 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* ── Boundary pins: blocks outside the level, on the edge of the sheet ── */
+.cc-pin-outline {
+  fill: var(--cc-paper);
+  stroke: var(--cc-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.cc-pin {
+  cursor: pointer;
+}
+.cc-pin:hover .cc-pin-outline {
+  fill: var(--cc-wash);
+  stroke-width: 1.75;
+}
+.cc .react-flow__node:focus-visible .cc-pin-outline {
+  stroke: var(--cc-accent);
+  stroke-width: 2;
+}
+
 /* ── Wires ── */
 .cc-wire {
   fill: none;
@@ -175,6 +194,11 @@
    drawing uses for a reference line. It keeps the colour its certainty gives it. */
 .cc-wire[data-reference='true'] {
   stroke-dasharray: 11 3 1.5 3;
+}
+/* A wire to a boundary pin says where the level is connected, not how it works inside:
+   it is drawn lighter than the wires between the level's own blocks. */
+.cc-wire[data-boundary='true'] {
+  stroke-opacity: 0.55;
 }
 .cc-wire[data-dimmed='true'] {
   opacity: 0.16;

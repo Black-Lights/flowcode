@@ -370,6 +370,9 @@ describe('flowcode errors', () => {
         '  py:shop/cart.py -> py:shop/models.py  3 calls, 1 imports, 1 inherits  exact',
         '  py:shop/cart.py -> py:shop/pricing.py  2 calls, 1 imports  exact',
         '  py:shop/pricing.py -> py:shop/models.py  1 calls, 1 imports  exact',
+        'Used from outside the level by:',
+        '  py:main.py  [file]  L1-14  6 edges',
+        '  dir:scripts  [folder]  4 edges',
         '',
       ].join('\n'),
     );

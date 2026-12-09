@@ -46,6 +46,11 @@ export const CanvasLegend = ({ open, onToggle }: CanvasLegendProps) => {
               <BlockShape kind={kind} className="h-[18px] w-[44px]" />
             </LegendRow>
           ))}
+          <LegendRow label="pin: a block outside this level; double-click goes there">
+            <svg aria-hidden width="44" height="18" viewBox="0 0 44 18">
+              <path className="cc-pin-outline" d="M 1 3 H 34 L 43 9 L 34 15 H 1 Z" />
+            </svg>
+          </LegendRow>
         </div>
         <div className={COLUMN}>
           <LegendRow label="exact: followed through the code">

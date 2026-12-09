@@ -43,6 +43,20 @@ function describeEdges(level: LevelView): string {
   return `${edges}, the ${formatCount(drawn.edges.length)} that stand for ${formatCount(drawn.minCount)} or more are drawn`;
 }
 
+/**
+ * The blocks outside the level that its edges lead to, as a sentence part. Empty when
+ * nothing leaves the level.
+ */
+export function describePins(level: LevelView): string {
+  const { pins, hidden } = level.boundary;
+  const outside = new Set(pins.map((pin) => pin.node.id)).size;
+  if (outside === 0) return '';
+  const more = hidden.in.pins + hidden.out.pins;
+  return more === 0
+    ? `${plural(outside, 'outside block', 'outside blocks')} on pins`
+    : `the ${formatCount(outside)} most connected outside blocks on pins, ${formatCount(more)} more in the side panel`;
+}
+
 /** What the open level holds, in the words of the view it is shown in. */
 export function describeLevel(
   level: LevelView,
@@ -62,7 +76,12 @@ export function describeLevel(
     );
   }
   if (viewMode === LEVEL_VIEW_MODE.LIST) return blocks;
-  return `${blocks} and ${describeEdges(level)}${layoutMode === null ? '' : `, ${LAYOUT_TEXT[layoutMode]}`}`;
+  const pins = describePins(level);
+  return (
+    `${blocks} and ${describeEdges(level)}` +
+    (layoutMode === null ? '' : `, ${LAYOUT_TEXT[layoutMode]}`) +
+    (pins === '' ? '' : `; ${pins}`)
+  );
 }
 
 /** What a filter found, as one sentence. Empty when nothing is filtered. */

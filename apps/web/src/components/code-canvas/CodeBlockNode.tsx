@@ -64,7 +64,7 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
           <div className="truncate font-cc-code text-[15px] leading-[21px] text-cc-ink">
             {node.label}
           </div>
-          <div className="flex items-center justify-between gap-2 text-[13px] leading-[18px]">
+          <div className="flex items-center justify-between gap-2 text-[14px] leading-[19px]">
             <span className="truncate text-cc-ink-2">
               {NODE_KIND_WORD[node.kind]}
               {node.signature !== undefined && (
@@ -90,7 +90,7 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
             {node.label}
           </div>
 
-          <div className="mt-[7px] truncate text-[13px] leading-[18px] text-cc-ink-2">
+          <div className="mt-[5px] truncate text-[14px] leading-[19px] text-cc-ink-2">
             {NODE_KIND_WORD[node.kind]}
             {node.signature !== undefined && (
               <span className="font-cc-code"> {node.signature}</span>
@@ -98,7 +98,7 @@ export const CodeBlockNode = memo(({ data, selected }: NodeProps<CodeBlockFlowNo
             {inside !== '' && `, ${inside}`}
           </div>
 
-          <div className="mt-auto flex items-center justify-between gap-2 text-[13px] leading-[18px]">
+          <div className="mt-auto flex items-center justify-between gap-2 text-[14px] leading-[19px]">
             <span
               className={`truncate ${
                 changes > 0 && matchNote === '' ? 'font-semibold text-cc-redline' : 'text-cc-pencil'

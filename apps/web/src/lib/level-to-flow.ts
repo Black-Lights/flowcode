@@ -4,6 +4,7 @@ import { isHeuristicLiftedEdge } from '@flowcode/types';
 import type {
   CodeEdgeKind,
   LevelBlock,
+  LevelPin,
   LevelPosition,
   LevelView,
   LiftedEdge,
@@ -13,13 +14,23 @@ import type { LevelFilter } from './block-filter';
 import { EDGE_KIND_HEAD, formatCount, isReferenceWire } from './code-node-style';
 import type { EdgeHead } from './code-node-style';
 import { BLOCK_HEIGHT, BLOCK_WIDTH, wiresToDraw } from './level-layout';
+import { PIN, pinWiresToDraw } from './level-pins';
 
 // ============================================================
 //  Types
 // ============================================================
 
 export const CODE_BLOCK_NODE_TYPE = 'code-block';
+export const BOUNDARY_PIN_NODE_TYPE = 'boundary-pin';
 export const LIFTED_EDGE_TYPE = 'lifted';
+
+export interface BoundaryPinData extends Record<string, unknown> {
+  pin: LevelPin;
+  /** Number of blocks of the level the pin has edges with. */
+  reach: number;
+  /** How many of those have a wire drawn. */
+  drawn: number;
+}
 
 export interface CodeBlockData extends Record<string, unknown> {
   block: LevelBlock;
@@ -48,9 +59,14 @@ export interface LiftedEdgeData extends Record<string, unknown> {
   slot: number;
   /** True when a filter is on and one end of the edge does not match it. */
   dimmed: boolean;
+  /** True for a wire between a boundary pin and a block. */
+  boundary: boolean;
 }
 
 export type CodeBlockFlowNode = Node<CodeBlockData, typeof CODE_BLOCK_NODE_TYPE>;
+export type BoundaryPinFlowNode = Node<BoundaryPinData, typeof BOUNDARY_PIN_NODE_TYPE>;
+/** Everything the canvas draws as a node: the level's blocks and its boundary pins. */
+export type LevelFlowNode = CodeBlockFlowNode | BoundaryPinFlowNode;
 export type LiftedFlowEdge = Edge<LiftedEdgeData, typeof LIFTED_EDGE_TYPE>;
 
 // ============================================================
@@ -90,6 +106,44 @@ export function toFlowNodes(
     connectable: false,
     deletable: false,
   }));
+}
+
+/**
+ * Turns the boundary pins of a level into React Flow nodes. A pin is placed by the canvas,
+ * never by the user, and takes no part in the level's saved layout.
+ * @param view - The level.
+ * @param pinPositions - Where each pin goes (`placePins`). A pin with no position is
+ *   left out: the blocks it belongs beside are not placed yet.
+ */
+export function toPinNodes(
+  view: LevelView,
+  pinPositions: Readonly<Record<string, LevelPosition>>,
+): BoundaryPinFlowNode[] {
+  const { edges, reach } = pinWiresToDraw(view.boundary);
+  const drawn = new Map<string, number>();
+  for (const edge of edges) {
+    const pin = reach.has(edge.source) ? edge.source : edge.target;
+    drawn.set(pin, (drawn.get(pin) ?? 0) + 1);
+  }
+  return view.boundary.pins.flatMap((pin) => {
+    const position = pinPositions[pin.id];
+    if (!position) return [];
+    return [
+      {
+        id: pin.id,
+        type: BOUNDARY_PIN_NODE_TYPE,
+        position,
+        data: { pin, reach: reach.get(pin.id) ?? 0, drawn: drawn.get(pin.id) ?? 0 },
+        width: PIN.WIDTH,
+        height: PIN.HEIGHT,
+        measured: { width: PIN.WIDTH, height: PIN.HEIGHT },
+        draggable: false,
+        connectable: false,
+        deletable: false,
+        selectable: false,
+      },
+    ];
+  });
 }
 
 /**
@@ -198,8 +252,49 @@ export function toFlowEdges(
       slot,
       dimmed:
         filter !== null && !(filter.matched.has(edge.source) && filter.matched.has(edge.target)),
+      boundary: false,
     },
     selectable: false,
     deletable: false,
   }));
+}
+
+/**
+ * Turns the wires between boundary pins and blocks into React Flow edges. They run from
+ * pin to block with no route from the layout, and are drawn lighter than the wires of
+ * the level itself: they say where the level is connected, not how it works inside.
+ * @param view - The level.
+ * @param placed - IDs of the pins that are on the canvas. A wire of a pin that is not
+ *   placed yet is left out.
+ * @param filter - The level's filter, or null when nothing is filtered.
+ */
+export function toPinEdges(
+  view: LevelView,
+  placed: ReadonlySet<string>,
+  filter: LevelFilter | null = null,
+): LiftedFlowEdge[] {
+  const blockOf = (edge: LiftedEdge): string =>
+    placed.has(edge.source) ? edge.target : edge.source;
+  return pinWiresToDraw(view.boundary)
+    .edges.filter((edge) => placed.has(edge.source) || placed.has(edge.target))
+    .map((edge, slot) => ({
+      id: edge.id,
+      type: LIFTED_EDGE_TYPE,
+      source: edge.source,
+      target: edge.target,
+      data: {
+        edge,
+        heuristic: isHeuristicLiftedEdge(edge),
+        reference: isReferenceWire(edge.kinds),
+        head: EDGE_KIND_HEAD[dominantKind(edge)],
+        strokeWidth: edgeStrokeWidth(edge.count),
+        ...describeEdge(edge),
+        route: null,
+        slot,
+        dimmed: filter !== null && !filter.matched.has(blockOf(edge)),
+        boundary: true,
+      },
+      selectable: false,
+      deletable: false,
+    }));
 }

@@ -447,3 +447,111 @@ describe('virtual groups of a large level', () => {
     expect(() => getLevelBlockIds(big, 'py:missing.py#rest')).toThrow(NodeNotFoundError);
   });
 });
+
+describe('boundary pins', () => {
+  /**
+   *   pkg/rules.py   check() calls obs.note(); TABLE lists check
+   *   pkg/obs.py     note()
+   *   tests/test_rules.py   calls check() twice, reads TABLE
+   *   tests/deep/test_more.py   calls check()
+   *   main.py        calls check()
+   */
+  async function project(): Promise<GraphIndex> {
+    return createGraphIndex(
+      await graphOf({
+        'pkg/__init__.py': '',
+        'pkg/rules.py': py(
+          'from pkg import obs',
+          'def check():',
+          '    obs.note()',
+          'def helper():',
+          '    check()',
+          'TABLE = {"a": check}',
+        ),
+        'pkg/obs.py': py('def note(): pass'),
+        'tests/test_rules.py': py(
+          'from pkg.rules import TABLE, check',
+          'def test_one():',
+          '    check()',
+          'def test_two():',
+          '    check()',
+          '    return TABLE',
+        ),
+        'tests/deep/test_more.py': py(
+          'from pkg.rules import check',
+          'def test_three():',
+          '    check()',
+        ),
+        'main.py': py('from pkg.rules import check', 'check()'),
+      }),
+    );
+  }
+  const pinsOf = (view: LevelView): string[] =>
+    view.boundary.pins.map((pin) => `${pin.side} ${pin.node.id} ${String(pin.count)}`);
+  const edgesOf = (view: LevelView): string[] =>
+    view.boundary.edges.map((edge) => `${edge.source} -> ${edge.target} ${String(edge.count)}`);
+
+  it('should give a file a pin for each outside block at the nearest shared level', async () => {
+    const view = getLevelView(await project(), 'py:pkg/rules.py');
+
+    // Seen from inside rules.py: the test folder as one pin (both test files are in it),
+    // main.py, and its sibling obs.py.
+    // A pin counts graph edges: three tests call check(), one of them reads TABLE.
+    expect(pinsOf(view)).toEqual(['in dir:tests 4', 'in py:main.py 1', 'out py:pkg/obs.py 1']);
+    expect(edgesOf(view)).toEqual([
+      'pin:in:dir:tests -> py:pkg/rules.py::TABLE 1',
+      'pin:in:dir:tests -> py:pkg/rules.py::check 3',
+      'pin:in:py:main.py -> py:pkg/rules.py::check 1',
+      'py:pkg/rules.py::check -> pin:out:py:pkg/obs.py 1',
+    ]);
+    expect(LevelViewSchema.safeParse(view).success).toBe(true);
+  });
+
+  it('should count every edge of a side on the pins or as hidden', async () => {
+    const index = await project();
+    for (const id of ['py:pkg/rules.py', 'dir:pkg', 'dir:tests', 'project:.']) {
+      const view = getLevelView(index, id);
+      for (const side of ['in', 'out'] as const) {
+        const onPins = view.boundary.pins
+          .filter((pin) => pin.side === side)
+          .reduce((sum, pin) => sum + pin.count, 0);
+        const leaving = view.blocks.reduce((sum, block) => sum + block.external[side], 0);
+        // Edges to what the level is inside of get no pin.
+        expect(onPins + view.boundary.hidden[side].edges, `${id} ${side}`).toBeLessThanOrEqual(
+          leaving,
+        );
+      }
+    }
+  });
+
+  it('should put the users of a folder on the left and what it uses on the right', async () => {
+    const index = await project();
+
+    // One level up the two imports of the test files count too.
+    expect(pinsOf(getLevelView(index, 'dir:pkg'))).toEqual(['in dir:tests 6', 'in py:main.py 2']);
+    expect(pinsOf(getLevelView(index, 'dir:tests'))).toEqual(['out dir:pkg 6']);
+    // Nothing leaves the project.
+    expect(getLevelView(index, 'project:.').boundary.pins).toEqual([]);
+  });
+
+  it('should keep the outside blocks with the most edges and count the others', async () => {
+    const files: Record<string, string> = {
+      'core.py': py('def run(): pass'),
+    };
+    // File number n has n + 1 functions that call run(): n + 1 edges into core.py.
+    for (let user = 0; user < 11; user++) {
+      const callers = Array.from({ length: user + 1 }, (_, at) => [
+        `def go${String(at)}():`,
+        '    run()',
+      ]).flat();
+      files[`user${String(user).padStart(2, '0')}.py`] = py('from core import run', ...callers);
+    }
+    const view = getLevelView(createGraphIndex(await graphOf(files)), 'py:core.py');
+
+    expect(view.boundary.pins).toHaveLength(8);
+    expect(view.boundary.pins[0]?.node.id).toBe('py:user10.py');
+    // The three files with the fewest edges: 1 + 2 + 3.
+    expect(view.boundary.hidden.in).toEqual({ pins: 3, edges: 6 });
+    expect(view.boundary.edges.every((edge) => edge.source.startsWith('pin:in:'))).toBe(true);
+  });
+});
