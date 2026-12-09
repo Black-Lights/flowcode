@@ -14,6 +14,7 @@ import type { FileFacts, LanguageExtractor } from './languages/language';
 import { createPythonExtractor } from './languages/python/extract';
 import { hashText } from './parse/text';
 import { FAMILY_OF, LANGUAGE_FAMILY } from './resolve/rules';
+import { readProjectScopes } from './resolve/scopes';
 import { scanPath, scanProject } from './scan/scan';
 import type { ScanOptions, ScannedFile } from './scan/scan';
 
@@ -172,6 +173,10 @@ export async function createProjectIndexer(
       .map((file) => file.path);
     const graph = buildCodeGraph(basename(absoluteRoot), facts, diagnostics, {
       ecma: readEcmaProjectConfig(absoluteRoot, ecmaPaths),
+      scopes: readProjectScopes(
+        absoluteRoot,
+        facts.map((file) => file.path),
+      ),
     });
     const run: IndexRun = {
       graph,

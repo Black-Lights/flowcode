@@ -72,6 +72,18 @@ export function resolveEdges(symbols: ProjectSymbols): ResolvedEdges {
         stats.resolved += 1;
         collector.add('calls', source, symbols.defId(outcome), outcome.confidence, call.line);
       }
+
+      // `TABLE.get(key)` and `handler()` read a module-level variable to make the call.
+      if (call.receiver === CALL_RECEIVER.NAME) {
+        const read = symbols.resolveValue(file, call.scope, call.parts, call.line);
+        if (read?.def.kind === 'variable') addReference(collector, source, read, [call.line]);
+      }
+    }
+
+    for (const ref of file.facts.refs) {
+      const source = ref.scope === null ? file.id : createSymbolNodeId(file.id, ref.scope);
+      const target = symbols.resolveValue(file, ref.scope, ref.parts, ref.lines[0]);
+      if (target) addReference(collector, source, target, ref.lines);
     }
   }
 
@@ -82,6 +94,30 @@ export function resolveEdges(symbols: ProjectSymbols): ResolvedEdges {
     ),
     callStats,
   };
+}
+
+/**
+ * Adds a `references` edge: the source uses the target as a value. An edge between a
+ * block and one of the blocks it is inside of, or holds, says nothing and is left out
+ * (`export default App` in the file that defines `App`, a method naming its own class).
+ */
+function addReference(
+  collector: EdgeCollector,
+  source: string,
+  target: DefTarget,
+  lines: readonly number[],
+): void {
+  const targetId = createSymbolNodeId(target.file.id, target.def.qualifiedName);
+  if (targetId === source || holds(source, targetId) || holds(targetId, source)) return;
+  for (const line of lines) collector.add('references', source, targetId, target.confidence, line);
+}
+
+/** Whether the node `outer` contains the node `inner`, read from their IDs. */
+function holds(outer: string, inner: string): boolean {
+  if (!inner.startsWith(outer)) return false;
+  const rest = inner.slice(outer.length);
+  // A file holds `file::name`; a definition holds `file::name.member`.
+  return rest.startsWith('::') || (outer.includes('::') && rest.startsWith('.'));
 }
 
 function addImportEdges(
@@ -142,8 +178,15 @@ function resolveCall(symbols: ProjectSymbols, file: FileSymbols, call: RawCall):
       // comes from outside the project or is set dynamically, so no name match is tried.
       if (parts.length === 2)
         return symbols.classMember(owner, name) ?? dropped(symbols, file, call);
-      // `self.attr.method()`: the type of `attr` is unknown.
-      return uniqueMethod(symbols, file, call);
+      // `self.attr.method()`: the type of `attr` is unknown. It is not the class the
+      // call is written in: a wrapper that calls the method of the same name on what it
+      // wraps (`self.inner.send()` inside `send`) is calling the inner object.
+      const match = uniqueMethod(symbols, file, call);
+      const ownMethod =
+        typeof match !== 'string' &&
+        match.file === owner.file &&
+        match.def.parent === owner.def.qualifiedName;
+      return ownMethod ? CALL_OUTCOME.AMBIGUOUS : match;
     }
   }
 
@@ -190,8 +233,10 @@ function uniqueMethod(symbols: ProjectSymbols, file: FileSymbols, call: RawCall)
   const candidates = symbols.methodsNamed(name, file, call.scope);
   const [only] = candidates;
   if (!only) return CALL_OUTCOME.UNMATCHED;
-  if (candidates.length > 1 || file.rules.isCommonMethodName(name)) return CALL_OUTCOME.AMBIGUOUS;
-  return { ...only, confidence: 'heuristic' };
+  if (candidates.length > 1 || !only.reachable || file.rules.isCommonMethodName(name)) {
+    return CALL_OUTCOME.AMBIGUOUS;
+  }
+  return { ...only.target, confidence: 'heuristic' };
 }
 
 /** Classifies a call that gets no edge: ambiguous when the project has a method of that name. */

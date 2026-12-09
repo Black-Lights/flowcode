@@ -1,4 +1,7 @@
 import type { ModuleLocation, ResolvedModule } from '../../resolve/rules';
+import { ProjectScopes } from '../../resolve/scopes';
+
+import { PYTHON_STDLIB_MODULES } from './builtins';
 
 const INIT = '__init__.py';
 
@@ -9,6 +12,11 @@ const INIT = '__init__.py';
  * project that list is unknown, so it is inferred: the project root, the parent of every
  * top-level package (a folder with `__init__.py` whose parent has none), and every
  * folder of loose scripts (which Python puts first on the path when a script runs).
+ *
+ * A project folder can hold sub-projects (see `ProjectScopes`). An import is followed into
+ * another sub-project only when it names exactly one place among the nearest candidates;
+ * when several copies of a package are equally near, the import is left unresolved
+ * rather than tied to one of them by chance.
  */
 export class PythonModuleIndex {
   private readonly files: ReadonlySet<string>;
@@ -16,8 +24,14 @@ export class PythonModuleIndex {
   private readonly packageRoots: readonly string[];
   private readonly scriptRoots: readonly string[];
 
-  /** @param paths - POSIX paths of every Python file, relative to the project root. */
-  constructor(paths: readonly string[]) {
+  /**
+   * @param paths - POSIX paths of every Python file, relative to the project root.
+   * @param scopes - The sub-projects of the project.
+   */
+  constructor(
+    paths: readonly string[],
+    private readonly scopes: ProjectScopes = new ProjectScopes(),
+  ) {
     this.files = new Set(paths);
 
     const dirs = new Set<string>();
@@ -75,10 +89,11 @@ export class PythonModuleIndex {
     if (parts.length === 0) return null;
 
     // 1. The roots Python would certainly search for this file: the root of its own
-    //    package, or its own folder when it is a loose script; then the project root.
+    //    package, or its own folder when it is a loose script; then the folder of each
+    //    project around it, out to the project root.
     const dir = dirname(fromPath);
     const own = this.isPackage(dir) ? this.rootOfPackage(dir) : dir;
-    for (const root of new Set([own, ''])) {
+    for (const root of new Set([own, ...this.scopes.chain(fromPath)])) {
       const location = this.locate(root, parts);
       if (location) return { ...location, confidence: 'exact' };
     }
@@ -89,27 +104,43 @@ export class PythonModuleIndex {
     const siblings = this.packageRoots.filter(
       (root) => first !== undefined && this.isPackage(join(root, first)),
     );
-    const inSiblings = this.locateIn(siblings, parts);
-    if (inSiblings.length > 0) return this.pick(inSiblings);
+    const inSiblings = this.pick(fromPath, this.locateIn(siblings, parts), 'exact');
+    if (inSiblings !== undefined) return inSiblings;
 
     // 3. A loose module in some other folder. This only works if that folder happens to
-    //    be on the path, so it is a guess.
-    const inScripts = this.locateIn(this.scriptRoots, parts);
-    const [guess] = inScripts;
-    return guess ? { ...guess, confidence: 'heuristic' } : null;
+    //    be on the path, so it is a guess; and it is not made for the name of a standard
+    //    module, which is what `import inspect` means wherever a script has that name.
+    if (first !== undefined && PYTHON_STDLIB_MODULES.has(first)) return null;
+    return this.pick(fromPath, this.locateIn(this.scriptRoots, parts), 'heuristic') ?? null;
   }
 
-  private pick(locations: ModuleLocation[]): ResolvedModule | null {
-    const [first] = locations;
-    if (!first) return null;
-    return { ...first, confidence: locations.length === 1 ? 'exact' : 'heuristic' };
+  /**
+   * Chooses among the places a module name was found in.
+   * @param whenOnlyOne - How sure a single candidate is.
+   * @returns The module; null when the nearest candidates are copies in other
+   *   sub-projects, which no rule can choose between; undefined when there is none.
+   */
+  private pick(
+    fromPath: string,
+    found: readonly FoundModule[],
+    whenOnlyOne: ResolvedModule['confidence'],
+  ): ResolvedModule | null | undefined {
+    if (found.length === 0) return undefined;
+    const nearest = this.scopes.nearest(fromPath, found, (candidate) => candidate.root);
+    const [first] = nearest;
+    if (!first) return undefined;
+    if (nearest.length === 1) return { ...first.location, confidence: whenOnlyOne };
+    // Several candidates inside the file's own sub-project: a guess, as it always was.
+    const own = this.scopes.of(fromPath);
+    const allOwn = nearest.every((candidate) => this.scopes.of(placeOf(candidate)) === own);
+    return allOwn ? { ...first.location, confidence: 'heuristic' } : null;
   }
 
-  private locateIn(roots: readonly string[], parts: string[]): ModuleLocation[] {
-    const found: ModuleLocation[] = [];
+  private locateIn(roots: readonly string[], parts: string[]): FoundModule[] {
+    const found: FoundModule[] = [];
     for (const root of roots) {
       const location = this.locate(root, parts);
-      if (location) found.push(location);
+      if (location) found.push({ root, location });
     }
     return found;
   }
@@ -136,6 +167,17 @@ export class PythonModuleIndex {
     while (this.isPackage(dirname(top))) top = dirname(top);
     return dirname(top);
   }
+}
+
+/** A module found by searching one root folder. */
+interface FoundModule {
+  root: string;
+  location: ModuleLocation;
+}
+
+/** A path inside the found module, for asking which sub-project it is in. */
+function placeOf(found: FoundModule): string {
+  return found.location.file ?? `${found.location.packageDir ?? found.root}/`;
 }
 
 function dirname(path: string): string {

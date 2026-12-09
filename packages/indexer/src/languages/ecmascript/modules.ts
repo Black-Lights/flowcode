@@ -1,6 +1,7 @@
 import type { EdgeConfidence } from '@flowcode/types';
 
 import type { ResolvedModule } from '../../resolve/rules';
+import { ProjectScopes } from '../../resolve/scopes';
 
 import { normalize } from './config';
 import type { EcmaProjectConfig, PackageManifest, TsConfigPaths } from './config';
@@ -31,20 +32,35 @@ const SOURCE_FOLDER = 'src';
  *   looked for in `src` under the same name.
  *
  * Everything else (`react`, `node:fs`) leaves the project.
+ *
+ * When several packages of the project have the same name (copies of one repository side
+ * by side), the name means the copy nearest to the importing file; when two are equally
+ * near, the import is left unresolved.
  */
 export class EcmaModuleIndex {
   private readonly files: ReadonlySet<string>;
-  private readonly packages: ReadonlyMap<string, PackageManifest>;
+  private readonly packages: ReadonlyMap<string, PackageManifest[]>;
   /** Deepest folder first, so the nearest config wins. */
   private readonly tsconfigs: readonly TsConfigPaths[];
 
   /**
    * @param paths - POSIX paths of every JavaScript and TypeScript file, relative to the project root.
    * @param config - Manifests and path aliases of the project.
+   * @param scopes - The sub-projects of the project.
    */
-  constructor(paths: readonly string[], config: EcmaProjectConfig) {
+  constructor(
+    paths: readonly string[],
+    config: EcmaProjectConfig,
+    private readonly scopes: ProjectScopes = new ProjectScopes(),
+  ) {
     this.files = new Set(paths);
-    this.packages = new Map(config.packages.map((manifest) => [manifest.name, manifest]));
+    const packages = new Map<string, PackageManifest[]>();
+    for (const manifest of config.packages) {
+      const sameName = packages.get(manifest.name);
+      if (sameName) sameName.push(manifest);
+      else packages.set(manifest.name, [manifest]);
+    }
+    this.packages = packages;
     this.tsconfigs = [...config.tsconfigs].sort((a, b) => b.dir.length - a.dir.length);
   }
 
@@ -63,7 +79,7 @@ export class EcmaModuleIndex {
     if (specifier.startsWith('/')) return null;
     return (
       this.found(this.resolveAlias(fromPath, specifier), 'exact') ??
-      this.found(this.resolvePackage(specifier), 'exact')
+      this.found(this.resolvePackage(fromPath, specifier), 'exact')
     );
   }
 
@@ -107,11 +123,14 @@ export class EcmaModuleIndex {
   }
 
   /** `@scope/pkg` or `@scope/pkg/sub`, for a package of this repository. */
-  private resolvePackage(specifier: string): string | null {
+  private resolvePackage(fromPath: string, specifier: string): string | null {
     const parts = specifier.split('/');
     const nameLength = specifier.startsWith('@') ? 2 : 1;
-    const manifest = this.packages.get(parts.slice(0, nameLength).join('/'));
-    if (!manifest) return null;
+    const named = this.packages.get(parts.slice(0, nameLength).join('/')) ?? [];
+    const nearest = this.scopes.nearest(fromPath, named, (candidate) => `${candidate.dir}/`);
+    const [manifest] = nearest;
+    // Two copies of the package equally near: nothing says which one is meant.
+    if (!manifest || nearest.length > 1) return null;
 
     const subpath = parts.slice(nameLength).join('/');
     if (subpath === '') {

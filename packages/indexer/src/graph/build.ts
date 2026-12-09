@@ -14,12 +14,18 @@ import { createPythonRules } from '../languages/python/rules';
 import { resolveEdges } from '../resolve/edges';
 import { FAMILY_OF, LANGUAGE_FAMILY } from '../resolve/rules';
 import type { LanguageFamily, LanguageRules } from '../resolve/rules';
+import { ProjectScopes } from '../resolve/scopes';
 import { ProjectSymbols } from '../resolve/symbols';
 
 /** What the cross-file pass needs besides the facts of the files. */
 export interface ProjectConfig {
   /** Manifests and path aliases, for JavaScript and TypeScript imports. */
   ecma?: EcmaProjectConfig;
+  /**
+   * Folders that hold a project of their own, as POSIX paths (see `readProjectScopes`).
+   * Names are not matched by guessing from one of them into another.
+   */
+  scopes?: readonly string[];
 }
 
 /**
@@ -42,14 +48,19 @@ export function buildCodeGraph(
   const sorted = [...files].sort((a, b) => compare(a.path, b.path));
   const pathsOf = (family: LanguageFamily): string[] =>
     sorted.filter((file) => FAMILY_OF[file.language] === family).map((file) => file.path);
+  const scopes = new ProjectScopes(config.scopes);
   const rules = new Map<LanguageFamily, LanguageRules>([
-    [LANGUAGE_FAMILY.PYTHON, createPythonRules(pathsOf(LANGUAGE_FAMILY.PYTHON))],
+    [LANGUAGE_FAMILY.PYTHON, createPythonRules(pathsOf(LANGUAGE_FAMILY.PYTHON), scopes)],
     [
       LANGUAGE_FAMILY.ECMASCRIPT,
-      createEcmaRules(pathsOf(LANGUAGE_FAMILY.ECMASCRIPT), config.ecma ?? EMPTY_ECMA_CONFIG),
+      createEcmaRules(
+        pathsOf(LANGUAGE_FAMILY.ECMASCRIPT),
+        config.ecma ?? EMPTY_ECMA_CONFIG,
+        scopes,
+      ),
     ],
   ]);
-  const resolved = resolveEdges(new ProjectSymbols(sorted, rules));
+  const resolved = resolveEdges(new ProjectSymbols(sorted, rules, scopes));
 
   const nodes = new Map<string, CodeNode>();
   nodes.set(PROJECT_NODE_ID, {

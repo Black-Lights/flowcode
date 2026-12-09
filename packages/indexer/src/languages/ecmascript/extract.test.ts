@@ -59,6 +59,8 @@ describe('definitions', () => {
       'class Klass',
       'class Service',
       'class Shape',
+      'variable value',
+      'variable called',
     ]);
   });
 
@@ -111,6 +113,7 @@ describe('definitions', () => {
       'function createService.helper',
       'function createService.run',
       'function createService.stop',
+      'variable api',
       'function get',
     ]);
     expect(def(facts, 'createService.run').property).toBe(true);

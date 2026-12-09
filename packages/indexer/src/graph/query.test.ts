@@ -255,6 +255,7 @@ describe('getChildren and getOutline', () => {
     expect(labels(getOutline(index, 'py:shop/pricing.py'))).toEqual([
       'pricing.py',
       [
+        ['TAX', []],
         ['total_price', [['with_tax', []]]],
         ['round_up', []],
         ['apply_discount', []],
@@ -318,9 +319,9 @@ describe('summarizeGraph', () => {
   it('should count nodes, edges and call sites', () => {
     expect(summarizeGraph(index.graph)).toEqual({
       files: 10,
-      nodes: 42,
-      edges: 40,
-      edgesByKind: { calls: 24, imports: 13, inherits: 3 },
+      nodes: 43,
+      edges: 41,
+      edgesByKind: { calls: 24, imports: 13, inherits: 3, references: 1 },
       heuristicEdges: 2,
       callSites: 45,
       resolvedCalls: 25,

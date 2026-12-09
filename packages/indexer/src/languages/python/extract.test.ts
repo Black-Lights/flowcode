@@ -459,6 +459,6 @@ describe('Python diagnostics', () => {
   it('should not overflow the stack on a deeply nested expression', () => {
     const facts = extract(`x = ${'1 + '.repeat(5000)}1\ndef after(): pass\n`);
 
-    expect(facts.defs.map((d) => d.qualifiedName)).toEqual(['after']);
+    expect(facts.defs.map((d) => d.qualifiedName)).toEqual(['x', 'after']);
   });
 });

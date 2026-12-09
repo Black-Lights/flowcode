@@ -91,7 +91,9 @@ def main():
         graph = json.load(handle)
     sys.setrecursionlimit(20000)
     nodes = {node["id"]: node for node in graph["nodes"]}
-    files = sorted(node["path"] for node in graph["nodes"] if node["kind"] == "file")
+    files = sorted(
+        node["path"] for node in graph["nodes"] if node["kind"] == "file" and node["language"] == "python"
+    )
     project = Project(root)
 
     stats = collections.Counter()
@@ -100,6 +102,9 @@ def main():
     for edge in graph["edges"]:
         source, target = nodes[edge["source"]], nodes[edge["target"]]
         confidence = edge["confidence"]
+        # The graph can hold other languages; this script reads Python only.
+        if source["language"] != "python":
+            continue
 
         if edge["kind"] == "calls":
             text = project.lines(source["path"])
@@ -110,6 +115,19 @@ def main():
                     stats[f"calls, {confidence}: {reason}"] += 1
                 else:
                     problems[f"call site, {confidence}: line does not mention the target"].append(
+                        f"{source['path']}:{line} {text[line - 1].strip()[:70]!r} -> {edge['target']}"
+                    )
+
+        elif edge["kind"] == "references":
+            # A name used as a value: the target's name, or an alias of it, is on the line.
+            text = project.lines(source["path"])
+            for line in edge["lines"]:
+                reason = explain(project, files, target["label"], text[line - 1], source["path"])
+                stats[f"uses on {confidence} references edges"] += 1
+                if reason:
+                    stats[f"references, {confidence}: {reason}"] += 1
+                else:
+                    problems[f"references edge, {confidence}: line does not mention the target"].append(
                         f"{source['path']}:{line} {text[line - 1].strip()[:70]!r} -> {edge['target']}"
                     )
 

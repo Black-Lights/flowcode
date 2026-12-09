@@ -4,9 +4,11 @@
 //
 // A definition is: a function or class declaration; a variable whose value is a function
 // or a class; a method, accessor or constructor with a body; a class field or an object
-// literal property whose value is a function. A call site is: a call, a `new`, a JSX
-// element whose tag is a component, and a decorator written without parentheses. A call
-// belongs to the innermost enclosing definition, or to the file.
+// literal property whose value is a function; and, of kind `variable`, a name declared by
+// a statement of the module itself whose value is none of those and is not a loaded
+// module. A call site is: a call, a `new`, a JSX element whose tag is a component, and a
+// decorator written without parentheses. A call belongs to the innermost enclosing
+// definition, to the module-level variable whose value it is written in, or to the file.
 
 import { createRequire } from 'node:module';
 
@@ -48,6 +50,19 @@ export function unwrap(node) {
   return current;
 }
 
+/** `require('m')` or `await import('m')` with a literal name: the name it gives is an import. */
+function isModuleLoad(value) {
+  if (!value) return false;
+  const awaited = ts.isAwaitExpression(value);
+  const call = awaited ? value.expression : value;
+  if (!call || !ts.isCallExpression(call)) return false;
+  const [argument] = call.arguments;
+  if (!argument || !ts.isStringLiteralLike(argument)) return false;
+  return awaited
+    ? call.expression.kind === ts.SyntaxKind.ImportKeyword
+    : ts.isIdentifier(call.expression) && call.expression.text === 'require';
+}
+
 const isFunctionValue = (node) =>
   !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
 
@@ -85,7 +100,10 @@ export function walk(source, hooks = {}) {
     callsByScope.set(scope, (callsByScope.get(scope) ?? 0) + 1);
     hooks.onCall?.(node, scope);
   };
-  const moduleScope = { name: null, isClass: false, counters: new Map() };
+  // `name` qualifies the definitions written in a scope; `owner` is what its calls belong
+  // to. They differ only in the value of a module-level variable.
+  const moduleScope = { name: null, owner: null, isClass: false, counters: new Map() };
+  const variableScopes = new Map();
 
   function define(name, kind, rangeNode, scope, node) {
     const seen = (scope.counters.get(name) ?? 0) + 1;
@@ -99,7 +117,12 @@ export function walk(source, hooks = {}) {
       endLine: lineOf(rangeNode.getEnd()),
     });
     hooks.onDef?.(node, qualifiedName, kind);
-    return { name: qualifiedName, isClass: kind === 'class', counters: new Map() };
+    return {
+      name: qualifiedName,
+      owner: qualifiedName,
+      isClass: kind === 'class',
+      counters: new Map(),
+    };
   }
 
   /** Walks a class: heritage and class decorators belong outside, members inside. */
@@ -218,7 +241,7 @@ export function walk(source, hooks = {}) {
 
     // Call sites.
     if (ts.isCallExpression(node)) {
-      addCall(scope.name, node);
+      addCall(scope.owner, node);
       const callee = node.expression;
       const [argument] = node.arguments;
       const literal = argument && ts.isStringLiteralLike(argument) ? argument.text : null;
@@ -227,11 +250,11 @@ export function walk(source, hooks = {}) {
         imports.push({ line: lineOf(node.getStart(source)), module: literal, node });
       }
     } else if (ts.isNewExpression(node)) {
-      addCall(scope.name, node);
+      addCall(scope.owner, node);
     } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      if (isComponentTag(node.tagName)) addCall(scope.name, node);
+      if (isComponentTag(node.tagName)) addCall(scope.owner, node);
     } else if (ts.isDecorator(node)) {
-      if (!ts.isCallExpression(node.expression)) addCall(scope.name, node);
+      if (!ts.isCallExpression(node.expression)) addCall(scope.owner, node);
     }
 
     ts.forEachChild(node, (child) => visit(child, scope));
@@ -246,9 +269,44 @@ export function walk(source, hooks = {}) {
       return visitClass(value, declaration.name.text, rangeNode, scope);
     }
     visit(declaration.name, scope);
-    if (declaration.initializer) visit(declaration.initializer, scope);
+    let valueScope = scope;
+    const statement = ts.isVariableStatement(rangeNode) ? rangeNode : declaration.parent?.parent;
+    const ofModule =
+      scope === moduleScope && statement && ts.isVariableStatement(statement) &&
+      ts.isSourceFile(statement.parent);
+    if (ofModule && ts.isIdentifier(declaration.name) && !isModuleLoad(value)) {
+      const name = declaration.name.text;
+      if (!variableScopes.has(name)) {
+        variableScopes.set(name, {
+          name: null,
+          owner: name,
+          isClass: false,
+          counters: moduleScope.counters,
+        });
+        defs.push({
+          kind: 'variable',
+          qualifiedName: name,
+          startLine: lineOf(rangeNode.getStart(source)),
+          endLine: lineOf(rangeNode.getEnd()),
+        });
+      }
+      valueScope = variableScopes.get(name);
+    }
+    if (declaration.initializer) visit(declaration.initializer, valueScope);
   }
 
   ts.forEachChild(source, (child) => visit(child, moduleScope));
+  // A name that is also a function or a class of the module is that definition: the
+  // variable makes no second block and the calls in its value stay with the file.
+  for (const name of variableScopes.keys()) {
+    if (!moduleScope.counters.has(name)) continue;
+    const index = defs.findIndex((def) => def.kind === 'variable' && def.qualifiedName === name);
+    if (index !== -1) defs.splice(index, 1);
+    const moved = callsByScope.get(name) ?? 0;
+    if (moved > 0) {
+      callsByScope.set(null, (callsByScope.get(null) ?? 0) + moved);
+      callsByScope.delete(name);
+    }
+  }
   return { defs, callsByScope, imports };
 }

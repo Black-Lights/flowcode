@@ -16,9 +16,18 @@ import type {
   RawExport,
   RawImport,
   RawImportedName,
+  RawRef,
   RawReference,
 } from '../language';
-import { collapse, collectDiagnostics, rangeOf, signatureText } from '../shared';
+import {
+  RefCollector,
+  boundNames,
+  collapse,
+  collectDiagnostics,
+  rangeOf,
+  signatureText,
+} from '../shared';
+import type { LexicalScope } from '../shared';
 
 const MAX_DECORATOR_LENGTH = 200;
 const DEFAULT_EXPORT = 'default';
@@ -29,20 +38,22 @@ const PLAIN_NAME = /^[#A-Za-z_$][\w$]*$/;
 const SCOPE_KIND = { MODULE: 'module', CLASS: 'class', FUNCTION: 'function' } as const;
 type ScopeKind = (typeof SCOPE_KIND)[keyof typeof SCOPE_KIND];
 
-interface Scope {
-  /** Null for the module scope. */
-  qualifiedName: string | null;
+interface Scope extends LexicalScope {
   kind: ScopeKind;
-  /** How many definitions of each name this scope has seen so far. */
-  counters: Map<string, number>;
-  /** Parameters and declared variables. Tracked for function scopes only. */
-  locals: Set<string> | null;
+  parent: Scope | null;
 }
 
 interface Pending {
   node: Node;
   scope: Scope;
+  /**
+   * True in a parameter list or a declaration target: an identifier there is a name being
+   * bound, not a value being used. Default values inside it are values again.
+   */
+  binding?: boolean;
 }
+
+const SELF_NAMES: ReadonlySet<string> = new Set(['this']);
 
 /** Function-like nodes whose value can be given a name. */
 const FUNCTION_VALUES: ReadonlySet<string> = new Set([
@@ -126,14 +137,16 @@ function extractEcma(
   try {
     const extraction = new EcmaExtraction(source);
     extraction.run(tree.rootNode);
+    const defs = extraction.finishDefs();
     const facts: FileFacts = {
       path,
       language,
       range: { startLine: 1, endLine: source.lineCount, startByte: 0, endByte: source.byteLength },
       hash: hashText(raw),
-      defs: extraction.finishDefs(),
+      defs,
       imports: extraction.imports,
       calls: extraction.calls,
+      refs: extraction.finishRefs(defs),
       diagnostics: collectDiagnostics(tree.rootNode),
     };
     if (extraction.exports.length > 0) facts.exports = extraction.exports;
@@ -163,6 +176,14 @@ class EcmaExtraction {
   readonly exports: RawExport[] = [];
   private readonly defs: RawDef[] = [];
   private readonly localsOfDef = new Map<RawDef, Set<string>>();
+  private readonly refs = new RefCollector(SELF_NAMES);
+  /** The scope of each module-level variable's value, by the variable's name. */
+  private readonly variableScopes = new Map<string, Scope>();
+  /** Calls written in the value of a module-level variable. */
+  private readonly variableCalls = new Set<RawCall>();
+  /** Variables that share their name with a function or class, and so are not blocks. */
+  private droppedVariables: ReadonlySet<string> = new Set();
+  private moduleScope: Scope | null = null;
 
   constructor(private readonly source: PreparedSource) {}
 
@@ -170,13 +191,17 @@ class EcmaExtraction {
   run(root: Node): void {
     const moduleScope: Scope = {
       qualifiedName: null,
+      owner: null,
+      variable: false,
       kind: SCOPE_KIND.MODULE,
       counters: new Map(),
       locals: null,
+      parent: null,
     };
+    this.moduleScope = moduleScope;
     const stack: Pending[] = [{ node: root, scope: moduleScope }];
     for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
-      const next = this.visit(item.node, item.scope);
+      const next = this.visit(item);
       for (let i = next.length - 1; i >= 0; i--) {
         const pending = next[i];
         if (pending) stack.push(pending);
@@ -185,17 +210,42 @@ class EcmaExtraction {
   }
 
   finishDefs(): RawDef[] {
-    for (const def of this.defs) {
+    // A name that is also a function or a class of the module is that definition.
+    const taken = this.moduleScope?.counters ?? new Map<string, number>();
+    const dropped = new Set<string>();
+    const kept = this.defs.filter((def) => {
+      if (def.kind !== 'variable' || !taken.has(def.name)) return true;
+      dropped.add(def.name);
+      return false;
+    });
+    this.droppedVariables = dropped;
+    for (const call of this.variableCalls) {
+      if (call.scope !== null && dropped.has(call.scope)) call.scope = null;
+    }
+    for (const def of kept) {
       const locals = this.localsOfDef.get(def);
       if (locals) def.locals = [...locals].sort();
     }
-    return this.defs;
+    return kept;
+  }
+
+  /** The uses worth keeping. Call it after `finishDefs()`. */
+  finishRefs(defs: readonly RawDef[]): RawRef[] {
+    const moduleNames = new Set<string>();
+    for (const def of defs) {
+      if (def.parent === null && def.property !== true) moduleNames.add(def.name);
+    }
+    for (const statement of this.imports) {
+      for (const name of boundNames(statement, false)) moduleNames.add(name);
+    }
+    return this.refs.finish(moduleNames, false, this.droppedVariables);
   }
 
   /** Handles one node and returns the nodes to visit next, in source order. */
-  private visit(node: Node, scope: Scope): Pending[] {
+  private visit({ node, scope, binding = false }: Pending): Pending[] {
     const { type } = node;
     if (TYPE_ONLY.has(type)) return [];
+    if (binding) return visitBinding(node, scope);
 
     if (type === 'import_statement') {
       this.recordImport(node);
@@ -236,45 +286,73 @@ class EcmaExtraction {
       }
       case 'arrow_function':
       case 'function_expression':
-      case 'generator_function':
+      case 'generator_function': {
         // A function with no name of its own: its parameters and calls belong to the
         // definition it is written in.
-        addLocals(scope, parametersOf(node));
-        break;
+        const parameters = parametersOf(node);
+        addLocals(scope, parameters);
+        return childrenOf(node, scope, parameters);
+      }
+      case 'identifier':
+      case 'shorthand_property_identifier':
+        this.refs.add([node.text], node.startPosition.row + 1, scope);
+        return [];
+      case 'member_expression': {
+        const parts = refParts(node);
+        if (parts) {
+          this.refs.add(parts, node.endPosition.row + 1, scope);
+          return [];
+        }
+        // `make().value`: only what the member is read from can hold a name.
+        const object = node.childForFieldName('object');
+        return object ? [{ node: object, scope }] : [];
+      }
       case 'call_expression': {
         const callee = node.childForFieldName('function');
         if (callee) {
           this.recordModuleCall(node, callee);
           this.recordCallee(callee, scope);
         }
-        break;
+        return exceptCalleeName(node, callee, scope);
       }
       case 'new_expression': {
         const constructor = node.childForFieldName('constructor');
         if (constructor) this.recordCallee(constructor, scope);
-        break;
+        return exceptCalleeName(node, constructor, scope);
       }
       case 'jsx_opening_element':
       case 'jsx_self_closing_element': {
         // `<Panel />` calls the component `Panel`. A lower-case tag is an HTML element.
         const name = node.childForFieldName('name');
         if (name && isComponentName(name)) this.recordCallee(name, scope);
-        break;
+        return node.namedChildren
+          .filter((child) => !name || child.id !== name.id)
+          .map((child) => ({ node: child, scope }));
       }
+      case 'jsx_closing_element':
+        return [];
       case 'decorator': {
         // `@decorator` with no parentheses still calls the decorator.
         const expression = node.namedChildren[0];
         if (expression && expression.type !== 'call_expression') {
           this.recordCallee(expression, scope);
+          // Its name is that call, not a use.
+          if (refParts(expression)) return [];
         }
         break;
       }
-      case 'catch_clause':
-        addLocals(scope, node.childForFieldName('parameter'));
-        break;
-      case 'for_in_statement':
-        addLocals(scope, node.childForFieldName('left'));
-        break;
+      case 'catch_clause': {
+        const parameter = node.childForFieldName('parameter');
+        addLocals(scope, parameter);
+        return childrenOf(node, scope, parameter);
+      }
+      case 'for_in_statement': {
+        const left = node.childForFieldName('left');
+        addLocals(scope, left);
+        // `for (const x of xs)` binds `x`; `for (x.y of xs)` uses `x`.
+        const binds = left !== null && left.type !== 'member_expression';
+        return childrenOf(node, scope, binds ? left : null);
+      }
       default:
         break;
     }
@@ -376,10 +454,56 @@ class EcmaExtraction {
         continue;
       }
       // Names taken from `require('m')` or `await import('m')` are imports, not variables.
-      if (!(unwrapped && isModuleLoad(unwrapped))) addLocals(scope, nameNode);
-      if (value) pending.push({ node: value, scope });
+      const loadsModule = unwrapped !== null && isModuleLoad(unwrapped);
+      if (!loadsModule) addLocals(scope, nameNode);
+      // Only a statement of the module itself declares a module-level variable: a name
+      // declared in a block or in the head of a loop is local to it.
+      const valueScope =
+        !loadsModule && nameNode?.type === 'identifier' && rangeNode.parent?.type === 'program'
+          ? this.defineVariable(nameNode.text, declarator, range, scope)
+          : scope;
+      if (value) pending.push({ node: value, scope: valueScope });
     }
     return pending;
+  }
+
+  /**
+   * A name declared at module level that holds neither a function nor a class becomes a
+   * variable block. The calls and uses in its value belong to it.
+   * @returns The scope to read the value in.
+   */
+  private defineVariable(name: string, declarator: Node, rangeNode: Node, scope: Scope): Scope {
+    if (scope.kind !== SCOPE_KIND.MODULE || scope.variable) return scope;
+    const known = this.variableScopes.get(name);
+    if (known) return known;
+
+    const inner: Scope = {
+      // A function written in the value (a property of an object literal) is still named
+      // from the module, as it was before variables were blocks.
+      qualifiedName: null,
+      owner: name,
+      variable: true,
+      kind: SCOPE_KIND.MODULE,
+      counters: scope.counters,
+      locals: new Set(),
+      parent: scope,
+    };
+    this.variableScopes.set(name, inner);
+    const def: RawDef = {
+      qualifiedName: name,
+      parent: null,
+      kind: 'variable',
+      name,
+      range: rangeOf(this.source, rangeNode),
+      hash: hashText(this.source.text.slice(rangeNode.startIndex, rangeNode.endIndex)),
+      bases: [],
+      locals: [],
+    };
+    const annotation = declarator.childForFieldName('type');
+    if (annotation) def.signature = signatureText(annotation).replace(/^:\s*/, '');
+    this.defs.push(def);
+    if (inner.locals) this.localsOfDef.set(def, inner.locals);
+    return inner;
   }
 
   /** A method, a class field holding a function, or a function on an object literal. */
@@ -387,8 +511,9 @@ class EcmaExtraction {
     const name = key ? memberName(key) : null;
     if (name === null) {
       // A computed key (`[Symbol.iterator]() {}`) gives no name: treat it as anonymous.
-      addLocals(scope, parametersOf(fn));
-      return [...(key ? [{ node: key, scope }] : []), ...childrenOf(fn, scope)];
+      const parameters = parametersOf(fn);
+      addLocals(scope, parameters);
+      return [...(key ? [{ node: key, scope }] : []), ...childrenOf(fn, scope, parameters)];
     }
 
     const inClass = scope.kind === SCOPE_KIND.CLASS && rangeNode.parent?.type === 'class_body';
@@ -420,9 +545,12 @@ class EcmaExtraction {
 
     const inner: Scope = {
       qualifiedName,
+      owner: qualifiedName,
+      variable: false,
       kind: isClass ? SCOPE_KIND.CLASS : SCOPE_KIND.FUNCTION,
       counters: new Map(),
       locals: isClass ? null : new Set(),
+      parent: scope,
     };
 
     const pending: Pending[] = [];
@@ -449,7 +577,7 @@ class EcmaExtraction {
       if (returnType) signature += signatureText(returnType);
       addLocals(inner, parameters);
       // Default values run when the function is called, so their calls are its own.
-      if (parameters) pending.push({ node: parameters, scope: inner });
+      if (parameters) pending.push({ node: parameters, scope: inner, binding: true });
     }
 
     const { rangeNode } = site;
@@ -500,13 +628,15 @@ class EcmaExtraction {
       if (parts.length === 0) parts.push('constructor');
     }
 
-    this.calls.push({
+    const call: RawCall = {
       parts,
       receiver,
       // The line the callee's name ends on, which is right for a chained call over lines.
       line: callee.endPosition.row + 1,
-      scope: scope.qualifiedName,
-    });
+      scope: scope.owner,
+    };
+    this.calls.push(call);
+    if (scope.variable) this.variableCalls.add(call);
   }
 
   /** `import d, { a as b } from 'm'`, `import * as ns from 'm'`, `import 'm'`. */
@@ -617,8 +747,93 @@ function classSite(
   return site;
 }
 
-function childrenOf(node: Node, scope: Scope): Pending[] {
-  return node.namedChildren.map((child) => ({ node: child, scope }));
+/**
+ * The children of a node to visit next.
+ * @param bound - A child that binds names (a parameter list, a loop variable): it is
+ *   visited for its default values and calls only.
+ */
+function childrenOf(node: Node, scope: Scope, bound: Node | null = null): Pending[] {
+  return node.namedChildren.map((child) =>
+    bound !== null && child.id === bound.id
+      ? { node: child, scope, binding: true }
+      : { node: child, scope },
+  );
+}
+
+/**
+ * Visits a node that binds names. An identifier is a new name, not a use; a default value
+ * and a decorator are ordinary expressions again.
+ */
+function visitBinding(node: Node, scope: Scope): Pending[] {
+  switch (node.type) {
+    case 'identifier':
+    case 'shorthand_property_identifier_pattern':
+    case 'this':
+      return [];
+    case 'required_parameter':
+    case 'optional_parameter':
+    case 'assignment_pattern':
+    case 'object_assignment_pattern':
+    case 'variable_declarator': {
+      const value = node.childForFieldName('value') ?? node.childForFieldName('right');
+      return node.namedChildren.map((child) =>
+        (value && child.id === value.id) || child.type === 'decorator'
+          ? { node: child, scope }
+          : { node: child, scope, binding: true },
+      );
+    }
+    case 'pair_pattern': {
+      // `{ [key()]: name }`: the key is computed, the value is bound.
+      const key = node.childForFieldName('key');
+      return node.namedChildren.map((child) =>
+        key && child.id === key.id ? { node: child, scope } : { node: child, scope, binding: true },
+      );
+    }
+    default:
+      return node.namedChildren.map((child) => ({ node: child, scope, binding: true }));
+  }
+}
+
+/**
+ * What to visit of a call besides its callee's name. The dotted name being called is the
+ * call itself; under it, only the expression the chain starts from is visited (`make()`
+ * in `make().run()`).
+ */
+function exceptCalleeName(call: Node, callee: Node | null, scope: Scope): Pending[] {
+  const pending: Pending[] = [];
+  for (const child of call.namedChildren) {
+    if (!callee || child.id !== callee.id) {
+      pending.push({ node: child, scope });
+      continue;
+    }
+    const written =
+      callee.type === 'await_expression' ? (callee.namedChildren[0] ?? callee) : callee;
+    let current = unwrap(written);
+    while (current.type === 'member_expression') {
+      const object = current.childForFieldName('object');
+      if (!object) break;
+      current = unwrap(object);
+    }
+    const named =
+      current.type === 'identifier' || current.type === 'this' || current.type === 'super';
+    if (!named && current.type !== 'member_expression') pending.push({ node: current, scope });
+  }
+  return pending;
+}
+
+/**
+ * Splits `a.b.c` or `this.a` into its parts, or returns null when the expression is not a
+ * dotted name.
+ */
+function refParts(node: Node): string[] | null {
+  const current = unwrap(node);
+  if (current.type === 'identifier' || current.type === 'this') return [current.text];
+  if (current.type !== 'member_expression') return null;
+  const object = current.childForFieldName('object');
+  const property = current.childForFieldName('property');
+  if (!object || !property) return null;
+  const head = refParts(object);
+  return head ? [...head, property.text] : null;
 }
 
 /** Strips parentheses, `!`, `as` and `satisfies` from around an expression. */

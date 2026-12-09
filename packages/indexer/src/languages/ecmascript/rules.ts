@@ -1,5 +1,6 @@
 import { LANGUAGE_FAMILY } from '../../resolve/rules';
 import type { ImportBinder, LanguageRules, ResolvedModule } from '../../resolve/rules';
+import type { ProjectScopes } from '../../resolve/scopes';
 import type { RawImport } from '../language';
 
 import { ECMA_GLOBAL_CALLABLES, ECMA_GLOBAL_OBJECTS, isCommonEcmaMethodName } from './builtins';
@@ -13,12 +14,14 @@ const SELF_NAMES: ReadonlySet<string> = new Set(['this']);
  * one family: a `.ts` file imports a `.js` file and the other way round.
  * @param paths - POSIX paths of every JavaScript and TypeScript file, relative to the project root.
  * @param config - Manifests and path aliases of the project.
+ * @param scopes - The sub-projects of the project.
  */
 export function createEcmaRules(
   paths: readonly string[],
   config: EcmaProjectConfig,
+  scopes?: ProjectScopes,
 ): LanguageRules {
-  const modules = new EcmaModuleIndex(paths, config);
+  const modules = new EcmaModuleIndex(paths, config, scopes);
   return {
     family: LANGUAGE_FAMILY.ECMASCRIPT,
     selfNames: SELF_NAMES,

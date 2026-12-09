@@ -198,3 +198,84 @@ Taking the two piles together, about 96% of the heuristic call edges are right
 remove 9 of the 14 errors seen in the sample and are the first thing to do if this number
 has to rise: do not match `self.<attribute>.<name>()` to a method of the class the call is
 in, and do not match code outside test files to a definition inside one.
+
+## After variables, references, sub-projects and the two rule changes (2026-12-09)
+
+The four changes of that day were checked with the same scripts. `compare_with_ast.py`,
+`compare_with_tsc.mjs` and `lib/ts-walk.mjs` state the rule for variables a second time
+(a name assigned at module level is a definition; a call in its value belongs to it), and
+`check_edge_targets.py` checks `references` edges the way it checks calls.
+
+**Python, deepagents at `8b778a3`** (1,296 Python files):
+
+```
+compare_with_ast.py     definitions 36,517 -> 40,513 (3,996 variables), all identical
+                        call sites 199,823 in the same scopes, imports 18,651 accounted for
+check_edge_targets.py   23,158 uses on references edges, all with the name on the line
+                        (23,027 exact, 131 through a guessed import); no edge fails
+
+check_heuristic_with_pyright.mjs      before     after
+  heuristic call edges                 6,256     6,137
+  right                                4,853     4,814
+  wrong                                   68        54
+  could not judge                      1,335     1,269
+  precision among the judged           98.6%     98.9%
+```
+
+- 162 edges left the heuristic set: 15 that Pyright called wrong, 81 it could not judge,
+  and 66 it called right. 65 of those 66 are not lost: they are `exact` now, because a
+  test's `import helpers` is found in its own sub-project's folder instead of guessed.
+- 43 edges are new (27 right, 1 wrong, 15 not judged): calls from code outside the tests
+  that used to be ambiguous with a test fake of the same name.
+- Of the 100 could-not-judge edges read by hand before (86 right, 14 wrong), all 86 right
+  ones are still there and 10 of the 14 wrong ones are gone: the 5 wrapper calls, the 4
+  matches to test fakes and 1 match into an unrelated sub-project. 4 remain, all of the
+  kind "a library method that shares its name with one project method". On that sample the
+  pile is 86 of 90 right (95.6%, was 86%). Together about 98% of the heuristic call edges
+  are right ((4814 + 0.956 x 1269) / 6137), against about 96% before. The sample was drawn
+  before the change, so the 15 new unjudged edges are not in it.
+
+A first version of the sub-project rule hid every definition outside the caller's
+sub-project. That made a name look unique when two unrelated sub-projects each defined it:
+55 calls of `connection.commit()` were tied to a project method called `commit`, and the
+precision among the judged fell to 97.7%. The rule now collapses only true copies of one
+definition (see the README, "Sub-projects").
+
+**JavaScript and TypeScript, this repository** (402 files, the same tree indexed by the
+indexer before and after):
+
+```
+compare_with_tsc.mjs    definitions 2,106 (with 655 variables), all identical in kind,
+                        name and lines; 24,879 call sites in the same scopes; 0 differences
+
+check_edges_with_tsc.mjs              before     after
+  exact call edges                     1,757     1,822   (none contradicted, both)
+  heuristic call edges                   282       288
+  right (same or consistent)             244       264
+  wrong (contradicted, inconsistent)       7        10
+  not judged                              31        14
+  precision among the judged           97.2%     96.4%
+  recall of resolved call sites                  98.2%   (5,251 of 5,349)
+```
+
+21 edges left (most were `schema.parse()` in one package tied to the indexer's own
+`parse` in another, which the type checker could not judge) and 27 came, 3 of them wrong.
+The new wrong ones are again a library method sharing a name with one project method
+(`term.reset()`, `term.clearSelection()`).
+
+**Sub-projects, a folder with twelve copies of one project** (3,500 files):
+
+```
+                                          before     after
+edges between different top-level folders 17,337         0
+  of them heuristic calls                 12,077         0
+  heuristic imports                        4,700         0
+  exact calls and inherits                   560         0
+heuristic call edges, all                 14,067     9,819
+calls with an edge                       209,019   222,437
+ambiguous calls                          125,853   112,362
+```
+
+The 560 exact edges between copies were a bug, not a guess: files with the same content
+share their facts, and the cache of resolved base classes was keyed by those shared
+objects, so every copy's classes inherited from the first copy's. It is keyed by node ID now.

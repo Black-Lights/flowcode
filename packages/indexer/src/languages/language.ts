@@ -15,6 +15,12 @@ export interface FileFacts {
   defs: RawDef[];
   imports: RawImport[];
   calls: RawCall[];
+  /**
+   * Names used as a value: read, stored, passed or assigned, but not called. Only names
+   * that can mean something outside the function they are in are kept (a module-level
+   * name, an imported name, `self.x`), one entry per scope and name.
+   */
+  refs: RawRef[];
   diagnostics: RawDiagnostic[];
   /**
    * Names the file exports under a name other than the definition's own: `export default
@@ -36,7 +42,11 @@ export interface RawDef {
   qualifiedName: string;
   /** Qualified name of the enclosing definition, or null at module level. */
   parent: string | null;
-  kind: 'class' | 'function' | 'method';
+  /**
+   * `variable`: a name assigned at module level. It is always a child of the file, holds
+   * no definitions, and owns the calls and uses written in its value.
+   */
+  kind: 'class' | 'function' | 'method' | 'variable';
   name: string;
   range: SourceRange;
   hash: string;
@@ -83,6 +93,16 @@ export interface RawCall {
   receiver: CallReceiver;
   line: number;
   /** Qualified name of the innermost enclosing definition, or null at module level. */
+  scope: string | null;
+}
+
+/** A dotted name used as a value in one scope. */
+export interface RawRef {
+  /** The dotted name, with its root: `['EFFECTS']`, `['rules', 'keep']`, `['self', 'run']`. */
+  parts: string[];
+  /** 1-based lines of the uses, ascending. */
+  lines: number[];
+  /** Qualified name of the definition the uses belong to, or null at module level. */
   scope: string | null;
 }
 

@@ -1,5 +1,6 @@
 import { LANGUAGE_FAMILY } from '../../resolve/rules';
 import type { ImportBinder, LanguageRules, ResolvedModule } from '../../resolve/rules';
+import type { ProjectScopes } from '../../resolve/scopes';
 import type { RawImport } from '../language';
 
 import { PYTHON_BUILTINS, isCommonMethodName } from './builtins';
@@ -10,9 +11,10 @@ const SELF_NAMES: ReadonlySet<string> = new Set(['self', 'cls']);
 /**
  * The rules of Python for the cross-file pass.
  * @param paths - POSIX paths of every Python file, relative to the project root.
+ * @param scopes - The sub-projects of the project.
  */
-export function createPythonRules(paths: readonly string[]): LanguageRules {
-  const modules = new PythonModuleIndex(paths);
+export function createPythonRules(paths: readonly string[], scopes?: ProjectScopes): LanguageRules {
+  const modules = new PythonModuleIndex(paths, scopes);
   return {
     family: LANGUAGE_FAMILY.PYTHON,
     selfNames: SELF_NAMES,

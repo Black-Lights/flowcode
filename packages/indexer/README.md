@@ -121,6 +121,7 @@ over the 38,621 nodes of the test repository takes about 30 ms.
 | class                   | `py:shop/cart.py::Cart`       |
 | method                  | `py:shop/cart.py::Cart.total` |
 | nested function         | `py:a.py::outer.inner`        |
+| module-level variable   | `py:shop/pricing.py::TAX`     |
 | second `f` in one scope | `py:a.py::f~2`                |
 | TypeScript file         | `ts:src/cart.ts`              |
 | JavaScript method       | `js:src/cart.js::Cart.total`  |
@@ -136,7 +137,7 @@ from the importing file's folder, absolute imports from the root of the file's o
 own folder for a loose script, the project root, and then other packages in the repository.
 Imports that leave the project are listed in `externalImports` and get no node.
 
-`calls` and `inherits` edges carry a confidence.
+`calls`, `inherits` and `references` edges carry a confidence.
 
 - `exact`: the name was followed through the code's own bindings. That covers a definition
   in an enclosing scope, a name imported from a project module (through aliases and
@@ -145,7 +146,10 @@ Imports that leave the project are listed in `externalImports` and get no node.
 - `heuristic`: a method call on a receiver of unknown type (`parser.parse()`), linked only
   when exactly one reachable project method has that name and the name is not common outside
   the project (methods of built-in types and of everyday standard-library objects). It is a
-  name match and can be wrong.
+  name match and can be wrong. Two cases are never matched: `self.inner.send()` to the
+  `send` of the class the call is written in (a wrapper calls what it wraps), and code
+  outside the tests to a definition in a test file (a fake shares its names with the real
+  thing on purpose).
 
 A call outside any definition starts at the file node. A parameter or local variable shadows
 an outer name, so calling it resolves to nothing.
@@ -156,6 +160,52 @@ Calls that get no edge are counted, not lost. Every file, class, function and me
 
 - `ambiguous`: the project defines that name but the target could not be chosen. Dropped.
 - `unmatched`: no project definition has that name (builtins, third-party code, parameters).
+
+## Variables and `references` edges
+
+A name assigned at module level is a block of kind `variable`: a registry, a table, a
+setting. In Python that is `NAME = value`, `NAME: Type = value` and `a, b = value` anywhere in
+the module's own statements; in JavaScript and TypeScript, a `const`, `let` or `var` written
+as a statement of the module whose value is not a function, a class or a loaded module. A
+name assigned twice is one block (the first assignment), a name that is also a function or a
+class is that definition, and `__all__` and the other dunder names are left out. The calls
+and uses written in the value belong to the variable, not to the file.
+
+A `references` edge says that the source uses the target as a value without calling it:
+
+- a function, class or method that is stored (`{"ndvi": _ndvi}`), passed (`register(handler)`),
+  assigned, returned, compared (`isinstance(x, Kind)`) or read from (`Kind.RASTER`);
+- a module-level variable that is read, including to call through it (`EFFECTS.get(name)`);
+- a method passed through the instance (`bus.subscribe(self.on_click)`).
+
+So a registry is a hub: the functions listed in it are its `references`, and the code that
+looks things up in it references the registry.
+
+References are followed through the code's own bindings only (the scope, imports and
+re-exports, class members). Nothing is matched by name, so a `references` edge is `exact`
+unless the import it went through was a guess. A name in a type annotation is not a use, a
+base class is an `inherits` edge and a decorator is a call. An edge between a block and a
+block inside it is left out.
+
+## Sub-projects
+
+A folder with a `.git`, a `pyproject.toml`, a `setup.py` or a `package.json` of its own is a
+project of its own, and a separate scope for resolving names. The indexed folder is always
+one. This matters when one folder holds several copies of a project (worktrees, forks side
+by side) or unrelated projects.
+
+- **Imports.** An absolute Python import is first looked for in the file's own package and
+  in each project around the file. A package of another sub-project is followed only when
+  it is the one nearest candidate; when two copies are equally near, the import stays
+  unresolved (it is listed in `externalImports`) instead of being tied to one by chance. A
+  loose script in another folder is guessed at only inside the file's own project, and never
+  for the name of a standard-library module. A JavaScript package name means the copy
+  nearest to the importing file.
+- **Name matches.** A name match leads only into the caller's own sub-project or one it
+  imports from. The same definition in several copies (the same path inside each
+  sub-project, the same qualified name) counts as one candidate, and the caller's own copy
+  stands for it. A definition in an unrelated sub-project is still a second candidate: two
+  projects that each define `commit` do not make the name unique in either.
 
 ## JavaScript and TypeScript
 
@@ -208,12 +258,14 @@ run them and for the results on a 1,296-file Python repository and on this repos
 ## Known limits
 
 - There is no type inference. `x = Parser(); x.parse()` is resolved by method name only.
-  Measured against Pyright on the test repository, 98.6% of the name-matched call edges it
-  could judge are right, and about 96% of all of them (`scripts/README.md`). The known
-  wrong cases: a wrapper calling the same-named method of what it wraps, a match to a fake
-  that only a test defines, and a library method that shares its name with one project
-  method.
-- Assignments are not followed: `alias = function` followed by `alias()` gets no edge.
+  Measured against Pyright on the test repository, 98.9% of the name-matched call edges it
+  could judge are right, and about 98% of all of them (`scripts/README.md`). The known
+  wrong case that is left: a library method that shares its name with one project method.
+- Assignments are not followed as calls: `alias = function` followed by `alias()` gets no
+  `calls` edge. At module level it gives two `references` edges instead: the caller uses
+  `alias`, and `alias` uses `function`.
+- Variables are module-level only. A class attribute and a local variable are not blocks,
+  and in JavaScript a destructured declaration (`const { a, b } = config`) is not either.
 - A definition's range includes comment lines that trail its body at the body's indentation,
   where Python's `ast` ends at the last statement.
 - `.pyi` stubs are not indexed. Files over 2 MB are skipped and reported in `diagnostics`.
@@ -221,7 +273,7 @@ run them and for the results on a 1,296-file Python repository and on this repos
   `const cache = createCache(); cache.get()` gets no edge when `get` is a common name. On this
   repository that is most of the 2% of calls the type checker resolves and the graph does not.
 - JavaScript and TypeScript: a function passed by reference (`onClick={handleClick}`,
-  `items.map(format)`) is not a call and gets no edge. `Foo.prototype.bar = function () {}` and
+  `items.map(format)`) is not a call; it is a `references` edge. `Foo.prototype.bar = function () {}` and
   `module.exports.x = function () {}` are not definitions. A `this` inside an object-literal
   method is read as the enclosing class's `this`.
 

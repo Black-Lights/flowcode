@@ -6,9 +6,11 @@ Usage:
 <graph.json> is the output of `flowcode index <project-root> --out graph.json`.
 
 For every indexed file this checks, against ast as the reference:
-  - the set of definitions, each with its kind, start line and end line
+  - the set of definitions, each with its kind, start line and end line; a name assigned
+    at module level is a definition of kind "variable"
   - that each definition's byte range slices to exactly its lines
-  - the number of call sites in every scope (the graph's callStats.total)
+  - the number of call sites in every scope (the graph's callStats.total); a call in the
+    value of a module-level variable belongs to that variable
   - that callStats add up: resolved + ambiguous + unmatched == total
   - that every import statement became an import edge or an external import
 
@@ -30,15 +32,27 @@ import sys
 # reject it, so the parentheses are added in memory. Line numbers do not change.
 BARE_EXCEPT = re.compile(r"^([ \t]*except\*?[ \t]+)([^():\n]+,[^():\n]+):", re.M)
 
-DEF_KINDS = ("class", "function", "method")
+DEF_KINDS = ("class", "function", "method", "variable")
+DUNDER = re.compile(r"^__\w+__$")
 SHOWN_PER_PROBLEM = 8
 
 
 class Scope:
-    def __init__(self, qualified_name, kind):
+    def __init__(self, qualified_name, kind, variable=False):
         self.qualified_name = qualified_name
         self.kind = kind
         self.counters = collections.Counter()
+        # True in the value of a module-level variable: calls there belong to the variable.
+        self.variable = variable
+
+
+def target_names(target):
+    """The names a plain assignment target binds; none for `obj.x = 1` and `d[k] = 1`."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, ast.Tuple) and all(isinstance(item, ast.Name) for item in target.elts):
+        return [item.id for item in target.elts]
+    return []
 
 
 def analyse(tree):
@@ -46,8 +60,27 @@ def analyse(tree):
     defs = {}  # qualified name -> (kind, start line, end line)
     calls = collections.Counter()  # scope qualified name, or None for the module
     imports = set()
+    variables = {}  # name -> Scope of its value, for names assigned at module level
+
+    def visit_assignment(node, scope):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        names = [name for name in target_names(targets[0]) if name != "_" and not DUNDER.match(name)]
+        for name in names:
+            if name not in variables:
+                variables[name] = Scope(name, "module", variable=True)
+                defs[name] = ("variable", node.lineno, node.end_lineno)
+        value_scope = variables[names[0]] if names else scope
+        for target in targets:
+            visit(target, scope)
+        if isinstance(node, ast.AnnAssign):
+            visit(node.annotation, scope)
+        if node.value is not None:
+            visit(node.value, value_scope)
 
     def visit(node, scope):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and scope.kind == "module" and not scope.variable:
+            visit_assignment(node, scope)
+            return
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             is_class = isinstance(node, ast.ClassDef)
             # A repeated name in one scope is numbered from the second: f, f~2, f~3.
@@ -88,7 +121,13 @@ def analyse(tree):
         for child in ast.iter_child_nodes(node):
             visit(child, scope)
 
-    visit(tree, Scope(None, "module"))
+    module = Scope(None, "module")
+    visit(tree, module)
+    # A name that is also a function or a class of the module is that definition: the
+    # assignment makes no second block, and the calls in its value stay with the module.
+    for name in [name for name in variables if name in module.counters]:
+        del defs[name]
+        calls[None] += calls.pop(name, 0)
     return defs, calls, imports
 
 
@@ -118,7 +157,7 @@ def main():
 
     stats = collections.Counter()
     problems = collections.defaultdict(list)
-    for file in (node for node in graph["nodes"] if node["kind"] == "file"):
+    for file in (node for node in graph["nodes"] if node["kind"] == "file" and node["language"] == "python"):
         path = os.path.join(root, file["path"])
         with open(path, encoding="utf-8-sig") as handle:
             source = handle.read()
@@ -162,7 +201,7 @@ def main():
             span = node["range"]
             text = raw[span["startByte"] : span["endByte"]].decode("utf-8")
             first = text.lstrip().split("\n", 1)[0]
-            starts_right = first.startswith(("def ", "async def ", "class ", "@"))
+            starts_right = node["kind"] == "variable" or first.startswith(("def ", "async def ", "class ", "@"))
             stats["byte ranges checked"] += 1
             if not starts_right or text.count("\n") != span["endLine"] - span["startLine"]:
                 problems["byte range does not match its lines"].append(f"{node['id']} {first[:40]!r}")

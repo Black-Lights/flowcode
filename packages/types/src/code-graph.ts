@@ -11,13 +11,17 @@ export const CODE_NODE_KIND = {
   CLASS: 'class',
   FUNCTION: 'function',
   METHOD: 'method',
+  /** A module-level variable or constant: a registry, a table, a setting. */
+  VARIABLE: 'variable',
 } as const;
 
 export type CodeNodeKind = (typeof CODE_NODE_KIND)[keyof typeof CODE_NODE_KIND];
 
 /**
- * Edge kinds. `references` and the three HTML kinds are reserved: the Python indexer
- * does not emit them.
+ * Edge kinds.
+ * `references`: the source uses the target as a value without calling it: a function or
+ * class stored in a table, passed as an argument or assigned, or a module-level variable
+ * that is read. The three HTML kinds are for HTML files.
  */
 export const CODE_EDGE_KIND = {
   IMPORTS: 'imports',
@@ -262,6 +266,7 @@ export const CodeNodeKindSchema = z.enum([
   'class',
   'function',
   'method',
+  'variable',
 ]);
 
 export const CodeEdgeKindSchema = z.enum([

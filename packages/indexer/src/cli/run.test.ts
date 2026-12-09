@@ -52,7 +52,7 @@ describe('flowcode index', () => {
     expect(result.code).toBe(0);
     expect(result.stderr).toBe('');
     expect(result.stdout).toContain(
-      'Indexed sample-project: 10 files, 42 nodes, 40 edges (24 calls, 13 imports, 3 inherits)',
+      'Indexed sample-project: 10 files, 43 nodes, 41 edges (24 calls, 13 imports, 3 inherits, 1 references)',
     );
     expect(result.stdout).toContain(
       'Call sites: 45 total, 25 resolved, 2 ambiguous (dropped), 18 unmatched',
@@ -67,7 +67,7 @@ describe('flowcode index', () => {
 
     expect(result.code).toBe(0);
     expect(graph.rootName).toBe('sample-project');
-    expect(graph.nodes).toHaveLength(42);
+    expect(graph.nodes).toHaveLength(43);
   });
 
   it('should default to the current folder', async () => {
@@ -360,7 +360,7 @@ describe('flowcode errors', () => {
         '  py:shop/__init__.py  [file]  L1-4  outside: 2 in, 0 out',
         '  py:shop/cart.py  [file]  L1-30  1 inside  outside: 2 in, 0 out',
         '  py:shop/models.py  [file]  L1-18  2 inside',
-        '  py:shop/pricing.py  [file]  L1-24  4 inside  outside: 3 in, 0 out',
+        '  py:shop/pricing.py  [file]  L1-24  5 inside  outside: 3 in, 0 out',
         'Edges:',
         '  dir:shop/util -> py:shop/cart.py  1 calls  heuristic',
         '  py:shop/__init__.py -> py:shop/cart.py  1 imports  exact',

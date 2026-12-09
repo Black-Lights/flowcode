@@ -399,8 +399,8 @@ the checks are repeatable with `packages/indexer/scripts/compare_with_tsc.mjs` a
 - **`flowcode query` is now the way to navigate this repository**, with Graphify as the
   fallback (section 7).
 - **Left for later:** following the type of a local value (`const cache = createCache();
-cache.get()`), which is most of the 77 missed call sites, and `references` edges for
-  functions passed by reference.
+cache.get()`), which is most of the 77 missed call sites. (`references` edges for
+  functions passed by reference came on 2026-12-09.)
 
 **Step 4 - Editor, terminal, live updates.**
 Monaco per block with save; xterm.js + node-pty; chokidar + incremental re-index + graph
@@ -452,6 +452,23 @@ _Status: done 2026-12-09 on `feat/code-canvas`._
   graph followed both and the new blocks were marked.
 - **Left for later:** the cross-file pass is redone in full on every change, which is
   where the 1.1 s goes; canvas commands are still not in the `agentic` tool registry.
+
+**Graph accuracy pass (2026-12-09, after first use on real projects).**
+
+- **Variables and `references`.** A name assigned at module level is a block of kind
+  `variable`, and a function, class or variable used as a value without being called gives
+  a `references` edge, followed through the code's own bindings only. A registry such as a
+  table of handlers is now a hub instead of a list of functions with "Used by (0)".
+- **Sub-projects.** A folder with its own `.git`, `pyproject.toml`, `setup.py` or
+  `package.json` is a separate scope: an import is followed into another one only when it
+  names the one nearest candidate, and a name match leads only into the caller's scope or
+  one it imports from. On a folder with twelve copies of one project the edges between
+  copies went from 17,337 to 0.
+- **Two name-match rules**: no match of `self.inner.method()` to the class the call is
+  written in, and none from code outside the tests to a definition in a test file. Against
+  Pyright on deepagents the judged precision is 98.9% (was 98.6%) and the estimate for all
+  heuristic call edges about 98% (was 96%).
+- Details and all numbers: `packages/indexer/README.md` and `scripts/README.md`.
 
 **Step 5 - HTML + dogfooding.**
 Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use
