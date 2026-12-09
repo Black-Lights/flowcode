@@ -6,7 +6,7 @@ import type { CodeLanguage, SourceRange } from '@flowcode/types';
  * whenever `FileFacts` or what any extractor puts into it changes; `facts-version.test.ts`
  * fails until you do.
  */
-export const FACTS_VERSION = '2026-12-09.1';
+export const FACTS_VERSION = '2026-12-09.2';
 
 /**
  * Facts read from one file with no knowledge of any other file. Extraction is pure, so a
@@ -36,6 +36,26 @@ export interface FileFacts {
    * imported as it is.
    */
   exports?: RawExport[];
+  /** What an HTML file loads and links to, as written. Absent for other languages. */
+  links?: RawLink[];
+}
+
+/** The edge kinds an HTML file gives. */
+export const LINK_KIND = {
+  SCRIPT: 'loads-script',
+  STYLE: 'loads-style',
+  PAGE: 'links-to',
+} as const;
+
+export type LinkKind = (typeof LINK_KIND)[keyof typeof LINK_KIND];
+
+/** One `<script src>`, `<link rel="stylesheet" href>`, `<a href>` or `<iframe src>`. */
+export interface RawLink {
+  kind: LinkKind;
+  /** The address as written in the attribute, entities decoded. */
+  target: string;
+  /** 1-based line of the tag. */
+  line: number;
 }
 
 export interface RawExport {

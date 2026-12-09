@@ -44,11 +44,14 @@ export const LEGEND_EDGE_KINDS: readonly CodeEdgeKind[] = [
   'imports',
   'inherits',
   'references',
+  'loads-script',
 ];
 
 /** What the legend says about an edge kind, when the kind's own word is not enough. */
 export const EDGE_KIND_NOTE: Partial<Record<CodeEdgeKind, string>> = {
   references: 'references: used as a value, not called',
+  // The three edges of an HTML file share one arrowhead and one legend entry.
+  'loads-script': 'a page loads a script or a stylesheet, or links to a page',
 };
 
 /**

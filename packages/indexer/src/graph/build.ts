@@ -8,6 +8,7 @@ import type {
   CodeDiagnostic,
   CodeEdge,
   CodeGraph,
+  CodeLanguage,
   CodeNode,
   ExternalImport,
 } from '@flowcode/types';
@@ -16,6 +17,7 @@ import { EMPTY_ECMA_CONFIG } from '../languages/ecmascript/config';
 import type { EcmaProjectConfig } from '../languages/ecmascript/config';
 import { createEcmaRules } from '../languages/ecmascript/rules';
 import type { FileFacts } from '../languages/language';
+import { resolveLinks } from '../languages/markup/links';
 import { createPythonRules } from '../languages/python/rules';
 import { compareExternal, resolveFile } from '../resolve/edges';
 import type { FileResolution } from '../resolve/edges';
@@ -111,6 +113,8 @@ export class GraphBuilder {
   /** For each dependency key, the files whose resolution looked at it. */
   private readonly dependents = new Map<string, Set<string>>();
   private shape = '';
+  /** The language of every file by path, for links from HTML files. */
+  private languages = new Map<string, CodeLanguage>();
   private nodes: CodeNode[] = [];
   private edges: CodeEdge[] = [];
   private externalImports: ExternalImport[] = [];
@@ -181,6 +185,7 @@ export class GraphBuilder {
     ]);
     const symbols = new ProjectSymbols(sorted, rules, scopes);
     this.symbols = symbols;
+    this.languages = new Map(sorted.map((file) => [file.path, file.language]));
     this.states = new Map();
     this.dependents.clear();
 
@@ -285,10 +290,25 @@ export class GraphBuilder {
   /** Resolves one file and keeps the result with what it depended on. */
   private store(facts: FileFacts, file: FileSymbols | undefined, deps: Set<string>): void {
     const symbols = this.symbols;
-    const resolution: FileResolution =
-      symbols && file
-        ? symbols.track(deps, () => resolveFile(symbols, file))
-        : { edges: [], externalImports: [], callStats: new Map() };
+    let resolution: FileResolution;
+    if (symbols && file) {
+      resolution = symbols.track(deps, () => resolveFile(symbols, file));
+    } else {
+      // A file of a language with no names to resolve: an HTML file still leads
+      // somewhere, by the addresses it writes. Where they lead depends on the set of
+      // paths only, which is the same for as long as this builder is not rebuilt.
+      const links = facts.links ? resolveLinks(facts, this.languages) : null;
+      resolution = {
+        edges: links?.edges ?? [],
+        externalImports: links?.externalImports ?? [],
+        callStats: new Map([
+          [
+            createFileNodeId(facts.language, facts.path),
+            { total: 0, resolved: 0, ambiguous: 0, unmatched: 0 },
+          ],
+        ]),
+      };
+    }
 
     for (const key of this.states.get(facts.path)?.deps ?? []) {
       this.dependents.get(key)?.delete(facts.path);

@@ -16,11 +16,12 @@ const SOURCES = [
   './shared.ts',
   './python/extract.ts',
   './ecmascript/extract.ts',
+  './markup/extract.ts',
   '../parse/text.ts',
 ];
 
 /** What `FACTS_VERSION` was last set for. Update both together. */
-const RECORDED = { version: '2026-12-09.1', sources: '29b1a83c82873522' };
+const RECORDED = { version: '2026-12-09.2', sources: '0b6b7cb65b8dc88c' };
 
 describe('FACTS_VERSION', () => {
   it('should change whenever an extractor changes', () => {

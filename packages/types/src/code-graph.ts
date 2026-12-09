@@ -21,7 +21,10 @@ export type CodeNodeKind = (typeof CODE_NODE_KIND)[keyof typeof CODE_NODE_KIND];
  * Edge kinds.
  * `references`: the source uses the target as a value without calling it: a function or
  * class stored in a table, passed as an argument or assigned, or a module-level variable
- * that is read. The three HTML kinds are for HTML files.
+ * that is read.
+ * `loads-script`, `loads-style`, `links-to`: an HTML file to the script it loads
+ * (`<script src>`), the stylesheet it loads (`<link rel="stylesheet">`) and the page it
+ * links to (`<a href>`, `<iframe src>`), when that is a file of the project.
  */
 export const CODE_EDGE_KIND = {
   IMPORTS: 'imports',
@@ -40,6 +43,8 @@ export const CODE_LANGUAGE = {
   JAVASCRIPT: 'javascript',
   TYPESCRIPT: 'typescript',
   HTML: 'html',
+  /** A stylesheet: a file block with nothing inside, so that an HTML file can load it. */
+  CSS: 'css',
 } as const;
 
 export type CodeLanguage = (typeof CODE_LANGUAGE)[keyof typeof CODE_LANGUAGE];
@@ -64,6 +69,7 @@ export const CODE_ID_SCHEME = {
   JAVASCRIPT: 'js',
   TYPESCRIPT: 'ts',
   HTML: 'html',
+  CSS: 'css',
 } as const;
 
 export type CodeIdScheme = (typeof CODE_ID_SCHEME)[keyof typeof CODE_ID_SCHEME];
@@ -73,6 +79,7 @@ const LANGUAGE_SCHEME: Record<CodeLanguage, CodeIdScheme> = {
   javascript: CODE_ID_SCHEME.JAVASCRIPT,
   typescript: CODE_ID_SCHEME.TYPESCRIPT,
   html: CODE_ID_SCHEME.HTML,
+  css: CODE_ID_SCHEME.CSS,
 };
 
 /** The single project node's ID. */
@@ -279,7 +286,7 @@ export const CodeEdgeKindSchema = z.enum([
   'links-to',
 ]);
 
-export const CodeLanguageSchema = z.enum(['python', 'javascript', 'typescript', 'html']);
+export const CodeLanguageSchema = z.enum(['python', 'javascript', 'typescript', 'html', 'css']);
 
 export const EdgeConfidenceSchema = z.enum(['exact', 'heuristic']);
 

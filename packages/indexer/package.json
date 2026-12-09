@@ -19,6 +19,7 @@
   "dependencies": {
     "@flowcode/types": "workspace:*",
     "ignore": "^7.x",
+    "tree-sitter-html": "^0.23.2",
     "tree-sitter-javascript": "^0.25.0",
     "tree-sitter-python": "^0.25.0",
     "tree-sitter-typescript": "^0.23.2",
@@ -27,6 +28,7 @@
   "devDependencies": {
     "@flowcode/eslint-config": "workspace:*",
     "@types/node": "^22.x",
+    "parse5": "^7",
     "tsup": "^8.x",
     "tsx": "^4.x",
     "typescript": "^5.x",

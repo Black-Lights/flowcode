@@ -279,3 +279,21 @@ ambiguous calls                          125,853   112,362
 The 560 exact edges between copies were a bug, not a guess: files with the same content
 share their facts, and the cache of resolved base classes was keyed by those shared
 objects, so every copy's classes inherited from the first copy's. It is keyed by node ID now.
+
+## HTML against parse5
+
+`compare_html_with_parse5.mjs` checks the edges of HTML files (`loads-script`,
+`loads-style`, `links-to`). It reads every page with parse5, which follows the HTML
+standard's parsing algorithm, lists each `<script src>`, `<link rel="stylesheet" href>`,
+`<a href>`, `<area href>`, `<iframe src>` and `<frame src>`, follows the address on disk by
+rules written a second time in the script, and compares with the graph in both directions.
+
+```bash
+node packages/indexer/dist/cli.js index <project> --out graph.json
+node packages/indexer/scripts/compare_html_with_parse5.mjs graph.json <project> [--list]
+```
+
+Result on 2026-12-09 over this repository and five private projects on the development
+machine: 181 pages, 15,498 elements that load or link, 317 of them to a file of the
+project (each an edge on that line), 590 scripts or stylesheets from another host (each in
+`externalImports`), 0 differences.

@@ -14,6 +14,7 @@ import {
 } from './languages/ecmascript/extract';
 import { FACTS_VERSION } from './languages/language';
 import type { FileFacts, LanguageExtractor } from './languages/language';
+import { createCssExtractor, createHtmlExtractor } from './languages/markup/extract';
 import { createPythonExtractor } from './languages/python/extract';
 import { hashText } from './parse/text';
 import { FAMILY_OF, LANGUAGE_FAMILY } from './resolve/rules';
@@ -149,8 +150,9 @@ export async function createProjectIndexer(
     createPythonExtractor(),
     createJavaScriptExtractor(),
     createTypeScriptExtractor(),
+    createHtmlExtractor(),
   ]);
-  for (const extractor of available) {
+  for (const extractor of [...available, createCssExtractor()]) {
     extractors.set(extractor.language, extractor);
     for (const extension of extractor.extensions) {
       languageByExtension.set(extension, extractor.language);

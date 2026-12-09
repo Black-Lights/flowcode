@@ -73,6 +73,7 @@ export {
   createJavaScriptExtractor,
   createTypeScriptExtractor,
 } from './languages/ecmascript/extract';
+export { createCssExtractor, createHtmlExtractor } from './languages/markup/extract';
 export { readEcmaProjectConfig } from './languages/ecmascript/config';
 export type {
   EcmaProjectConfig,

@@ -11,6 +11,7 @@ export const GRAMMAR = {
   JAVASCRIPT: 'javascript',
   TYPESCRIPT: 'typescript',
   TSX: 'tsx',
+  HTML: 'html',
 } as const;
 
 export type Grammar = (typeof GRAMMAR)[keyof typeof GRAMMAR];
@@ -21,6 +22,7 @@ const GRAMMAR_WASM: Record<Grammar, string> = {
   javascript: 'tree-sitter-javascript/tree-sitter-javascript.wasm',
   typescript: 'tree-sitter-typescript/tree-sitter-typescript.wasm',
   tsx: 'tree-sitter-typescript/tree-sitter-tsx.wasm',
+  html: 'tree-sitter-html/tree-sitter-html.wasm',
 };
 
 const require = createRequire(import.meta.url);
