@@ -10,6 +10,17 @@ import type { TerminalClientMessage, TerminalServerMessage } from '@flowcode/typ
 import type { ResolvedTheme } from '../../lib/code-theme';
 import { readCodeFont } from '../../lib/monaco-local';
 import { openSessionSocket } from '../../lib/session-token';
+import { TERMINAL_DOCK } from '../../lib/terminal-dock';
+import type { TerminalDock } from '../../lib/terminal-dock';
+import {
+  KEY_ACTION,
+  NEWLINE_SEQUENCE,
+  asOneLine,
+  needsPasteCheck,
+  pastedLines,
+  splitInput,
+  terminalKeyAction,
+} from '../../lib/terminal-keys';
 import { readTerminalTheme } from '../../lib/terminal-theme';
 
 import { BUTTON } from './controls';
@@ -25,8 +36,25 @@ const LINK = {
 
 type Link = (typeof LINK)[keyof typeof LINK];
 
+const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.userAgent);
+/** On Windows a right click copies the selection or pastes, as in Windows Terminal. */
+const IS_WINDOWS = navigator.userAgent.includes('Windows');
+
+const CLIPBOARD_NOTE = {
+  COPY: 'The browser did not allow copying. Select the text and press Ctrl+Shift+C again.',
+  PASTE:
+    'The browser did not allow reading the clipboard. Paste with Ctrl+V, or hold Shift and ' +
+    'right-click for the menu.',
+} as const;
+
 interface TerminalPanelProps {
   readonly theme: ResolvedTheme;
+  /** False while the panel is hidden. The terminal and its connection are kept. */
+  readonly visible: boolean;
+  /** Where the panel is drawn now. */
+  readonly dock: TerminalDock;
+  /** Null when the work area has no room for the other dock. */
+  readonly onDock: ((dock: TerminalDock) => void) | null;
   readonly onHide: () => void;
 }
 
@@ -51,12 +79,19 @@ export function parseTerminalMessage(data: unknown): TerminalServerMessage | nul
  *
  * The shell belongs to the server. Hiding this panel or reloading the page leaves it
  * running, and the panel shows what it printed meanwhile when it comes back.
+ *
+ * While the terminal has the focus every key goes to the shell, with the exceptions in
+ * `terminal-keys.ts`: copy, paste and the panel's own toggle.
  */
-export const TerminalPanel = ({ theme, onHide }: TerminalPanelProps) => {
+export const TerminalPanel = ({ theme, visible, dock, onDock, onHide }: TerminalPanelProps) => {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const [link, setLink] = useState<Link>(LINK.CONNECTING);
   const [place, setPlace] = useState<{ cwd: string; shell: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  /** A paste of several lines that waits for a yes: see `needsPasteCheck`. */
+  const [pending, setPending] = useState<string | null>(null);
+  const firstChoice = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const element = host.current;
@@ -67,6 +102,9 @@ export const TerminalPanel = ({ theme, onHide }: TerminalPanelProps) => {
       // A steady cursor: nothing on this page moves while nothing happens.
       cursorBlink: false,
       scrollback: 5000,
+      // Programs pick colours for the terminal they expect, often a dark one. Text that
+      // would be unreadable on this ground is moved until it can be read.
+      minimumContrastRatio: 4.5,
       theme: readTerminalTheme(theme),
     });
     const fit = new FitAddon();
@@ -79,6 +117,10 @@ export const TerminalPanel = ({ theme, onHide }: TerminalPanelProps) => {
     let closed = false;
     const send = (message: TerminalClientMessage): void => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+    };
+    const sendInput = (data: string): void => {
+      // A paste can be longer than one message may be: it goes as pieces, in order.
+      for (const piece of splitInput(data)) send({ type: TERMINAL_MESSAGE.INPUT, data: piece });
     };
     const sendSize = (): void => {
       send({ type: TERMINAL_MESSAGE.RESIZE, cols: term.cols, rows: term.rows });
@@ -119,29 +161,102 @@ export const TerminalPanel = ({ theme, onHide }: TerminalPanelProps) => {
       };
     };
 
-    const typed = term.onData((data) => {
-      send({ type: TERMINAL_MESSAGE.INPUT, data });
+    const copySelection = (): void => {
+      const text = term.getSelection();
+      if (text === '') return;
+      navigator.clipboard.writeText(text).then(
+        () => {
+          // With the selection gone the next Ctrl+C is an interrupt again.
+          term.clearSelection();
+          setNote(null);
+        },
+        () => {
+          setNote(CLIPBOARD_NOTE.COPY);
+        },
+      );
+    };
+
+    term.attachCustomKeyEventHandler((event) => {
+      const action = terminalKeyAction(event, {
+        hasSelection: term.hasSelection(),
+        apple: IS_APPLE,
+      });
+      if (action === KEY_ACTION.SEND) return true;
+      // Everything below is handled here or by the browser; the terminal sends nothing
+      // for the key itself.
+      if (action === KEY_ACTION.COPY) {
+        // Ctrl+Shift+C would otherwise open the browser's inspector.
+        event.preventDefault();
+        if (event.type === 'keydown') copySelection();
+      } else if (action === KEY_ACTION.NEWLINE) {
+        event.preventDefault();
+        if (event.type === 'keydown') sendInput(NEWLINE_SEQUENCE);
+      }
+      // PASTE: the browser's paste event follows the key and the terminal sends its text,
+      // once. APP: the key goes up to the page.
+      return false;
     });
+
+    // Every paste comes through here, whatever started it, and is sent once.
+    const paste = (text: string): void => {
+      if (text === '') return;
+      if (needsPasteCheck(text, term.modes.bracketedPasteMode)) setPending(text);
+      else term.paste(text);
+    };
+    const onPaste = (event: ClipboardEvent): void => {
+      // Taken before the terminal's own handler, which would send the text unasked.
+      event.preventDefault();
+      event.stopPropagation();
+      paste(event.clipboardData?.getData('text/plain') ?? '');
+    };
+    element.addEventListener('paste', onPaste, true);
+
+    const onContextMenu = (event: MouseEvent): void => {
+      // Shift keeps the browser's own menu. A program that reads the mouse gets the click.
+      if (!IS_WINDOWS || event.shiftKey || term.modes.mouseTrackingMode !== 'none') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (term.hasSelection()) {
+        copySelection();
+        return;
+      }
+      navigator.clipboard.readText().then(
+        (text) => {
+          setNote(null);
+          term.focus();
+          paste(text);
+        },
+        () => {
+          setNote(CLIPBOARD_NOTE.PASTE);
+        },
+      );
+    };
+    element.addEventListener('contextmenu', onContextMenu, true);
+
+    const typed = term.onData(sendInput);
     const resized = term.onResize(sendSize);
+    // A hidden panel has no size; fitting it would tell the shell it is two columns wide.
+    const fitWhenShown = (): void => {
+      if (element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
+    };
     // The panel is resized by dragging and by the window: fit once per frame at most.
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        fit.fit();
-      });
+      frame = requestAnimationFrame(fitWhenShown);
     });
     observer.observe(element);
 
-    fit.fit();
+    fitWhenShown();
     connect();
-    term.focus();
 
     return () => {
       closed = true;
       if (retry) clearTimeout(retry);
       cancelAnimationFrame(frame);
       observer.disconnect();
+      element.removeEventListener('contextmenu', onContextMenu, true);
+      element.removeEventListener('paste', onPaste, true);
       typed.dispose();
       resized.dispose();
       socket?.close();
@@ -155,12 +270,29 @@ export const TerminalPanel = ({ theme, onHide }: TerminalPanelProps) => {
     if (terminal.current) terminal.current.options.theme = readTerminalTheme(theme);
   }, [theme]);
 
+  // Shown again, or moved to the other dock: the keys go to the shell at once.
+  useEffect(() => {
+    if (visible) terminal.current?.focus();
+  }, [visible, dock]);
+
+  // The question takes the focus, so Enter answers it and Escape drops the paste.
+  useEffect(() => {
+    if (pending !== null) firstChoice.current?.focus();
+  }, [pending]);
+  const answerPaste = (text: string | null): void => {
+    setPending(null);
+    if (text !== null && text !== '') terminal.current?.paste(text);
+    terminal.current?.focus();
+  };
+
+  const other = dock === TERMINAL_DOCK.BOTTOM ? TERMINAL_DOCK.RIGHT : TERMINAL_DOCK.BOTTOM;
+
   return (
-    <section aria-label="Terminal" className="flex h-full min-h-0 flex-col bg-cc-paper">
+    <section aria-label="Terminal" className="flex h-full min-h-0 min-w-0 flex-col bg-cc-paper">
       <div className="flex shrink-0 items-center gap-3 border-b border-cc-rule bg-cc-sheet px-3 py-1">
-        <h2 className="font-semibold text-cc-ink">Terminal</h2>
+        <h2 className="shrink-0 font-semibold text-cc-ink">Terminal</h2>
         {place && (
-          <p className="min-w-0 truncate text-cc-ink-2" title={place.cwd}>
+          <p className="min-w-0 truncate text-cc-ink-2" title={`${place.shell} in ${place.cwd}`}>
             <span className="font-cc-code">{place.shell}</span> in{' '}
             <span className="font-cc-code">{place.cwd}</span>
           </p>
@@ -170,16 +302,89 @@ export const TerminalPanel = ({ theme, onHide }: TerminalPanelProps) => {
             The connection to the shell is lost. Trying again.
           </p>
         )}
-        <button
-          type="button"
-          className={`${BUTTON} ml-auto shrink-0`}
-          title="Hide the terminal. The shell keeps running."
-          onClick={onHide}
-        >
-          Hide
-        </button>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {onDock && (
+            <button
+              type="button"
+              className={BUTTON}
+              title={
+                other === TERMINAL_DOCK.RIGHT
+                  ? 'Move the terminal beside the canvas. The shell keeps running.'
+                  : 'Move the terminal under the canvas. The shell keeps running.'
+              }
+              onClick={() => {
+                onDock(other);
+              }}
+            >
+              {other === TERMINAL_DOCK.RIGHT ? 'Dock right' : 'Dock below'}
+            </button>
+          )}
+          <button
+            type="button"
+            className={BUTTON}
+            title="Hide the terminal. The shell keeps running."
+            onClick={onHide}
+          >
+            Hide
+          </button>
+        </div>
       </div>
-      <div ref={host} className="cc-terminal min-h-0 flex-1 px-2 pt-1" />
+      {note !== null && (
+        <p
+          role="status"
+          className="shrink-0 border-b border-cc-rule bg-cc-sheet px-3 py-1 text-cc-ink"
+        >
+          {note}
+        </p>
+      )}
+      {pending !== null && (
+        <div
+          role="group"
+          aria-label="Paste several lines"
+          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-cc-rule bg-cc-sheet px-3 py-1.5"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              answerPaste(null);
+            }
+          }}
+        >
+          <p className="text-cc-ink">
+            The clipboard holds {pastedLines(pending)} lines, and this shell runs each line as it
+            arrives.
+          </p>
+          <button
+            ref={firstChoice}
+            type="button"
+            className={BUTTON}
+            onClick={() => {
+              answerPaste(pending);
+            }}
+          >
+            Paste {pastedLines(pending)} lines
+          </button>
+          <button
+            type="button"
+            className={BUTTON}
+            title="The lines joined by spaces. Nothing runs until you press Enter."
+            onClick={() => {
+              answerPaste(asOneLine(pending));
+            }}
+          >
+            Paste as one line
+          </button>
+          <button
+            type="button"
+            className={BUTTON}
+            onClick={() => {
+              answerPaste(null);
+            }}
+          >
+            Do not paste
+          </button>
+        </div>
+      )}
+      <div ref={host} className="cc-terminal min-h-0 min-w-0 flex-1 px-2 pt-1" />
     </section>
   );
 };

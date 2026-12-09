@@ -199,13 +199,35 @@ revision only. Taken: the mark and its lifetime.
   first is unsaved, so an edit cannot be lost by clicking elsewhere.
 - **A conflict shows both versions** in the editor's own comparison, with two buttons that
   say what each does. Nothing is written until one is pressed.
-- **Terminal.** A panel under the canvas, opened with a header button or Ctrl+`, resizable,
-remembered. Its ground and text are the canvas tokens and the cursor does not blink. The
-sixteen ANSI colours are the one place with colours that are not the canvas's own:
-programs choose them. Each set is checked at 4.5 to 1 on its paper
-(`terminal-theme.test.ts`).
+- **Terminal.** A panel opened with a header button or Ctrl+`. Its ground and text are the
+canvas tokens and the cursor does not blink. The sixteen ANSI colours are the one place
+with colours that are not the canvas's own: programs choose them. Each set is checked at
+4.5 to 1 on its paper (`terminal-theme.test.ts`), and a colour a program picks itself is
+  moved until it reaches that ratio.
+- **The terminal never hides the canvas** (added 2026-12-09). It sits under the canvas or
+  on its right (a button in its header says which it moves to), and the bar between the
+  two is dragged or moved with the arrow keys. The canvas keeps 260 px of height or 380 px
+  of width whatever the bar is asked to do, on any window; when a right dock has no room
+  the terminal is drawn below until the room returns. Dock and sizes are remembered.
+  Hiding the panel keeps the terminal and its connection, so nothing on its screen is lost.
+- **Keys in the terminal** (`terminal-keys.ts`). With the focus in the terminal every key
+  goes to the shell: Tab, Shift+Tab, Esc, the arrows, Ctrl+C, Ctrl+R, Ctrl+L, Ctrl+K. The
+  exceptions follow Windows Terminal and the terminal of VS Code: Ctrl+V, Ctrl+Shift+V and
+  Shift+Insert paste; Ctrl+C copies when text is selected and interrupts when not;
+  Ctrl+Shift+C copies; on Windows a right click copies the selection or pastes (Shift
+  keeps the browser's menu); Shift+Enter sends Escape and Return, which a coding agent's
+  prompt reads as a new line; Ctrl+` stays the panel's own toggle.
+- **A paste of several lines is asked about when the shell would run it line by line.**
+  A program that turned bracketed paste on (a coding agent's prompt) gets the paste as
+  one. PowerShell did not, so text copied from a document would be executed line by line;
+  a bar in the panel offers to paste the lines, paste them as one line, or drop them. It
+  is a bar and not a dialog, and Enter and Escape answer it.
 - **The session link page.** A tab without the token is told what is missing and where the
   link is, in sentences, instead of an error code.
+- **The page with no server** (added 2026-12-09). When nothing answers, the page says so
+  and gives the command that starts the server, instead of showing the pipeline builder's
+  login. It asks again every three seconds while its tab is on screen and opens by itself.
+  Both pages are set at the top left like a document, not centred on the screen.
 
 Fixed on the way: React Flow took the space key on the whole page for "hold space to pan",
 so the editor never received a space; and the editor kept the other theme's colours when

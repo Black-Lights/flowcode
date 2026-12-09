@@ -5,12 +5,22 @@ import { INDEX_STATE, LEVEL_VIEW_MODE } from '@flowcode/types';
 
 import { useCodeHash } from '../../hooks/use-code-hash';
 import { useCodeTheme } from '../../hooks/use-code-theme';
+import { useElementSize } from '../../hooks/use-element-size';
 import { useMediaQuery } from '../../hooks/use-media-query';
 import { usePersistentState } from '../../hooks/use-persistent-state';
 import { useResizeHandle } from '../../hooks/use-resize-handle';
+import { useSplitSize } from '../../hooks/use-split-size';
 import { useWatch } from '../../hooks/use-watch';
 import { THEME_CHOICE } from '../../lib/code-theme';
 import type { ThemeChoice } from '../../lib/code-theme';
+import {
+  SPLIT,
+  TERMINAL_DOCK,
+  effectiveDock,
+  isTerminalDock,
+  splitLimits,
+} from '../../lib/terminal-dock';
+import type { TerminalDock } from '../../lib/terminal-dock';
 import { useCodeCanvas } from '../../stores/code-canvas-runtime';
 
 import { Breadcrumbs } from './Breadcrumbs';
@@ -28,11 +38,11 @@ const TerminalPanel = lazy(() =>
 );
 
 const PANEL_WIDTH = { INITIAL: 560, MIN: 340, MAX: 1200 } as const;
-const TERMINAL_HEIGHT = { INITIAL: 280, MIN: 120, MAX: 720 } as const;
 
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
-const isTerminalHeight = (value: unknown): value is number =>
-  typeof value === 'number' && value >= TERMINAL_HEIGHT.MIN && value <= TERMINAL_HEIGHT.MAX;
+/** A stored terminal size. What is shown is fitted to the window, so any size is valid. */
+const isSize = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 /** From this width up the side panel sits beside the canvas; below it, under the canvas. */
 const WIDE_QUERY = '(min-width: 1024px)';
@@ -48,7 +58,7 @@ const TERMINAL_KEYS = 'Ctrl `';
 /**
  * The code canvas of local mode: the open project as a hierarchy of blocks.
  * A bar with the open level's path and the search, a bar for the open level (filter and
- * view), the canvas or the list for that level with the terminal under it, the side panel
+ * view), the canvas or the list for that level with the terminal under or beside it, the side panel
  * with the code, and the index bar at the bottom.
  */
 export const CodeCanvasShell = () => {
@@ -63,23 +73,59 @@ export const CodeCanvasShell = () => {
 
   const [searching, setSearching] = useState(false);
   const [terminalOpen, setTerminalOpen] = usePersistentState('flowcode.terminal', false, isBoolean);
+  // Once opened the terminal stays mounted: hiding it must not drop what it shows.
+  const [terminalStarted, setTerminalStarted] = useState(terminalOpen);
+  if (terminalOpen && !terminalStarted) setTerminalStarted(true);
+  const [dock, setDock] = usePersistentState<TerminalDock>(
+    'flowcode.terminalDock',
+    TERMINAL_DOCK.BOTTOM,
+    isTerminalDock,
+  );
   const [storedTerminalHeight, storeTerminalHeight] = usePersistentState(
     'flowcode.terminalHeight',
-    TERMINAL_HEIGHT.INITIAL,
-    isTerminalHeight,
+    SPLIT.TERMINAL_HEIGHT,
+    isSize,
   );
-  const { size: terminalHeight, handleProps: terminalHandleProps } = useResizeHandle({
-    direction: 'vertical',
-    initialSize: storedTerminalHeight,
-    minSize: TERMINAL_HEIGHT.MIN,
-    maxSize: TERMINAL_HEIGHT.MAX,
-    // The handle is the top edge of the terminal: dragging it down makes the panel lower.
-    inverted: true,
-    onSizeChange: storeTerminalHeight,
+  const [storedTerminalWidth, storeTerminalWidth] = usePersistentState(
+    'flowcode.terminalWidth',
+    SPLIT.TERMINAL_WIDTH,
+    isSize,
+  );
+  const wide = useMediaQuery(WIDE_QUERY);
+  // The work area holds the canvas and the terminal. Its size decides how large the
+  // terminal may be, so that the canvas always keeps its minimum.
+  const [work, workSize] = useElementSize<HTMLElement>();
+  const canDockRight =
+    wide && effectiveDock(TERMINAL_DOCK.RIGHT, workSize?.width ?? null) === TERMINAL_DOCK.RIGHT;
+  const shownDock = canDockRight ? dock : TERMINAL_DOCK.BOTTOM;
+  const docked = { right: shownDock === TERMINAL_DOCK.RIGHT };
+  const heightSplit = useSplitSize({
+    axis: 'y',
+    stored: storedTerminalHeight,
+    limits: splitLimits(
+      workSize?.height ?? null,
+      SPLIT.CANVAS_MIN_HEIGHT,
+      SPLIT.TERMINAL_MIN_HEIGHT,
+    ),
+    onCommit: storeTerminalHeight,
+  });
+  const widthSplit = useSplitSize({
+    axis: 'x',
+    stored: storedTerminalWidth,
+    limits: splitLimits(workSize?.width ?? null, SPLIT.CANVAS_MIN_WIDTH, SPLIT.TERMINAL_MIN_WIDTH),
+    onCommit: storeTerminalWidth,
   });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      // In the terminal every key but its own toggle belongs to the shell: Ctrl+K there
+      // deletes to the end of the line.
+      const inTerminal = event.target instanceof Element && event.target.closest('.cc-terminal');
+      if (
+        !inTerminal &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'k'
+      ) {
         // The browser uses this key for its own address bar search.
         event.preventDefault();
         setSearching(true);
@@ -99,7 +145,6 @@ export const CodeCanvasShell = () => {
   const terminalOpenNow = useRef(terminalOpen);
   terminalOpenNow.current = terminalOpen;
 
-  const wide = useMediaQuery(WIDE_QUERY);
   const [storedWidth, storeWidth] = usePersistentState(
     'flowcode.panelWidth',
     PANEL_WIDTH.INITIAL,
@@ -169,37 +214,51 @@ export const CodeCanvasShell = () => {
       </header>
 
       <div className={`flex min-h-0 flex-1 ${wide ? 'flex-row' : 'flex-col'}`}>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <LevelBar />
-          {level ? (
-            <div className="min-h-0 flex-1">
-              {viewMode === LEVEL_VIEW_MODE.LIST ? (
-                <LevelList />
-              ) : (
-                <ReactFlowProvider>
-                  <LevelCanvas />
-                </ReactFlowProvider>
-              )}
-            </div>
-          ) : (
-            <Waiting
-              failed={failed}
-              text={
-                indexError ??
-                (index?.status === INDEX_STATE.FAILED
-                  ? `The project could not be indexed. ${index.error ?? ''}`
-                  : `Indexing ${index?.rootName ?? 'the project'}. The canvas opens when it is done.`)
-              }
-            />
-          )}
-          {terminalOpen && (
+        <main
+          ref={work}
+          className={`flex min-h-0 min-w-0 flex-1 ${docked.right ? 'flex-row' : 'flex-col'}`}
+        >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <LevelBar />
+            {level ? (
+              <div className="min-h-0 flex-1">
+                {viewMode === LEVEL_VIEW_MODE.LIST ? (
+                  <LevelList />
+                ) : (
+                  <ReactFlowProvider>
+                    <LevelCanvas />
+                  </ReactFlowProvider>
+                )}
+              </div>
+            ) : (
+              <Waiting
+                failed={failed}
+                text={
+                  indexError ??
+                  (index?.status === INDEX_STATE.FAILED
+                    ? `The project could not be indexed. ${index.error ?? ''}`
+                    : `Indexing ${index?.rootName ?? 'the project'}. The canvas opens when it is done.`)
+                }
+              />
+            )}
+          </div>
+          {terminalStarted && (
             <>
               <div
-                {...terminalHandleProps}
+                {...(docked.right ? widthSplit.handleProps : heightSplit.handleProps)}
+                hidden={!terminalOpen}
                 aria-label="Resize the terminal"
-                className="h-1.5 shrink-0 cursor-row-resize border-t border-cc-rule bg-cc-sheet hover:bg-cc-wash"
+                className={`shrink-0 touch-none border-cc-rule bg-cc-sheet hover:bg-cc-wash ${
+                  docked.right
+                    ? 'w-[7px] cursor-col-resize border-l'
+                    : 'h-[7px] cursor-row-resize border-t'
+                }`}
               />
-              <div style={{ height: terminalHeight }} className="shrink-0">
+              <div
+                hidden={!terminalOpen}
+                style={docked.right ? { width: widthSplit.size } : { height: heightSplit.size }}
+                className="min-h-0 min-w-0 shrink-0"
+              >
                 <Suspense
                   fallback={
                     <p role="status" className="p-3 text-cc-ink-2">
@@ -209,6 +268,9 @@ export const CodeCanvasShell = () => {
                 >
                   <TerminalPanel
                     theme={resolved}
+                    visible={terminalOpen}
+                    dock={shownDock}
+                    onDock={shownDock === TERMINAL_DOCK.RIGHT || canDockRight ? setDock : null}
                     onHide={() => {
                       setTerminalOpen(false);
                     }}
