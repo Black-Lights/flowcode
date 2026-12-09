@@ -123,7 +123,7 @@ export const LevelBar = () => {
               dispatchCanvas({ type: 'filter-level', text: '' });
             }
           }}
-          className="w-52 rounded-[2px] border border-cc-ink bg-cc-paper px-2 py-0.5 text-cc-ink placeholder:text-cc-pencil"
+          className="w-52 rounded-[2px] border border-cc-line bg-cc-paper px-2 py-0.5 text-cc-ink placeholder:text-cc-pencil"
         />
       </label>
       <p role="status" className="text-cc-ink">
@@ -156,7 +156,7 @@ export const LevelBar = () => {
                 onClick={() => {
                   dispatchCanvas({ type: 'set-view', view });
                 }}
-                className={`border border-cc-ink px-2.5 py-0.5 text-cc-ink hover:bg-cc-wash ${
+                className={`border border-cc-line px-2.5 py-0.5 text-cc-ink hover:bg-cc-wash ${
                   index === 0 ? 'rounded-l-[2px]' : '-ml-px'
                 } ${index === views.length - 1 ? 'rounded-r-[2px]' : ''} ${
                   current ? 'bg-cc-wash font-semibold' : 'bg-cc-sheet'

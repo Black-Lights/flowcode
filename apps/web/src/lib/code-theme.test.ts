@@ -89,8 +89,8 @@ function readTokens(): { light: Record<string, string>; dark: Record<string, str
 
 describe('code canvas tokens', () => {
   const { light, dark } = readTokens();
-  const TEXT = ['ink', 'ink-2', 'pencil', 'redline', 'literal'];
-  const GROUND = ['paper', 'sheet', 'wash'];
+  const TEXT = ['ink', 'ink-2', 'pencil', 'redline', 'literal', 'accent'];
+  const GROUND = ['paper', 'sheet', 'block', 'terminal', 'wash'];
 
   it('should define the same tokens in both themes', () => {
     expect(Object.keys(light).sort()).toEqual(Object.keys(dark).sort());
@@ -126,7 +126,12 @@ describe('code canvas tokens', () => {
     (theme) => {
       const tokens = theme === 'light' ? light : dark;
       // WCAG asks 3 to 1 for the edges of controls and graphics.
-      expect(contrastRatio(tokens['ink'] ?? '', tokens['paper'] ?? '')).toBeGreaterThanOrEqual(3);
+      for (const ground of ['paper', 'block', 'wash']) {
+        const ratio = contrastRatio(tokens['line'] ?? '', tokens[ground] ?? '');
+        expect(ratio, `${theme}: line on ${ground}`).toBeGreaterThanOrEqual(3);
+        const picked = contrastRatio(tokens['accent'] ?? '', tokens[ground] ?? '');
+        expect(picked, `${theme}: accent on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
       expect(contrastRatio(tokens['pencil'] ?? '', tokens['paper'] ?? '')).toBeGreaterThanOrEqual(
         3,
       );
@@ -139,5 +144,47 @@ describe('contrastRatio', () => {
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
     expect(contrastRatio('#ffffff', '#ffffff')).toBe(1);
     expect(contrastRatio('#777777', '#ffffff')).toBeCloseTo(4.48, 2);
+  });
+});
+
+describe('the dark theme', () => {
+  const { light, dark } = readTokens();
+  const channels = (hex: string): number[] =>
+    [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+  it('should have no tint in any surface', () => {
+    for (const name of ['paper', 'sheet', 'block', 'terminal', 'wash', 'rule']) {
+      const [red, green, blue] = channels(dark[name] ?? '');
+      expect([green, blue], `dark ${name}`).toEqual([red, red]);
+    }
+  });
+
+  it('should step from the canvas to the panels to the blocks, each a little lighter', () => {
+    const level = (name: string): number => channels(dark[name] ?? '')[0] ?? 0;
+    expect(level('paper')).toBeLessThan(level('sheet'));
+    expect(level('sheet')).toBeLessThan(level('block'));
+    expect(level('block')).toBeLessThan(level('wash'));
+    // Terminal and code panel are the same surface.
+    expect(dark['terminal']).toBe(dark['sheet']);
+  });
+
+  it('should draw lines in light grey, not in the white of the text', () => {
+    const [line] = channels(dark['line'] ?? '');
+    const [ink] = channels(dark['ink'] ?? '');
+    expect(line).toBeLessThan(ink ?? 0);
+    expect(ink).toBeLessThan(255);
+  });
+
+  it('should leave the light theme as it was', () => {
+    expect(light).toMatchObject({
+      paper: '#f1f4f9',
+      sheet: '#fbfcfe',
+      ink: '#16245a',
+      redline: '#b3261e',
+    });
+    // One dark blue for text, lines and the accent.
+    expect(light['line']).toBe(light['ink']);
+    expect(light['accent']).toBe(light['ink']);
+    expect(light['block']).toBe(light['sheet']);
   });
 });

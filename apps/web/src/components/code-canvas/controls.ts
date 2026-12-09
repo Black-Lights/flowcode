@@ -4,7 +4,7 @@
  */
 
 export const BUTTON =
-  'rounded-[2px] border border-cc-ink bg-cc-sheet px-2.5 py-0.5 text-cc-ink ' +
+  'rounded-[2px] border border-cc-line bg-cc-sheet px-2.5 py-0.5 text-cc-ink ' +
   'hover:bg-cc-wash disabled:cursor-not-allowed disabled:border-cc-rule disabled:text-cc-pencil';
 
 /** A control that looks like text until hovered: breadcrumb parts, the copy action. */

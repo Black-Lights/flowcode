@@ -11,13 +11,30 @@ import type { LayoutEngine } from '../lib/level-layout';
 import { createCodeCanvasStore } from './code-canvas-store';
 import type { CodeCanvasActions, CodeCanvasState, CodeCanvasStore } from './code-canvas-store';
 
-let store: CodeCanvasStore | null = null;
-let api: CodeApi | null = null;
+/**
+ * The page's one store and one API client live on the page, not in this module. A dev
+ * server can load a module under two addresses after a hot update, and each copy would
+ * then make a store of its own: the shell would wait on one while the panels drew from
+ * the other.
+ */
+const PAGE_KEY = Symbol.for('flowcode.code-canvas');
+
+interface PageSingletons {
+  store: CodeCanvasStore | null;
+  api: CodeApi | null;
+}
+
+function page(): PageSingletons {
+  const holder = globalThis as { [PAGE_KEY]?: PageSingletons };
+  holder[PAGE_KEY] ??= { store: null, api: null };
+  return holder[PAGE_KEY];
+}
 
 /** The API client of the page. The store and the search box share it. */
 export function getCodeApi(): CodeApi {
-  api ??= createCodeApi();
-  return api;
+  const singletons = page();
+  singletons.api ??= createCodeApi();
+  return singletons.api;
 }
 
 /**
@@ -25,9 +42,10 @@ export function getCodeApi(): CodeApi {
  * created on first use, so the hosted app never starts the layout worker.
  */
 export function getCodeCanvasStore(): CodeCanvasStore {
-  if (store) return store;
+  const singletons = page();
+  if (singletons.store) return singletons.store;
   let engine: LayoutEngine | null = null;
-  store = createCodeCanvasStore({
+  singletons.store = createCodeCanvasStore({
     api: getCodeApi(),
     layout: (view) => {
       engine ??= createElkEngine();
@@ -38,7 +56,7 @@ export function getCodeCanvasStore(): CodeCanvasStore {
         setTimeout(resolve, ms);
       }),
   });
-  return store;
+  return singletons.store;
 }
 
 /** Reads a slice of the code canvas state in a component. */

@@ -203,7 +203,7 @@ export const CodeCanvasShell = () => {
               onChange={(event) => {
                 setChoice(event.target.value as ThemeChoice);
               }}
-              className="rounded-[2px] border border-cc-ink bg-cc-sheet px-1 py-0.5 text-cc-ink"
+              className="rounded-[2px] border border-cc-line bg-cc-sheet px-1 py-0.5 text-cc-ink"
             >
               <option value={THEME_CHOICE.SYSTEM}>System</option>
               <option value={THEME_CHOICE.LIGHT}>Light</option>

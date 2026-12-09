@@ -41,6 +41,10 @@
 @theme inline {
   --color-cc-paper: var(--cc-paper);
   --color-cc-sheet: var(--cc-sheet);
+  --color-cc-block: var(--cc-block);
+  --color-cc-terminal: var(--cc-terminal);
+  --color-cc-line: var(--cc-line);
+  --color-cc-accent: var(--cc-accent);
   --color-cc-wash: var(--cc-wash);
   --color-cc-rule: var(--cc-rule);
   --color-cc-ink: var(--cc-ink);

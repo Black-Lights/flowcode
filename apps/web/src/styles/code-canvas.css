@@ -1,13 +1,20 @@
 /* ============================================================
    Code canvas: design tokens and the few rules utilities cannot say.
 
-   The canvas is drawn as an engineering drawing of the code. The two themes are the two
-   ways such drawings were reproduced: a whiteprint (dark blue lines on white paper) and a
-   blueprint (pale lines on Prussian blue). Three roles carry every colour:
+   The canvas is drawn as an engineering drawing of the code. The light theme is a
+   whiteprint: dark blue lines on white paper. The dark theme is neutral grey, with no tint
+   in any surface: a near-black canvas, panels one step lighter, blocks one step lighter
+   again. Three roles carry every colour:
 
-     ink      what is known for certain: text, block outlines, exact edges
+     ink      what is known for certain: text
+     line     the same certainty drawn: block outlines, exact edges, the edges of controls
      pencil   what is provisional: guessed edges, secondary notes
      redline  what needs a look: unresolved calls, failures
+
+   And one accent, for what the user picked or can follow: the selected block, the focus
+   ring, a link. In the light theme ink, line and accent are one dark blue. In the dark
+   theme text is off-white, lines are light grey (white lines on near-black glare) and
+   the accent is the one colour on the page, a calm blue.
 
    One more colour, literal, exists only inside the code panel, for strings and numbers.
 
@@ -21,11 +28,15 @@
 .cc {
   --cc-paper: #f1f4f9;
   --cc-sheet: #fbfcfe;
+  --cc-block: #fbfcfe;
+  --cc-terminal: #f1f4f9;
   --cc-wash: #e4e9f2;
   --cc-rule: #b9c3d6;
   --cc-ink: #16245a;
   --cc-ink-2: #36456f;
   --cc-pencil: #5b6781;
+  --cc-line: #16245a;
+  --cc-accent: #16245a;
   --cc-redline: #b3261e;
   --cc-literal: #7a4e00;
 
@@ -44,29 +55,37 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) .cc {
-    --cc-paper: #0e2746;
-    --cc-sheet: #133258;
-    --cc-wash: #1c406d;
-    --cc-rule: #34588a;
-    --cc-ink: #e7eef9;
-    --cc-ink-2: #c0d0e6;
-    --cc-pencil: #9bb0cc;
-    --cc-redline: #ffa294;
-    --cc-literal: #f2c879;
+    --cc-paper: #161616;
+    --cc-sheet: #1e1e1e;
+    --cc-block: #272727;
+    --cc-terminal: #1e1e1e;
+    --cc-wash: #323232;
+    --cc-rule: #404040;
+    --cc-ink: #ebebeb;
+    --cc-ink-2: #b8b8b8;
+    --cc-pencil: #9e9e9e;
+    --cc-line: #b0b0b0;
+    --cc-accent: #7fa8dc;
+    --cc-redline: #f28b82;
+    --cc-literal: #cdb98f;
     color-scheme: dark;
   }
 }
 
 :root[data-theme='dark'] .cc {
-  --cc-paper: #0e2746;
-  --cc-sheet: #133258;
-  --cc-wash: #1c406d;
-  --cc-rule: #34588a;
-  --cc-ink: #e7eef9;
-  --cc-ink-2: #c0d0e6;
-  --cc-pencil: #9bb0cc;
-  --cc-redline: #ffa294;
-  --cc-literal: #f2c879;
+  --cc-paper: #161616;
+  --cc-sheet: #1e1e1e;
+  --cc-block: #272727;
+  --cc-terminal: #1e1e1e;
+  --cc-wash: #323232;
+  --cc-rule: #404040;
+  --cc-ink: #ebebeb;
+  --cc-ink-2: #b8b8b8;
+  --cc-pencil: #9e9e9e;
+  --cc-line: #b0b0b0;
+  --cc-accent: #7fa8dc;
+  --cc-redline: #f28b82;
+  --cc-literal: #cdb98f;
   color-scheme: dark;
 }
 
@@ -77,29 +96,29 @@
 }
 @media (prefers-color-scheme: dark) {
   :root[data-mode='local']:not([data-theme]) body {
-    background-color: #0e2746;
+    background-color: #161616;
   }
 }
 :root[data-mode='local'][data-theme='dark'] body {
-  background-color: #0e2746;
+  background-color: #161616;
 }
 
 /* ── Focus: one ring, on everything that takes focus ── */
 .cc :focus-visible {
-  outline: 2px solid var(--cc-ink);
+  outline: 2px solid var(--cc-accent);
   outline-offset: 2px;
 }
 
 /* ── Blocks ── */
 .cc-block-outline {
-  fill: var(--cc-sheet);
-  stroke: var(--cc-ink);
+  fill: var(--cc-block);
+  stroke: var(--cc-line);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
 .cc-block-detail {
   fill: none;
-  stroke: var(--cc-ink);
+  stroke: var(--cc-line);
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
 }
@@ -113,9 +132,11 @@
 .cc-block:hover .cc-block-outline {
   stroke-width: 2.25;
 }
-/* A picked block is marked with a wash and a heavier outline, never with a stripe. */
+/* A picked block is marked with a wash and a heavier outline in the accent, never with a
+   stripe. */
 .cc-block[data-selected='true'] .cc-block-outline {
   fill: var(--cc-wash);
+  stroke: var(--cc-accent);
   stroke-width: 3;
 }
 
@@ -144,7 +165,7 @@
 /* ── Wires ── */
 .cc-wire {
   fill: none;
-  stroke: var(--cc-ink);
+  stroke: var(--cc-line);
 }
 .cc-wire[data-guessed='true'] {
   stroke: var(--cc-pencil);
@@ -159,8 +180,8 @@
   opacity: 0.16;
 }
 .cc-head-ink {
-  fill: var(--cc-ink);
-  stroke: var(--cc-ink);
+  fill: var(--cc-line);
+  stroke: var(--cc-line);
 }
 .cc-head-pencil {
   fill: var(--cc-pencil);
@@ -221,7 +242,7 @@
   background-color: color-mix(in srgb, var(--cc-ink) 9%, transparent);
 }
 .cc .code-panel-range-gutter {
-  background-color: var(--cc-ink);
+  background-color: var(--cc-accent);
   width: 3px !important;
   margin-left: 3px;
 }
@@ -280,11 +301,11 @@
 /* A picked row is marked like a picked block: a wash and a heavier outline. */
 .cc-list-row[data-selected='true'] {
   background-color: var(--cc-wash);
-  outline: 1.5px solid var(--cc-ink);
+  outline: 1.5px solid var(--cc-accent);
   outline-offset: -1.5px;
 }
 .cc .cc-list-row:focus-visible {
-  outline: 2px solid var(--cc-ink);
+  outline: 2px solid var(--cc-accent);
   outline-offset: -2px;
 }
 @media (pointer: coarse) {
@@ -301,7 +322,7 @@
   /* The page's reset takes the dialog's own centring away: put it back. */
   margin: 12vh auto 0;
   padding: 0;
-  border: 1.5px solid var(--cc-ink);
+  border: 1.5px solid var(--cc-line);
   border-radius: 2px;
   background-color: var(--cc-sheet);
   color: var(--cc-ink);
@@ -322,10 +343,10 @@
   background-color: var(--cc-wash);
 }
 
-/* ── The terminal: xterm.js on the canvas's own paper ── */
+/* ── The terminal: xterm.js on the ground the canvas gives it ── */
 .cc-terminal .xterm,
 .cc-terminal .xterm-viewport {
-  background-color: var(--cc-paper) !important;
+  background-color: var(--cc-terminal) !important;
 }
 .cc-terminal .xterm {
   height: 100%;

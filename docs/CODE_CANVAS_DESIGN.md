@@ -39,7 +39,8 @@ the whole visual system.
 2. **Ink, pencil, redline.** On a drawing, ink is final, pencil is provisional and red marks
    what a reviewer must look at. Here ink is what the indexer knows for certain (text,
    outlines, exact edges), pencil is a guess (edges matched by name only, dashed), and
-   redline is what needs a look (calls that got no edge, failures). Nothing else is coloured.
+   redline is what needs a look (calls that got no edge, failures). The only other colour
+   is the accent of section 4, for what the user picked.
 3. **Guesses do not shape the drawing.** The layout is computed from exact edges first
    (section 6), so one wrong name match cannot rearrange a level.
 
@@ -48,26 +49,45 @@ The one bold element is the set of block outlines. Everything around them is pla
 ## 4. Tokens
 
 All colours are in `apps/web/src/styles/code-canvas.css`, set on the canvas root (`.cc`).
-The two themes are the two ways engineering drawings were reproduced: a whiteprint (dark blue
-lines on white) and a blueprint (pale lines on Prussian blue).
 
-| Token     | Role                                        | Light     | Dark      |
-| --------- | ------------------------------------------- | --------- | --------- |
-| `paper`   | The canvas                                  | `#f1f4f9` | `#0e2746` |
-| `sheet`   | Bars, the side panel, the inside of a block | `#fbfcfe` | `#133258` |
-| `wash`    | Hover, the selected block                   | `#e4e9f2` | `#1c406d` |
-| `rule`    | Dividers                                    | `#b9c3d6` | `#34588a` |
-| `ink`     | Text, outlines, exact wires                 | `#16245a` | `#e7eef9` |
-| `ink-2`   | Secondary text                              | `#36456f` | `#c0d0e6` |
-| `pencil`  | Guessed wires, notes                        | `#5b6781` | `#9bb0cc` |
-| `redline` | Unresolved calls, failures                  | `#b3261e` | `#ffa294` |
-| `literal` | Strings and numbers, in the code panel only | `#7a4e00` | `#f2c879` |
+| Token      | Role                                               | Light     | Dark      |
+| ---------- | -------------------------------------------------- | --------- | --------- |
+| `paper`    | The canvas                                         | `#f1f4f9` | `#161616` |
+| `sheet`    | Bars, the side panel, the code editor              | `#fbfcfe` | `#1e1e1e` |
+| `block`    | The inside of a block                              | `#fbfcfe` | `#272727` |
+| `terminal` | The ground of the terminal                         | `#f1f4f9` | `#1e1e1e` |
+| `wash`     | Hover, the fill of the selected block              | `#e4e9f2` | `#323232` |
+| `rule`     | Dividers                                           | `#b9c3d6` | `#404040` |
+| `ink`      | Text                                               | `#16245a` | `#ebebeb` |
+| `ink-2`    | Secondary text                                     | `#36456f` | `#b8b8b8` |
+| `pencil`   | Guessed wires, notes                               | `#5b6781` | `#9e9e9e` |
+| `line`     | Block outlines, exact wires, the edges of controls | `#16245a` | `#b0b0b0` |
+| `accent`   | The selected block, the focus ring, links          | `#16245a` | `#7fa8dc` |
+| `redline`  | Unresolved calls, failures, changed blocks         | `#b3261e` | `#f28b82` |
+| `literal`  | Strings and numbers, in the code panel only        | `#7a4e00` | `#cdb98f` |
 
+- **The light theme is a whiteprint**: dark blue lines on white paper. Text, lines and the
+  accent are one colour there, so nothing in it changed when `line` and `accent` were
+  split from `ink`.
+- **The dark theme is neutral grey** (since 2026-12-09). It was a blueprint, pale lines on
+  Prussian blue, and the owner found a whole screen of navy tiring to work in. Now no
+  surface has a tint: the canvas is near black, panels are one step lighter, blocks one
+  step lighter again, so a block is a lit thing on a dark table and not a hole in it.
+  Text is off-white. Lines are light grey, because white outlines on near black glare and
+  compete with the text they frame. The one colour on the page is the accent, a calm blue,
+  and it means "you picked this" or "you can follow this" and nothing else. Red still
+  means "needs a look" and dashes still mean "guessed".
+- **Terminal and code panel are the same surface in the dark theme** (`sheet`), so canvas,
+  code and terminal read as three areas of one app. The sixteen ANSI colours of the dark
+  terminal are muted to the same level, and strings and numbers in the code are a muted
+  sand instead of a saturated orange.
 - Light is the unconditional default. Dark applies when the system asks for it and nothing is
   stored, or when dark is chosen. The choice (system, light, dark) is stored and applied by
   `index.html` before the first paint.
-- `code-theme.test.ts` reads the stylesheet and checks every text colour against every ground
-  in both themes: all pairs are at 4.5 to 1 or better.
+- `code-theme.test.ts` reads the stylesheet and checks every text colour (the accent
+  included) against every ground in both themes: all pairs are at 4.5 to 1 or better. It
+  also checks that lines and the accent reach 3 to 1 on the grounds they are drawn on, that
+  no dark surface has a tint, and that the dark surfaces step up in the order above.
 - **These tokens do not reuse the pipeline builder's.** The existing tokens in
   `apps/web/src/index.css` are a single dark theme with a lavender and cyan palette. The
   design standard asks for light, dark and system, and lists that palette among the defaults

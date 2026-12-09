@@ -23,7 +23,7 @@ export const SAVE_KEYBINDING = monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS;
 /** Names of the editor themes that follow the code canvas. */
 export const CODE_THEME_NAME: Record<ResolvedTheme, string> = {
   light: 'flowcode-whiteprint',
-  dark: 'flowcode-blueprint',
+  dark: 'flowcode-graphite',
 };
 
 /** Canvas tokens the editor themes are built from. */

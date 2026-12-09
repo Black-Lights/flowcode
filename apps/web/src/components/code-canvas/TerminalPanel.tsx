@@ -288,7 +288,7 @@ export const TerminalPanel = ({ theme, visible, dock, onDock, onHide }: Terminal
   const other = dock === TERMINAL_DOCK.BOTTOM ? TERMINAL_DOCK.RIGHT : TERMINAL_DOCK.BOTTOM;
 
   return (
-    <section aria-label="Terminal" className="flex h-full min-h-0 min-w-0 flex-col bg-cc-paper">
+    <section aria-label="Terminal" className="flex h-full min-h-0 min-w-0 flex-col bg-cc-terminal">
       <div className="flex shrink-0 items-center gap-3 border-b border-cc-rule bg-cc-sheet px-3 py-1">
         <h2 className="shrink-0 font-semibold text-cc-ink">Terminal</h2>
         {place && (

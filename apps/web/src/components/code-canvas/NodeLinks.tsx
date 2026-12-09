@@ -80,7 +80,7 @@ const LinkRow = ({ link }: { readonly link: NodeLink }) => {
               ...(link.node.parentId === null ? {} : { select: link.node.id }),
             });
           }}
-          className="block w-full truncate px-3 py-1.5 text-left font-cc-code font-semibold text-cc-ink underline-offset-2 hover:underline"
+          className="block w-full truncate px-3 py-1.5 text-left font-cc-code font-semibold text-cc-accent underline-offset-2 hover:underline"
         >
           {link.node.label}
         </button>

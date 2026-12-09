@@ -6,7 +6,7 @@ import type { ResolvedTheme } from './code-theme';
  * canvas shows colours that are not its own: programs choose them, and a terminal that
  * drew them all as ink would hide what a test runner or a diff is saying. Each set is
  * picked to be readable on its ground: the stock ANSI blue, for one, cannot be read on
- * blueprint blue.
+ * a dark ground.
  */
 
 /** The part of an xterm.js theme this module fills in. */
@@ -39,7 +39,17 @@ type AnsiColours = Omit<
   'background' | 'foreground' | 'cursor' | 'cursorAccent' | 'selectionBackground'
 >;
 
-/** ANSI colours by theme. Every one is at 4.5 to 1 or better on that theme's paper. */
+/**
+ * The ground of the terminal when no canvas is on the page to read it from: the paper in
+ * the light theme, the panel surface in the dark one, where terminal and code panel are
+ * the same grey.
+ */
+export const TERMINAL_GROUND: Record<ResolvedTheme, string> = {
+  light: '#f1f4f9',
+  dark: '#1e1e1e',
+};
+
+/** ANSI colours by theme. Every one is at 4.5 to 1 or better on that theme's terminal ground. */
 export const ANSI: Record<ResolvedTheme, AnsiColours> = {
   light: {
     black: '#16245a',
@@ -59,23 +69,25 @@ export const ANSI: Record<ResolvedTheme, AnsiColours> = {
     brightCyan: '#08545e',
     brightWhite: '#16245a',
   },
+  // Muted on neutral grey: enough hue to tell a diff's red from its green, not enough to
+  // make the terminal the loudest thing on the page.
   dark: {
-    black: '#9bb0cc',
-    red: '#ffa294',
-    green: '#9be29b',
-    yellow: '#f2c879',
-    blue: '#9cc4ff',
-    magenta: '#dcb0ff',
-    cyan: '#8fe0e6',
-    white: '#c0d0e6',
-    brightBlack: '#b4c5dc',
-    brightRed: '#ffbdb2',
-    brightGreen: '#b9efb9',
-    brightYellow: '#f7dba3',
-    brightBlue: '#bcd7ff',
-    brightMagenta: '#e8c9ff',
-    brightCyan: '#b3ecf0',
-    brightWhite: '#e7eef9',
+    black: '#9e9e9e',
+    red: '#f28b82',
+    green: '#9ccc9c',
+    yellow: '#d6c184',
+    blue: '#8fb4e8',
+    magenta: '#c7a6e0',
+    cyan: '#88cdd2',
+    white: '#b8b8b8',
+    brightBlack: '#b0b0b0',
+    brightRed: '#f6a8a1',
+    brightGreen: '#b5dab5',
+    brightYellow: '#e3d3a3',
+    brightBlue: '#adc8ee',
+    brightMagenta: '#d8bfea',
+    brightCyan: '#a8dbdf',
+    brightWhite: '#ebebeb',
   },
 };
 
@@ -92,14 +104,14 @@ export function readTerminalTheme(
   const token = (name: string, fallback: string): string =>
     style?.getPropertyValue(`--cc-${name}`).trim() || fallback;
   const dark = theme === 'dark';
-  const paper = token('paper', dark ? '#0e2746' : '#f1f4f9');
-  const ink = token('ink', dark ? '#e7eef9' : '#16245a');
+  const ground = token('terminal', TERMINAL_GROUND[theme]);
+  const ink = token('ink', dark ? '#ebebeb' : '#16245a');
   return {
-    background: paper,
+    background: ground,
     foreground: ink,
     cursor: ink,
-    cursorAccent: paper,
-    selectionBackground: token('wash', dark ? '#1c406d' : '#e4e9f2'),
+    cursorAccent: ground,
+    selectionBackground: token('wash', dark ? '#323232' : '#e4e9f2'),
     ...ANSI[theme],
   };
 }
