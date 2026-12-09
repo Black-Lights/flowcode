@@ -105,7 +105,9 @@ export const useExecution = (): UseExecutionReturn => {
 
           // Connect WebSocket for streaming output
           const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-          const ws = new WebSocket(`${wsProto}://${window.location.host}/api/v1/execute/stream?executionId=${executionId}`);
+          const ws = new WebSocket(
+            `${wsProto}://${window.location.host}/api/v1/execute/stream?executionId=${executionId}`,
+          );
           wsRef.current = ws;
 
           ws.onmessage = (event) => {
@@ -124,7 +126,7 @@ export const useExecution = (): UseExecutionReturn => {
               } else if (msg.type === 'execution:error' && msg.error) {
                 failExecution(msg.error);
               } else if (msg.type === 'execution:complete') {
-                completeExecution(msg.durationMs ?? 0);
+                completeExecution(msg.durationMs ?? 0, msg.exitCode ?? 0);
               }
             } catch {
               // Ignore non-JSON messages

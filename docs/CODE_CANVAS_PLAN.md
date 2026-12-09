@@ -520,6 +520,29 @@ _Status: done 2026-12-09 on `feat/code-canvas`._
 - **`flowcode query users|uses`**: the `references` edges on the command line. Until
   now only the canvas showed who uses a function as a value.
 
+**Release check of the hosted server (2026-12-09).**
+
+Run once with a Postgres and an S3 store made for the check, the sandbox image built from
+`Dockerfile.sandbox`, and a test user created through the server's own auth code (sign-in
+is GitHub or Google only, and the dev user of the login page exists in the browser alone).
+Signed in, the builder loaded, the quota and the file store answered, a CSV was uploaded
+and dragged in as a Read CSV block, and the run reached the sandbox. It then failed: the
+generated Python was not valid. Two defects of the transpiler, both also on `main`, and
+one of the page:
+
+- A wire was looked up by bare port id; the canvas and the graph engine name it
+  `<node>-input-<port>`. A method block lost the block wired to it (`pd.to_csv(...)`).
+- A parameter was passed by its label (`Write Index=False`); the type says the keyword is
+  `pythonName` or the id. 8 of the 51 library blocks gave a syntax error on their own; now
+  none does. A `code` parameter is written as Python, not as a string.
+- The page ignored the exit code, so a failed run read "Completed" with ticks on the
+  blocks. It now reads "Failed after ..., exit code 1" and ticks nothing.
+
+After the fixes Read CSV → Write CSV ran in the browser with exit code 0. Not checked:
+the other blocks at run time, the AI features (they call the paid API), sign-in through
+GitHub or Google, and the hosted server on any machine but this one. What it needs to
+start from the repository alone, a compose file and migrations, does not exist yet.
+
 **Step 5 - HTML + dogfooding.**
 Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use
 the tool on FlowCode itself and one external repo; fix performance (lazy levels), layout

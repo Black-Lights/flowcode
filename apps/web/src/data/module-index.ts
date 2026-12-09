@@ -74,15 +74,35 @@ const dataIoModules: ModuleDefinition[] = [
       out('df', 'DataFrame', 'dataframe', 'Resulting pandas DataFrame'),
     ],
     defaultParameters: [
-      param('filepath', 'File Path', 'file_picker', true, 'Select workspace file or enter path', ''),
+      param(
+        'filepath',
+        'File Path',
+        'file_picker',
+        true,
+        'Select workspace file or enter path',
+        '',
+      ),
       param('encoding', 'Encoding', 'select', false, 'File encoding', 'utf-8', [
         'utf-8',
         'latin-1',
         'ascii',
         'utf-16',
       ]),
-      { ...param('skip-rows', 'Skip Rows', 'number', false, 'Number of rows to skip at start', 0), pythonName: 'skiprows' },
-      { ...param('na-values', 'NA Values', 'string', false, 'Additional strings to recognize as NA', ''), pythonName: 'na_values' },
+      {
+        ...param('skip-rows', 'Skip Rows', 'number', false, 'Number of rows to skip at start', 0),
+        pythonName: 'skiprows',
+      },
+      {
+        ...param(
+          'na-values',
+          'NA Values',
+          'string',
+          false,
+          'Additional strings to recognize as NA',
+          '',
+        ),
+        pythonName: 'na_values',
+      },
     ],
     tags: ['csv', 'read', 'import', 'file', 'pandas'],
     popularity: 1,
@@ -100,7 +120,14 @@ const dataIoModules: ModuleDefinition[] = [
       out('df', 'DataFrame', 'dataframe', 'Resulting pandas DataFrame'),
     ],
     defaultParameters: [
-      param('filepath', 'File Path', 'file_picker', true, 'Select workspace file or enter path', ''),
+      param(
+        'filepath',
+        'File Path',
+        'file_picker',
+        true,
+        'Select workspace file or enter path',
+        '',
+      ),
     ],
     tags: ['excel', 'xlsx', 'read', 'import', 'pandas'],
     popularity: 5,
@@ -118,7 +145,14 @@ const dataIoModules: ModuleDefinition[] = [
       out('df', 'DataFrame', 'dataframe', 'Resulting pandas DataFrame'),
     ],
     defaultParameters: [
-      param('filepath', 'File Path', 'file_picker', true, 'Select workspace file or enter path', ''),
+      param(
+        'filepath',
+        'File Path',
+        'file_picker',
+        true,
+        'Select workspace file or enter path',
+        '',
+      ),
     ],
     tags: ['json', 'read', 'import', 'pandas'],
     popularity: 12,
@@ -150,7 +184,14 @@ const dataIoModules: ModuleDefinition[] = [
       out('filepath-out', 'File Path', 'file', 'Path to the written file'),
     ],
     defaultParameters: [
-      param('filepath', 'Output Path', 'file_picker', true, 'Output file path', '/workspace/output/result.csv'),
+      param(
+        'filepath',
+        'Output Path',
+        'file_picker',
+        true,
+        'Output file path',
+        '/workspace/output/result.csv',
+      ),
       param('index', 'Write Index', 'boolean', false, 'Whether to include row index', false),
       param('encoding', 'Encoding', 'select', false, 'File encoding', 'utf-8', [
         'utf-8',
@@ -335,14 +376,18 @@ const dataTransformModules: ModuleDefinition[] = [
       out('result', 'Result', 'dataframe', 'Transformed DataFrame'),
     ],
     defaultParameters: [
-      param(
-        'lambda',
-        'Lambda Expression',
-        'code',
-        false,
-        'Python lambda or function body',
-        'lambda x: x',
-      ),
+      {
+        // `lambda` is a reserved word in Python; the keyword of `DataFrame.apply` is `func`.
+        ...param(
+          'lambda',
+          'Lambda Expression',
+          'code',
+          false,
+          'Python lambda or function body',
+          'lambda x: x',
+        ),
+        pythonName: 'func',
+      },
       param('result-type', 'Result Type', 'select', false, 'Type of result', '', [
         'expand',
         'reduce',

@@ -77,6 +77,25 @@ describe('execution-store', () => {
     expect(useExecutionStore.getState().blockStatuses['n2']).toBe(BLOCK_STATUS.DONE);
   });
 
+  it('completeExecution with an exit code other than 0 marks no block as done', () => {
+    useExecutionStore.getState().startExecution('exec_f', RUN_MODE.ALL, ['n1', 'n2']);
+    useExecutionStore.getState().setBlockStatus('n1', 'done');
+    useExecutionStore.getState().completeExecution(800, 1);
+
+    const s = useExecutionStore.getState();
+    expect(s.isRunning).toBe(false);
+    expect(s.durationMs).toBe(800);
+    expect(s.exitCode).toBe(1);
+    expect(s.blockStatuses).toEqual({ n1: 'done', n2: 'idle' });
+
+    // The next run starts clean.
+    useExecutionStore.getState().startExecution('exec_g', RUN_MODE.ALL, ['n1']);
+    expect(useExecutionStore.getState().exitCode).toBeNull();
+    useExecutionStore.getState().completeExecution(500);
+    expect(useExecutionStore.getState().exitCode).toBe(0);
+    expect(useExecutionStore.getState().blockStatuses).toEqual({ n1: 'done' });
+  });
+
   it('failExecution sets error and stops running', () => {
     useExecutionStore.getState().startExecution('exec_6', RUN_MODE.ALL, ['n1']);
     useExecutionStore.getState().failExecution('Container timeout');

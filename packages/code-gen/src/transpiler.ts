@@ -1,5 +1,5 @@
 import { resolvePackageDependencies, topologicalSort } from '@flowcode/graph-engine';
-import type { FlowEdge, FlowGraph, FlowNode } from '@flowcode/types';
+import type { FlowEdge, FlowGraph, FlowNode, Parameter } from '@flowcode/types';
 
 import { resolveImports } from './imports';
 import { escapeKeyword, extractBaseName, generateVariableName } from './naming';
@@ -256,7 +256,9 @@ const generateNodeCode = (
 
   // First, add connected input ports as positional/keyword args
   for (const port of inputPorts) {
-    const connectedVar = inputMap.get(port.id);
+    // A wire names its end by the handle of the canvas, `<node>-input-<port>` (the form
+    // the graph engine validates), or, in a graph written by hand, by the bare port id.
+    const connectedVar = inputMap.get(`${node.id}-input-${port.id}`) ?? inputMap.get(port.id);
     if (connectedVar) {
       inputArgs.push(connectedVar);
     } else if (port.required && port.defaultValue !== undefined) {
@@ -273,10 +275,12 @@ const generateNodeCode = (
         // filepath is always the first positional argument (not named)
         positionalParamArgs.push(formatPythonValue(param.value));
       } else {
-        // Use explicit pythonName if provided, then name, then id (kebab→snake)
-        const pyName = (param as { pythonName?: string }).pythonName
-          ?? (param.name.replace(/-/g, '_') || param.id.replace(/-/g, '_'));
-        paramArgs.push(`${pyName}=${formatPythonValue(param.value)}`);
+        // A `code` parameter holds Python, a lambda for one: written as it is, not quoted.
+        const value =
+          param.type === 'code' && typeof param.value === 'string'
+            ? param.value.trim()
+            : formatPythonValue(param.value);
+        paramArgs.push(`${pythonKeyword(param)}=${value}`);
       }
     }
   }
@@ -305,6 +309,35 @@ const generateNodeCode = (
   }
 
   return { code: `${comment}\n${statement}` };
+};
+
+const PYTHON_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** How a keyword argument is written in Python: lower case with underscores. */
+const SNAKE_NAME = /^[a-z_][a-z0-9_]*$/;
+
+/**
+ * The Python keyword a parameter is passed as.
+ *
+ * 1. `pythonName`, when the block gives one.
+ * 2. `name`, when it is written like a keyword (`filepath_or_buffer`): blocks made by hand
+ *    or by the AI name their parameters that way.
+ * 3. Otherwise `name` is a label for people ("Write Index"), and the keyword is the id
+ *    with dashes as underscores (`skip-rows` gives `skip_rows`), as the module library
+ *    defines its parameters.
+ * 4. A label with an id that is no Python name either becomes a name by force, so that
+ *    the generated file is at least valid Python.
+ */
+const pythonKeyword = (param: Parameter): string => {
+  if (param.pythonName !== undefined && param.pythonName !== '') return param.pythonName;
+  if (SNAKE_NAME.test(param.name)) return param.name;
+  const fromId = param.id.replace(/-/g, '_');
+  if (PYTHON_NAME.test(fromId)) return fromId;
+  const forced = param.name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return /^[a-z_]/.test(forced) ? forced : `p_${forced}`;
 };
 
 /**

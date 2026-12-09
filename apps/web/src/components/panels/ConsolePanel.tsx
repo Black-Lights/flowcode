@@ -26,6 +26,7 @@ export const ConsolePanel = ({ className = '' }: ConsolePanelProps) => {
   const isRunning = useExecutionStore((s) => s.isRunning);
   const error = useExecutionStore((s) => s.error);
   const durationMs = useExecutionStore((s) => s.durationMs);
+  const exitCode = useExecutionStore((s) => s.exitCode);
   const clearOutput = useExecutionStore((s) => s.clearOutput);
   const scrollRef = useRef<HTMLDivElement>(null);
   const isAutoScroll = useRef(true);
@@ -54,9 +55,14 @@ export const ConsolePanel = ({ className = '' }: ConsolePanelProps) => {
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium text-primary">Console</span>
           {isRunning && <span className="text-xs text-green-400 animate-pulse">● Running</span>}
-          {durationMs !== null && !isRunning && (
+          {durationMs !== null && !isRunning && (exitCode === null || exitCode === 0) && (
             <span className="text-xs text-secondary">
               Completed in {(durationMs / 1000).toFixed(2)}s
+            </span>
+          )}
+          {durationMs !== null && !isRunning && exitCode !== null && exitCode !== 0 && (
+            <span className="text-xs text-red-400">
+              Failed after {(durationMs / 1000).toFixed(2)}s, exit code {exitCode}
             </span>
           )}
         </div>

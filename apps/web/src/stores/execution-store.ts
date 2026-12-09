@@ -51,6 +51,8 @@ interface ExecutionState {
   readonly blockStatuses: Readonly<BlockStatusRecord>;
   readonly error: string | null;
   readonly durationMs: number | null;
+  /** How the last run ended: 0 when the pipeline ran through, null before any run ended. */
+  readonly exitCode: number | null;
 
   readonly startExecution: (
     executionId: string,
@@ -59,7 +61,7 @@ interface ExecutionState {
   ) => void;
   readonly appendOutput: (text: string, stream: 'stdout' | 'stderr') => void;
   readonly setBlockStatus: (nodeId: string, status: BlockStatus) => void;
-  readonly completeExecution: (durationMs: number) => void;
+  readonly completeExecution: (durationMs: number, exitCode?: number) => void;
   readonly failExecution: (error: string) => void;
   readonly stopExecution: () => void;
   readonly clearOutput: () => void;
@@ -78,6 +80,7 @@ export const useExecutionStore = create<ExecutionState>()(
     blockStatuses: {} as BlockStatusRecord,
     error: null,
     durationMs: null,
+    exitCode: null,
 
     startExecution: (executionId, runMode, nodeIds) => {
       set((state) => {
@@ -87,6 +90,7 @@ export const useExecutionStore = create<ExecutionState>()(
         state.output = [];
         state.error = null;
         state.durationMs = null;
+        state.exitCode = null;
         const statuses: BlockStatusRecord = {};
         for (const id of nodeIds) {
           statuses[id] = BLOCK_STATUS.PENDING;
@@ -111,14 +115,18 @@ export const useExecutionStore = create<ExecutionState>()(
       });
     },
 
-    completeExecution: (durationMs) => {
+    completeExecution: (durationMs, exitCode = 0) => {
       set((state) => {
         state.isRunning = false;
         state.durationMs = durationMs;
+        state.exitCode = exitCode;
+        // A run that ended with an error did not finish its blocks, and nothing says which
+        // one stopped it: they get no mark, where a tick would say "done".
+        const ended = exitCode === 0 ? BLOCK_STATUS.DONE : BLOCK_STATUS.IDLE;
         for (const id of Object.keys(state.blockStatuses)) {
           const current = state.blockStatuses[id];
           if (current === BLOCK_STATUS.PENDING || current === BLOCK_STATUS.RUNNING) {
-            (state.blockStatuses as BlockStatusRecord)[id] = BLOCK_STATUS.DONE;
+            (state.blockStatuses as BlockStatusRecord)[id] = ended;
           }
         }
       });

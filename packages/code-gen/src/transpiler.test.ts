@@ -301,6 +301,113 @@ describe('transpileGraph', () => {
 //  generateRequirementsTxt
 // ============================================================
 
+describe('transpileGraph on a graph built in the canvas', () => {
+  // The canvas names the ends of a wire by handle (`<node>-input-<port>`), and the module
+  // library gives a parameter a label for people and an id that is the Python keyword.
+  const param = (
+    id: string,
+    name: string,
+    value: unknown,
+    pythonName?: string,
+  ): FlowNode['data']['parameters'][number] => ({
+    id,
+    name,
+    type: 'string',
+    value,
+    description: '',
+    required: false,
+    ...(pythonName === undefined ? {} : { pythonName }),
+  });
+  const port = (
+    id: string,
+    direction: 'input' | 'output',
+    required = false,
+  ): FlowNode['data']['ports'][number] => ({
+    id,
+    label: id,
+    direction,
+    dataType: 'dataframe',
+    required,
+    description: '',
+  });
+
+  const read = makeNode('node_a', 'pandas.read_csv', {
+    label: 'Read CSV',
+    ports: [port('filepath', 'input', true), port('df', 'output')],
+    parameters: [
+      param('filepath', 'File Path', '/workspace/data/measurements.csv'),
+      param('encoding', 'Encoding', 'utf-8'),
+      param('skip-rows', 'Skip Rows', 0, 'skiprows'),
+      param('na-values', 'NA Values', '', 'na_values'),
+    ],
+  });
+  const write = makeNode('node_b', 'pandas.DataFrame.to_csv', {
+    label: 'Write CSV',
+    ports: [port('df', 'input', true), port('filepath-out', 'output')],
+    parameters: [
+      param('filepath', 'Output Path', '/workspace/output/result.csv'),
+      param('index', 'Write Index', false),
+      param('encoding', 'Encoding', 'utf-8'),
+      param('sep', 'Separator', ','),
+    ],
+  });
+  const wire = makeEdge('node_a', 'node_b', 'node_a-output-df', 'node_b-input-df');
+
+  it('should pass a parameter by its Python keyword, not by its label', () => {
+    const { code } = transpileGraph(makeGraph([read], []));
+
+    expect(code).toContain(
+      'pd.read_csv("/workspace/data/measurements.csv", encoding="utf-8", skiprows=0)',
+    );
+    expect(code).not.toContain('Encoding=');
+  });
+
+  it('should call a method on the block wired to it', () => {
+    const { code } = transpileGraph(makeGraph([read, write], [wire]));
+
+    expect(code).toMatch(
+      /= (\w+)\.to_csv\("\/workspace\/output\/result\.csv", index=False, encoding="utf-8", sep=","\)/,
+    );
+    const variable = /^(\w+) = pd\.read_csv/m.exec(code)?.[1];
+    expect(variable).toBeDefined();
+    expect(code).toContain(`= ${String(variable)}.to_csv(`);
+    expect(code).not.toContain('pd.to_csv');
+  });
+
+  it('should still read a wire that names the bare port, and a keyword-like name', () => {
+    const byHand = makeNode('n2', 'pandas.DataFrame.head', {
+      ports: [port('in_0', 'input', true), port('out_0', 'output')],
+      parameters: [param('p1', 'n', 3)],
+    });
+    const { code } = transpileGraph(
+      makeGraph([makeNode('n1', 'pandas.read_csv'), byHand], [makeEdge('n1', 'n2')]),
+    );
+
+    expect(code).toMatch(/= \w+\.head\(n=3\)/);
+  });
+
+  it('should write a code parameter as Python, not as a string', () => {
+    const apply = makeNode('node_b', 'pandas.DataFrame.apply', {
+      ports: [port('df', 'input', true), port('result', 'output')],
+      parameters: [
+        { ...param('lambda', 'Lambda Expression', ' lambda x: x * 2 ', 'func'), type: 'code' },
+      ],
+    });
+    const { code } = transpileGraph(makeGraph([read, apply], [wire]));
+
+    expect(code).toMatch(/= \w+\.apply\(func=lambda x: x \* 2\)/);
+  });
+
+  it('should make a valid name of a label when the id is not one', () => {
+    const node = makeNode('n1', 'pandas.read_csv', {
+      parameters: [param('3d-mode', 'Use 3D Mode', true), param('9', '9 lives', 1)],
+    });
+    const { code } = transpileGraph(makeGraph([node], []));
+
+    expect(code).toContain('pd.read_csv(use_3d_mode=True, p_9_lives=1)');
+  });
+});
+
 describe('generateRequirementsTxt', () => {
   it('generates sorted package list', () => {
     expect(generateRequirementsTxt(['xgboost', 'pandas', 'numpy'])).toBe(

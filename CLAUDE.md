@@ -37,6 +37,19 @@ tree was dirty with 13 files, and the README still advertised 2B as "Next". That
 4. `pnpm lint` passes with no errors (checked 2026-12-08). Nine `no-non-null-assertion`
    warnings remain in `packages/agentic`: `pattern-extractor.ts`, `pattern-extractor.test.ts`
    and `planner.test.ts`.
+5. **The hosted server cannot be started from the repository alone** (release check,
+   2026-12-09, on `feat/code-canvas`). There is no compose file and no `prisma/migrations`
+   folder: the check created a Postgres and an S3 store by hand and made the tables with
+   `prisma db push`. Sign-in is GitHub or Google only. "Continue as Dev User" is a user of
+   the browser alone, so the server answers 401 to it for quota, files and run.
+6. **The pipeline builder had never run a pipeline built in its own canvas.** The transpiler
+   looked a wire up by bare port id while the canvas names it `<node>-input-<port>`, and it
+   passed a parameter by its label (`Write Index=False`). `e2e-demo.ts` passed because its
+   graph is written by hand. Fixed on `feat/code-canvas` (2026-12-09) and run in the
+   browser: Read CSV → Write CSV, exit code 0. Only that chain was run. The other 49 blocks
+   of the library produce Python that parses, and whether each runs is not checked. A block
+   such as Sort Values has a required input (the column) that can only be wired, not typed.
+   `main` still has both defects.
 
 ## Working rules
 
@@ -105,7 +118,8 @@ cache on disk and the incremental cross-file pass, the neutral dark theme, bound
 HTML and CSS, saving a built pipeline into the open project, and the `flowcode <folder>`
 command with `AGENTS.md`. Open: the rest of Step 5 (dogfooding), then the list under
 "After MVP" in the plan.
-The branch has 1,755 tests (types 131, indexer 340, api 308, web 476, the rest unchanged);
+The branch has 1,761 tests (types 131, indexer 340, api 308, web 477, code-gen 95, the rest
+unchanged);
 `main` is still at 1,015.
 
 **For code-structure questions about this repository, use `flowcode query` first** (since
