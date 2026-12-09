@@ -26,6 +26,8 @@ export {
   getImporters,
   getImports,
   getOutline,
+  getUsers,
+  getUses,
   resolveNodeRef,
   searchNodes,
   splitName,

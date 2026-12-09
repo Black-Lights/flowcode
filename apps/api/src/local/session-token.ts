@@ -4,6 +4,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { SESSION_TOKEN_PROTOCOL_PREFIX } from '@flowcode/types';
 
+import { isWebAppRequest } from './web-app';
+
 /**
  * The origin guard keeps other web pages out. It cannot keep out another program on this
  * machine: the loopback address is shared by every user and process, and a program sends
@@ -77,12 +79,16 @@ function isPreflight(request: FastifyRequest): boolean {
 /**
  * Creates a Fastify `onRequest` hook that answers 401 to a request without the session
  * token. It runs after the origin guard, for HTTP requests and WebSocket upgrades alike.
+ *
+ * Two kinds of request pass without the token: a CORS preflight, and a read of the web
+ * app's own files (a path outside `/api/`), which hold no project data. A page has to be
+ * loaded before it can carry a token.
  * @param token - The token of this server run.
  * @returns The hook.
  */
 export function createTokenGuard(token: string) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    if (isPreflight(request)) return;
+    if (isPreflight(request) || isWebAppRequest(request)) return;
     if (tokensMatch(readRequestToken(request.headers), token)) return;
     request.log.warn({ url: request.url }, 'Request refused: no session token');
     await reply.status(401).send({

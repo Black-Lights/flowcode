@@ -152,6 +152,27 @@ describe('flowcode query', () => {
     );
   });
 
+  it('should list who uses a node as a value, and what a node uses', async () => {
+    const users = await run(['query', 'users', 'pricing.py::TAX']);
+    expect(users.code).toBe(0);
+    expect(users.stdout).toBe(
+      [
+        'Users of py:shop/pricing.py::TAX as a value (1)',
+        '  py:shop/pricing.py::total_price.with_tax  exact      L10',
+        '',
+      ].join('\n'),
+    );
+
+    const uses = await run(['query', 'uses', 'total_price.with_tax', '--json']);
+    expect(parse(uses)).toMatchObject({
+      node: 'py:shop/pricing.py::total_price.with_tax',
+      uses: [{ id: 'py:shop/pricing.py::TAX', confidence: 'exact', lines: [10] }],
+    });
+
+    const none = await run(['query', 'users', 'Cart.total']);
+    expect(none.stdout).toContain('as a value: none');
+  });
+
   it('should mark heuristic callers and name the inner node on a deep query', async () => {
     const result = await run(['query', 'callers', 'shop/cart.py::Cart', '--deep']);
 
@@ -407,6 +428,7 @@ describe('flowcode errors', () => {
     [['query'], 'query needs a kind'],
     [['query', 'bogus', 'x'], 'Unknown query: bogus'],
     [['query', 'callers'], 'query callers takes one node'],
+    [['query', 'users'], 'query users takes one node'],
     [['query', 'level'], 'query level takes one node'],
     [['query', 'path', 'main.py'], 'query path takes two nodes'],
     [['query', 'find', 'x', '--kind', 'statement'], '--kind must be one of'],

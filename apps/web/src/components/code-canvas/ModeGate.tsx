@@ -234,15 +234,21 @@ const ServerNotRunning = ({ onCheck }: { readonly onCheck: () => void }) => {
         {local ? (
           <>
             <p className="mt-3 text-[16px] text-cc-ink">
-              This page is the interface only. It asks a server on this machine, on port 3001, for
-              the project, and nothing answers there.
+              This page is the interface only. It asks a server on this machine for the project, and
+              nothing answers.
             </p>
             <p className="mt-4 text-[16px] text-cc-ink">
-              To open a folder as a code canvas, run this in the FlowCode repository and open the
-              link it prints:
+              To open a folder as a code canvas, run this in a terminal and open the link it prints:
             </p>
             <code className={`mt-2 text-[16px] text-cc-ink ${COMMAND}`}>
-              pnpm canvas &lt;folder&gt;
+              flowcode &lt;folder&gt;
+            </code>
+            <p className="mt-4 text-[16px] text-cc-ink">
+              Where the <code>flowcode</code> command is not installed yet, run it from the FlowCode
+              repository:
+            </p>
+            <code className={`mt-2 text-[16px] text-cc-ink ${COMMAND}`}>
+              node bin/flowcode.mjs &lt;folder&gt;
             </code>
             <p className="mt-4 text-[16px] text-cc-ink">
               For the pipeline builder with accounts, start the hosted server instead. It needs its

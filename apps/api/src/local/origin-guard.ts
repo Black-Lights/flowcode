@@ -1,5 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { isWebAppRequest } from './web-app';
+
 /**
  * Local mode has no accounts, so the only thing between a web page and the user's source
  * code is where the request comes from. This guard lets a request through only when it
@@ -32,15 +34,22 @@ type HeaderValue = string | string[] | undefined;
  * 2. A request with an `Origin` header must come from the web app's origin.
  * 3. A request with no `Origin` is refused when the browser says another site made it
  *    (`Sec-Fetch-Site`). Programs that are not browsers send neither header and pass.
+ *    One request another site may make: opening the web app's page in a tab of its own,
+ *    as a link in a chat or a web terminal does. The page holds no project data, and it
+ *    is not given to a frame or as a script of another page.
  *
  * @param headers - The request headers, with lower-case names.
  * @param options - The web app's origins.
+ * @param request - The method and URL, to know a request for the web app's page.
  * @returns Whether the request is allowed, and why not.
  */
 export function checkRequestOrigin(
   headers: Record<string, HeaderValue>,
   options: OriginGuardOptions,
+  request?: Pick<FastifyRequest, 'method' | 'url'>,
 ): OriginVerdict {
+  // The headers are passed on, so that an upgrade to a socket is never taken for a page.
+  const asked = request ? { method: request.method, url: request.url, headers } : undefined;
   const host = first(headers['host']);
   if (host === undefined || !LOOPBACK_HOSTS.has(hostName(host))) {
     return { allowed: false, reason: 'The Host header does not name this machine' };
@@ -56,7 +65,12 @@ export function checkRequestOrigin(
 
   const site = first(headers['sec-fetch-site'])?.toLowerCase();
   if (site !== undefined && !OWN_FETCH_SITES.has(site)) {
-    return { allowed: false, reason: 'The request was made by another site' };
+    const opensPage =
+      asked !== undefined &&
+      isWebAppRequest(asked) &&
+      first(headers['sec-fetch-mode'])?.toLowerCase() === 'navigate' &&
+      first(headers['sec-fetch-dest'])?.toLowerCase() === 'document';
+    if (!opensPage) return { allowed: false, reason: 'The request was made by another site' };
   }
   return { allowed: true };
 }
@@ -68,7 +82,7 @@ export function checkRequestOrigin(
  */
 export function createOriginGuard(options: OriginGuardOptions) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const verdict = checkRequestOrigin(request.headers, options);
+    const verdict = checkRequestOrigin(request.headers, options, request);
     if (verdict.allowed) return;
     request.log.warn({ url: request.url, reason: verdict.reason }, 'Request refused');
     await reply.status(403).send({

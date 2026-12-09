@@ -77,8 +77,9 @@ export const ExportDialog = ({ open, onClose }: ExportDialogProps) => {
       },
     };
 
-    const apiUrl =
-      (import.meta.env.VITE_FLOWCODE_API_URL as string | undefined) ?? 'http://localhost:3001';
+    // The address of the page's own server unless another is configured: the dev server
+    // passes /api on, and `flowcode <folder>` serves the page and the API from one port.
+    const apiUrl = (import.meta.env.VITE_FLOWCODE_API_URL as string | undefined) ?? '';
 
     void (async () => {
       try {

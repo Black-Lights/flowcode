@@ -195,6 +195,19 @@ export function getCallees(index: GraphIndex, id: string, options: DeepOption = 
 }
 
 /**
+ * The nodes that use a node as a value without calling it: they store it in a table, pass
+ * it as an argument or assign it. A function that nothing calls is often reached this way.
+ */
+export function getUsers(index: GraphIndex, id: string, options: DeepOption = {}): EdgeHit[] {
+  return incomingHits(index, id, 'references', options);
+}
+
+/** The nodes a node uses as values without calling them. */
+export function getUses(index: GraphIndex, id: string, options: DeepOption = {}): EdgeHit[] {
+  return outgoingHits(index, id, 'references', options);
+}
+
+/**
  * What a node imports. Imports belong to files: for a class or function this reports its
  * file's imports, and for a folder the imports that leave the folder.
  */

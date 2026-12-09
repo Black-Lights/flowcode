@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { APP_MODE, LOCAL_WS_PROTOCOL, SESSION_TOKEN_HASH_KEY } from '@flowcode/types';
 import type { CodeGraph, HealthStatus } from '@flowcode/types';
 
-import { PROJECT_ROOT_ENV, resolveTrustedOrigins } from '../config/mode';
+import { PROJECT_ROOT_ENV, TRUSTED_ORIGINS_ENV, resolveTrustedOrigins } from '../config/mode';
 import { createErrorHandler } from '../middleware/error-handler';
 import { registerCodeGenRoutes } from '../routes/code-gen';
 import { registerCodeGraphRoutes } from '../routes/code-graph';
@@ -28,6 +28,7 @@ import { createOriginGuard } from './origin-guard';
 import { createProjectWatcher } from './project-watcher';
 import type { ProjectWatcher } from './project-watcher';
 import { createSessionToken, createTokenGuard } from './session-token';
+import { hasWebApp, registerWebApp } from './web-app';
 
 const DEFAULT_PORT = 3001;
 
@@ -43,8 +44,13 @@ export interface LocalAppOptions {
   projectRoot: string;
   /** Origins the web app is served from. */
   allowedOrigins: readonly string[];
-  /** Turns request logging on. Off in tests. */
-  logger?: boolean;
+  /** Turns request logging on, or sets the level to log from. Off in tests. */
+  logger?: boolean | { level: string };
+  /**
+   * Folder of the built web app (`apps/web/dist`). When given, the server serves the app
+   * itself, so no second server is needed for the page.
+   */
+  webDir?: string;
   /** Builds the graph. Replaced in tests. */
   index?: (root: string) => Promise<CodeGraph>;
   /** The session token. A new random one is made when omitted; tests pass a fixed one. */
@@ -161,6 +167,8 @@ export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp>
   // no account and no AI, and saves the result into the open project.
   registerCodeGenRoutes(app);
   registerCodePipelineRoute(app, { root });
+  // Last, and for paths outside the API only: the page and its files.
+  if (options.webDir !== undefined) registerWebApp(app, options.webDir);
 
   // Saved positions follow nodes whose file was moved or renamed. This listener is added
   // before the change stream's, so a client that reloads a level finds them in place.
@@ -217,6 +225,12 @@ export function sessionLink(webOrigin: string, token: string): string {
   return `${webOrigin.replace(/\/+$/, '')}/#${SESSION_TOKEN_HASH_KEY}=${token}`;
 }
 
+/** Environment variable with the folder of the built web app to serve with the API. */
+export const WEB_DIR_ENV = 'FLOWCODE_WEB_DIR';
+
+/** Environment variable with the level to log from (`info` when unset). */
+export const LOG_LEVEL_ENV = 'FLOWCODE_LOG_LEVEL';
+
 /**
  * Starts local mode: resolves the project folder, builds the app and listens on the
  * loopback address.
@@ -227,13 +241,25 @@ export async function startLocalServer(options: StartLocalServerOptions): Promis
   const projectRoot = resolveProjectRoot(options);
   const port = Number(options.env['FLOWCODE_API_PORT']) || DEFAULT_PORT;
 
-  const allowedOrigins = resolveTrustedOrigins(options.env);
+  // With a built web app to serve, the page comes from this server itself and its origin
+  // is this server's. Without one, the page comes from the dev server.
+  const webDir = options.env[WEB_DIR_ENV];
+  const servesPage = webDir !== undefined && webDir !== '' && hasWebApp(webDir);
+  const ownOrigins = [`http://localhost:${String(port)}`, `http://127.0.0.1:${String(port)}`];
+  // The dev server's origin is trusted only when the page comes from it. With a page of
+  // its own the server trusts itself, and what the environment names besides.
+  const named = (options.env[TRUSTED_ORIGINS_ENV] ?? '').trim() !== '';
+  const allowedOrigins = servesPage
+    ? [...ownOrigins, ...(named ? resolveTrustedOrigins(options.env) : [])]
+    : resolveTrustedOrigins(options.env);
   const token = createSessionToken();
-  const { app } = await buildLocalApp({
+  const level = options.env[LOG_LEVEL_ENV];
+  const { app, graph } = await buildLocalApp({
     projectRoot,
     allowedOrigins,
     token,
-    logger: true,
+    logger: level === undefined || level === '' ? true : { level },
+    ...(servesPage ? { webDir } : {}),
     watch: true,
     cache: true,
     // Programs run in the terminal, a coding agent for one, can ask this server about the
@@ -247,6 +273,18 @@ export async function startLocalServer(options: StartLocalServerOptions): Promis
   });
   await app.listen({ port, host: LOOPBACK_ADDRESS });
   app.log.info(`FlowCode local mode: serving ${projectRoot}`);
+  // When the request log is turned down, the one line a person waits for is still said.
+  if (level !== undefined && level !== '' && level !== 'info') {
+    process.stdout.write(`Indexing ${projectRoot}\n`);
+    void graph.reindex().then(() => {
+      const status = graph.getStatus();
+      process.stdout.write(
+        status.error === null
+          ? `Indexed ${String(status.summary?.files ?? 0)} files in ${String(status.durationMs ?? 0)} ms\n`
+          : `Indexing failed: ${status.error}\n`,
+      );
+    });
+  }
   // Ctrl+C closes the app first: the shell is ended and the fact cache is written.
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {

@@ -23,6 +23,8 @@ import {
   getImporters,
   getImports,
   getOutline,
+  getUsers,
+  getUses,
   resolveNodeRef,
   summarizeGraph,
 } from '../graph/query';
@@ -55,6 +57,9 @@ Index:
 Query (what):
   callers <node>       who calls it
   callees <node>       what it calls
+  users <node>         who uses it as a value without calling it (stores it in a
+                       table, passes it as an argument, assigns it)
+  uses <node>          what it uses as values without calling them
   imports <node>       what its file imports
   importers <node>     which files import its file
   outline <node>       the tree below it        [--depth <n>]
@@ -73,7 +78,7 @@ Query (what):
 Options:
   --root <folder>   project to index for a query (default: current folder)
   --graph <file>    query a graph saved with "index --out" instead of indexing again
-  --deep            callers/callees: include everything inside the node
+  --deep            callers/callees/users/uses: include everything inside the node
                     (the default for a file or folder)
   --json            machine-readable output
   -h, --help        show this help
@@ -237,6 +242,22 @@ function answer(index: GraphIndex, what: string, refs: readonly string[], flags:
           callees: hits.map((hit) => hitData(hit, node.id)),
           callStats: node.callStats,
         },
+      };
+    }
+    case 'users': {
+      const node = one();
+      const hits = getUsers(index, node.id, deep);
+      return {
+        text: formatHits(`Users of ${node.id} as a value`, hits, node.id),
+        data: { node: node.id, users: hits.map((hit) => hitData(hit, node.id)) },
+      };
+    }
+    case 'uses': {
+      const node = one();
+      const hits = getUses(index, node.id, deep);
+      return {
+        text: formatHits(`${node.id} uses as values`, hits, node.id),
+        data: { node: node.id, uses: hits.map((hit) => hitData(hit, node.id)) },
       };
     }
     case 'imports': {

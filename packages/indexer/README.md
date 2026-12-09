@@ -19,6 +19,8 @@ pnpm flowcode index <folder> --out graph.json
 
 pnpm flowcode query callers <node> --root <folder>
 pnpm flowcode query callees <node>
+pnpm flowcode query users <node>             # who uses it as a value without calling it
+pnpm flowcode query uses <node>              # what it uses as values
 pnpm flowcode query imports <node>
 pnpm flowcode query importers <node>
 pnpm flowcode query outline <node> [--depth n]
@@ -31,6 +33,10 @@ pnpm flowcode query path <from> <to>
 pnpm flowcode query find <text> [--kind class] [--limit n]
 pnpm flowcode query stats
 ```
+
+`flowcode <folder>` (the launcher in `bin/flowcode.mjs` at the root, on the PATH after
+`npm link`) opens a folder as a canvas, and passes `index` and `query` to this command line,
+so the commands above work from any folder as `flowcode query ...`.
 
 `pnpm flowcode` runs the TypeScript source through `tsx`. `pnpm --filter @flowcode/indexer build`
 also bundles `dist/cli.js`, which is the package's `flowcode` bin.

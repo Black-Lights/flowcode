@@ -502,6 +502,24 @@ _Status: done 2026-12-09 on `feat/code-canvas`._
   the pipeline is in the code canvas at once. Running a pipeline and the AI features still
   need the hosted server.
 
+**One command and the agents' guide (2026-12-09).**
+
+- **`flowcode <folder>`** (`bin/flowcode.mjs`, on the PATH after `npm link` in this
+  repository) builds what is not built, starts one server on the first free port from 3001
+  and prints the link. The local server serves the built page itself
+  (`local/web-app.ts`), so the page and the API have one origin and no dev server is
+  needed. The page's own files are given without the session token, since a page has to
+  load before it can carry one; they hold no project data. Everything under `/api/` and
+  every WebSocket still needs the token, the origin guard still runs first, and with a
+  page of its own the server no longer trusts the dev server's origin. Another site may
+  open the page in a tab (a link in a chat), but not in a frame and not as a script.
+  `flowcode index` and `flowcode query` are passed to the indexer's command line.
+- **`AGENTS.md`** at the root: the rule to query before reading files, how to start the
+  canvas, the query commands, the ID format, and the two variables an agent finds in the
+  canvas terminal.
+- **`flowcode query users|uses`**: the `references` edges on the command line. Until
+  now only the canvas showed who uses a function as a value.
+
 **Step 5 - HTML + dogfooding.**
 Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use
 the tool on FlowCode itself and one external repo; fix performance (lazy levels), layout

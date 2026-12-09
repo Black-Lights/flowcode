@@ -99,9 +99,13 @@ Progress on `feat/code-canvas`: Step 0 (Graphify), Step 1 (Python indexer,
 `packages/indexer`, `pnpm flowcode index|query`), Step 2 (local mode and the drill-down
 canvas), the UI pass (`docs/CODE_CANVAS_DESIGN.md`), Step 3 (JS/TS indexing) and the
 large-level work (search, filter, list view, virtual groups) done 2026-12-08; Step 4
-(session token, live updates, editing, terminal) done 2026-12-09. Open: the first Step 2
-follow-up in the plan (boundary pins for edges that leave a level), then Step 5.
-The branch has 1,592 tests (types 131, indexer 265, api 278, web 418, the rest unchanged);
+(session token, live updates, editing, terminal) done 2026-12-09. Also done 2026-12-09:
+terminal usability, `references` edges and `variable` blocks, sub-project scopes, the fact
+cache on disk and the incremental cross-file pass, the neutral dark theme, boundary pins,
+HTML and CSS, saving a built pipeline into the open project, and the `flowcode <folder>`
+command with `AGENTS.md`. Open: the rest of Step 5 (dogfooding), then the list under
+"After MVP" in the plan.
+The branch has 1,755 tests (types 131, indexer 340, api 308, web 476, the rest unchanged);
 `main` is still at 1,015.
 
 **For code-structure questions about this repository, use `flowcode query` first** (since
@@ -115,11 +119,25 @@ pnpm -s flowcode query callees "level-layout.ts::computeLevelLayout" --graph .fl
 pnpm -s flowcode query outline apps/web/src/lib/level-layout.ts --graph .flowcode/self-graph.json
 ```
 
+`query users <node>` lists who uses a function, class or variable as a value without
+calling it (a table of handlers, a callback); check it as well as `callers` before removing
+anything. `AGENTS.md` has the whole list of commands and the ID format.
+
 It answers who calls what, what a file defines and imports, and the path between two nodes.
 It does not follow a function passed by reference or the type of a local value. Graphify
 stays as the fallback, and for questions about documents.
 
-Running the code canvas on a project (Python, JavaScript or TypeScript; `.` opens FlowCode itself):
+Running the code canvas on a project (Python, JavaScript, TypeScript, HTML; `.` opens the
+folder you are in):
+
+```bash
+flowcode <folder>             # from any folder: builds if needed, one server, prints the link
+```
+
+`flowcode` is `bin/flowcode.mjs`, put on the PATH by `npm link` in this repository (undo:
+`npm unlink -g flowcode`). It serves the built page and the API from one port, the first
+free one from 3001. It serves the last build, so for work on FlowCode itself use the two
+development servers, which reload on change:
 
 ```bash
 pnpm --filter @flowcode/types build && pnpm --filter @flowcode/indexer build
@@ -127,7 +145,7 @@ pnpm canvas <folder>          # API in local mode on 127.0.0.1:3001, indexes at 
 pnpm --filter web dev         # UI on http://localhost:5173
 ```
 
-`pnpm canvas` prints a link that ends in `#token=...`. Open the canvas through that link:
+Both commands print a link that ends in `#token=...`. Open the canvas through that link:
 the server answers only requests that carry the token of its current run. Never paste the
 token into a file that is committed.
 
@@ -136,7 +154,9 @@ storage code: `apps/api/src/index.ts` picks `local/local-server.ts` or `cloud-se
 It has no accounts, so it binds to loopback, refuses requests that do not come from the
 web app (`local/origin-guard.ts`) and requires a per-session token on every HTTP request
 and WebSocket (`local/session-token.ts`). Register any new route after those two guards,
-and register the WebSocket plugin before them (see the note in `local-server.ts`).
+and register the WebSocket plugin before them (see the note in `local-server.ts`). The one
+thing served without the token is the built page's own files (`local/web-app.ts`): a plain
+GET outside `/api/`, never a WebSocket upgrade. Keep project data out of that path.
 
 ## graphify
 
