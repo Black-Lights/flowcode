@@ -15,7 +15,12 @@ interface BreadcrumbsProps {
   readonly crumbs: readonly LevelCrumb[];
 }
 
-const SYMBOL_KINDS: ReadonlySet<LevelNodeKind> = new Set(['class', 'function', 'method']);
+const SYMBOL_KINDS: ReadonlySet<LevelNodeKind> = new Set([
+  'class',
+  'function',
+  'method',
+  'variable',
+]);
 
 /**
  * The separator written before a crumb. It is the one a node ID uses at that place:

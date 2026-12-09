@@ -237,6 +237,35 @@ Checked in Chrome on Windows, both themes: the session link page, a save, a conf
 change marks at three levels, the terminal. Not checked: a touch screen, a screen reader,
 other browsers, the terminal with a full-screen program such as an editor inside it.
 
+## 6c. Variables and uses (added 2026-12-09)
+
+Two things joined the drawing: a module-level variable as a block, and the `references`
+edge (a name used as a value without being called). Sources looked up first:
+
+| Source                                                                                                                                                                                                                                                        | What was taken                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Flowchart symbols of ISO 5807: [Lucid's symbol reference](https://lucid.co/lucidchart/flowchart-symbols), [ISO catalogue entry](https://www.iso.org/standard/11955.html)                                                                                      | The "internal storage" symbol, a rectangle with one line inside its left edge and one under its top edge, stands for data held in memory. The standard's own text was not read; the meaning is the vendor's. |
+| Line types of ISO 128: [ISO 128-20 sample](https://cdn.standards.iteh.ai/samples/1408/f62555427b87436eafe1e6abc5271860/ISO-128-20-1996.pdf), [IS 10714-21, the same text as an Indian standard](https://law.resource.org/pub/in/bis/S01/is.10714.21.2001.pdf) | Line type 04 is the long-dashed dotted line; its narrow form is the line for centre lines and reference lines.                                                                                               |
+
+- **A variable is the internal-storage symbol, drawn lower and thinner than a function.**
+  The block keeps the cell every block has (the layout depends on one size), and its outline
+  takes the middle 56 px of it with a 1 px line. It has two lines of text: the name in the
+  code face at normal weight, then "variable", its annotated type and one count. A file
+  usually has more variables than a reader wants to look at, so they must not compete with
+  the functions; a registry still stands out because of the wires that meet at it.
+- **A use is a chain line.** A wire whose edges are all `references` is drawn long dash,
+  dot, in ink, with the open arrowhead of a dependency. A drawing uses that line for a
+  reference line, which is what the edge is. It does not collide with "dashed means
+  guessed": a guess is short even dashes in pencil, and a guessed use (one that went
+  through a guessed import) is a chain line in pencil. A wire that mixes calls and uses is
+  drawn by its most common kind, as before.
+- **The legend names both** in words: "variable or constant of a module" and "references:
+  used as a value, not called".
+
+Rejected: a parallelogram (the flowchart symbol for input and output, which a constant is
+not); a cylinder (a database); a smaller cell for variables, which every layout routine
+would have to learn; a second colour for uses.
+
 ## 7. Motion
 
 One movement: when a level opens, the view glides to it in 220 ms. It shows where the new

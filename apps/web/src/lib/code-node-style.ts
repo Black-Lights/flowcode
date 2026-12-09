@@ -14,6 +14,7 @@ export const NODE_KIND_WORD: Record<LevelNodeKind, string> = {
   class: 'class',
   function: 'function',
   method: 'method',
+  variable: 'variable',
   group: 'group',
 };
 
@@ -38,7 +39,29 @@ export const EDGE_KIND_HEAD: Record<CodeEdgeKind, EdgeHead> = {
 };
 
 /** Edge kinds the legend lists: the ones the indexer emits today. */
-export const LEGEND_EDGE_KINDS: readonly CodeEdgeKind[] = ['calls', 'imports', 'inherits'];
+export const LEGEND_EDGE_KINDS: readonly CodeEdgeKind[] = [
+  'calls',
+  'imports',
+  'inherits',
+  'references',
+];
+
+/** What the legend says about an edge kind, when the kind's own word is not enough. */
+export const EDGE_KIND_NOTE: Partial<Record<CodeEdgeKind, string>> = {
+  references: 'references: used as a value, not called',
+};
+
+/**
+ * Whether a wire stands for uses only: every edge behind it is a `references` edge. Such
+ * a wire is drawn as a chain line (long dash, dot), the line a drawing uses for a
+ * reference line, so that "is used by" is not read as "is called by".
+ */
+export function isReferenceWire(kinds: Partial<Record<CodeEdgeKind, number>>): boolean {
+  const present = (Object.entries(kinds) as [CodeEdgeKind, number][]).filter(
+    ([, count]) => count > 0,
+  );
+  return present.length > 0 && present.every(([kind]) => kind === 'references');
+}
 
 /** Kinds that can appear as a block, in the order the legend lists them. */
 export const LEGEND_NODE_KINDS: readonly LevelNodeKind[] = [
@@ -46,6 +69,7 @@ export const LEGEND_NODE_KINDS: readonly LevelNodeKind[] = [
   'file',
   'class',
   'function',
+  'variable',
   'group',
 ];
 
@@ -57,6 +81,7 @@ const CHILD_NOUN: Record<LevelNodeKind, [singular: string, plural: string]> = {
   class: ['member', 'members'],
   function: ['nested definition', 'nested definitions'],
   method: ['nested definition', 'nested definitions'],
+  variable: ['item', 'items'],
   group: ['block', 'blocks'],
 };
 

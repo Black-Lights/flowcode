@@ -10,7 +10,7 @@ import type {
 } from '@flowcode/types';
 
 import type { LevelFilter } from './block-filter';
-import { EDGE_KIND_HEAD, formatCount } from './code-node-style';
+import { EDGE_KIND_HEAD, formatCount, isReferenceWire } from './code-node-style';
 import type { EdgeHead } from './code-node-style';
 import { BLOCK_HEIGHT, BLOCK_WIDTH, wiresToDraw } from './level-layout';
 
@@ -33,6 +33,8 @@ export interface LiftedEdgeData extends Record<string, unknown> {
   edge: LiftedEdge;
   /** True when no underlying edge is exact: drawn dashed, in pencil. */
   heuristic: boolean;
+  /** True when every underlying edge is a use, not a call: drawn as a chain line. */
+  reference: boolean;
   /** Arrowhead shape, from the kind most of the underlying edges have. */
   head: EdgeHead;
   strokeWidth: number;
@@ -188,6 +190,7 @@ export function toFlowEdges(
     data: {
       edge,
       heuristic: isHeuristicLiftedEdge(edge),
+      reference: isReferenceWire(edge.kinds),
       head: EDGE_KIND_HEAD[dominantKind(edge)],
       strokeWidth: edgeStrokeWidth(edge.count),
       ...describeEdge(edge),

@@ -8,7 +8,15 @@ import {
 } from '@flowcode/types';
 
 import { filterLevel } from './block-filter';
-import { describeChildren, formatCount, formatLocation } from './code-node-style';
+import {
+  LEGEND_EDGE_KINDS,
+  LEGEND_NODE_KINDS,
+  NODE_KIND_WORD,
+  describeChildren,
+  formatCount,
+  formatLocation,
+  isReferenceWire,
+} from './code-node-style';
 import {
   describeCalls,
   describeEdge,
@@ -197,5 +205,43 @@ describe('describeChildren', () => {
     expect(formatLocation('src/app.py', 12, 12)).toBe('src/app.py:12');
     expect(formatLocation('src/app.py')).toBe('src/app.py');
     expect(formatLocation('')).toBe('.');
+  });
+});
+
+describe('reference wires', () => {
+  it('should be a chain line only when every edge behind the wire is a use', () => {
+    expect(isReferenceWire({ references: 3 })).toBe(true);
+    expect(isReferenceWire({ references: 2, calls: 0 })).toBe(true);
+    expect(isReferenceWire({ references: 2, calls: 1 })).toBe(false);
+    expect(isReferenceWire({ calls: 4 })).toBe(false);
+    expect(isReferenceWire({})).toBe(false);
+  });
+
+  it('should mark the wire of a level and give it the open head of a dependency', () => {
+    const view = createTestLevelView();
+    const [first, second] = view.blocks;
+    if (!first || !second) throw new Error('The test level needs two blocks');
+    const edges = toFlowEdges({
+      ...view,
+      edges: [
+        createTestLiftedEdge({
+          id: 'uses',
+          source: first.node.id,
+          target: second.node.id,
+          count: 2,
+          exact: 2,
+          heuristic: 0,
+          kinds: { references: 2 },
+        }),
+      ],
+    });
+
+    expect(edges[0]?.data).toMatchObject({ reference: true, heuristic: false, head: 'open' });
+  });
+
+  it('should name a variable as a kind of block', () => {
+    expect(NODE_KIND_WORD.variable).toBe('variable');
+    expect(LEGEND_NODE_KINDS).toContain('variable');
+    expect(LEGEND_EDGE_KINDS).toContain('references');
   });
 });

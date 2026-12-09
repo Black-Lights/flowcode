@@ -2,6 +2,7 @@ import type { LevelNodeKind } from '@flowcode/types';
 
 import {
   EDGE_KIND_HEAD,
+  EDGE_KIND_NOTE,
   LEGEND_EDGE_KINDS,
   LEGEND_NODE_KINDS,
   NODE_KIND_WORD,
@@ -15,6 +16,7 @@ const COLUMN = 'grid grid-cols-[auto_1fr] content-start items-center gap-x-2.5 g
 /** Kinds whose legend entry says more than the kind's word. */
 const LEGEND_LABEL: Partial<Record<LevelNodeKind, string>> = {
   function: 'function or method',
+  variable: 'variable or constant of a module',
   group: 'group: made by this view, not in the code',
 };
 
@@ -53,8 +55,12 @@ export const CanvasLegend = ({ open, onToggle }: CanvasLegendProps) => {
             <Wire guessed head={null} />
           </LegendRow>
           {LEGEND_EDGE_KINDS.map((kind) => (
-            <LegendRow key={kind} label={kind}>
-              <Wire guessed={false} head={wireHeadId(EDGE_KIND_HEAD[kind], false)} />
+            <LegendRow key={kind} label={EDGE_KIND_NOTE[kind] ?? kind}>
+              <Wire
+                guessed={false}
+                reference={kind === 'references'}
+                head={wireHeadId(EDGE_KIND_HEAD[kind], false)}
+              />
             </LegendRow>
           ))}
           <LegendRow label="changed on disk, not looked at yet">
@@ -81,12 +87,21 @@ const LegendRow = ({
   </>
 );
 
-const Wire = ({ guessed, head }: { readonly guessed: boolean; readonly head: string | null }) => (
+const Wire = ({
+  guessed,
+  head,
+  reference = false,
+}: {
+  readonly guessed: boolean;
+  readonly head: string | null;
+  readonly reference?: boolean;
+}) => (
   <svg aria-hidden width="44" height="14" viewBox="0 0 44 14">
     <path
       d="M 1 7 H 42"
       className="cc-wire"
       data-guessed={guessed}
+      data-reference={reference}
       strokeWidth="1.6"
       {...(head === null ? {} : { markerEnd: `url(#${head})` })}
     />

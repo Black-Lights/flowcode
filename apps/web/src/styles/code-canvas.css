@@ -103,6 +103,13 @@
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
 }
+/* A variable is drawn in a thinner line than a block of code. */
+.cc-block-outline[data-light='true'] {
+  stroke-width: 1;
+}
+.cc-block-detail[data-light='true'] {
+  stroke-width: 0.75;
+}
 .cc-block:hover .cc-block-outline {
   stroke-width: 2.25;
 }
@@ -142,6 +149,11 @@
 .cc-wire[data-guessed='true'] {
   stroke: var(--cc-pencil);
   stroke-dasharray: 7 5;
+}
+/* A wire that stands for uses only, not calls: a chain line (long dash, dot), the line a
+   drawing uses for a reference line. It keeps the colour its certainty gives it. */
+.cc-wire[data-reference='true'] {
+  stroke-dasharray: 11 3 1.5 3;
 }
 .cc-wire[data-dimmed='true'] {
   opacity: 0.16;

@@ -9,6 +9,10 @@ import type { LevelNodeKind } from '@flowcode/types';
  * - class: the UML class box, with a rule under the name compartment
  * - function and method: the flowchart "predefined process" (ISO 5807), a rectangle with
  *   a second vertical line inside each end, which stands for a routine defined elsewhere
+ * - variable: the flowchart "internal storage" symbol, a rectangle with one line inside
+ *   its left edge and one under its top edge, which stands for data held in memory. It is
+ *   drawn lower and in a thinner line than a function: a variable is a thing code reads,
+ *   and a level usually has more of them than a reader wants to look at
  * - group: a frame in a long-dash, short-dash line, the way a circuit diagram marks parts
  *   that belong together without being one component. A group is made by the view and is
  *   not in the code, so its outline is the one that is not a solid line.
@@ -25,11 +29,16 @@ const B = HEIGHT - 1;
 /** Height of the folder tab and of the file's folded corner, in the 248 by 96 box. */
 export const SHAPE_INSET = { FOLDER_TAB: 12, CLASS_RULE: 42 } as const;
 
+/** Where the lower outline of a variable sits in the 248 by 96 box. */
+export const VARIABLE_BOX = { TOP: 20, BOTTOM: 76, RULE: 28 } as const;
+
 interface ShapePaths {
   outline: string;
   detail?: string;
   /** Draw the outline as a boundary frame: long dash, short dash. */
   frame?: boolean;
+  /** Draw in a thinner line: a block that should not compete with the others. */
+  light?: boolean;
 }
 
 const SHAPES: Record<LevelNodeKind, ShapePaths> = {
@@ -54,6 +63,14 @@ const SHAPES: Record<LevelNodeKind, ShapePaths> = {
   method: {
     outline: `M 1 1 H ${String(R)} V ${String(B)} H 1 Z`,
     detail: `M 9 1 V ${String(B)} M ${String(R - 8)} 1 V ${String(B)}`,
+  },
+  variable: {
+    outline:
+      `M 1 ${String(VARIABLE_BOX.TOP)} H ${String(R)} V ${String(VARIABLE_BOX.BOTTOM)} ` + `H 1 Z`,
+    detail:
+      `M 9 ${String(VARIABLE_BOX.TOP)} V ${String(VARIABLE_BOX.BOTTOM)} ` +
+      `M 1 ${String(VARIABLE_BOX.RULE)} H ${String(R)}`,
+    light: true,
   },
   group: { outline: `M 1 1 H ${String(R)} V ${String(B)} H 1 Z`, frame: true },
 };
@@ -114,8 +131,15 @@ export const BlockShape = ({ kind, className }: BlockShapeProps) => {
       viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
       preserveAspectRatio="none"
     >
-      <path className="cc-block-outline" data-frame={shape.frame === true} d={shape.outline} />
-      {shape.detail !== undefined && <path className="cc-block-detail" d={shape.detail} />}
+      <path
+        className="cc-block-outline"
+        data-frame={shape.frame === true}
+        data-light={shape.light === true}
+        d={shape.outline}
+      />
+      {shape.detail !== undefined && (
+        <path className="cc-block-detail" data-light={shape.light === true} d={shape.detail} />
+      )}
     </svg>
   );
 };

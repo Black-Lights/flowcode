@@ -11,7 +11,7 @@ import { wireHeadId } from './WireHeads';
  * One lifted edge, drawn as a wire: straight runs with right-angle corners, as on a
  * schematic. It is inked when at least one graph edge behind it is exact and pencilled,
  * with dashes, when all are name matches. Its width follows the count and its arrowhead
- * the most common kind.
+ * the most common kind. A wire that stands for uses only (`references`) is a chain line.
  *
  * A wire follows the route the layout computed. When there is none (a level the user
  * arranged, a grid, a guess between two blocks of one layer) it runs from block to block.
@@ -55,6 +55,7 @@ export const LiftedEdgeView = memo(
           d={path}
           className="cc-wire"
           data-guessed={data.heuristic}
+          data-reference={data.reference}
           data-dimmed={data.dimmed}
           strokeWidth={data.strokeWidth}
           markerEnd={`url(#${wireHeadId(data.head, data.heuristic)})`}
