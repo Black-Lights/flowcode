@@ -335,6 +335,25 @@ terminal is opened. Not checked: a level with more than eight outside blocks a s
 real project in the browser (covered by a unit test), pins in the groups view, a touch
 screen.
 
+## 6e. The pipeline builder in local mode (added 2026-12-09)
+
+The pipeline builder is the older half of FlowCode and has its own look, a single dark
+theme that this standard would not pass. It is not redrawn here: the two canvases become
+one when the statement-level view exists (the plan, section 8), and redrawing the builder
+before that would be work thrown away. What was added to it for local mode follows the
+builder's own controls, so that it does not look like a foreign part:
+
+- **"Pipeline builder" in the header of the code canvas, "Code canvas" in the builder's
+  toolbar.** Two plain links between the two views (`#/pipeline` and `#/code/...`), so
+  the browser's back button works between them.
+- **"Save to project"** in the builder's toolbar, in local mode only. It says in its
+  tooltip which file it writes. After a save the toolbar names the file and links to it in
+  the code canvas. When the file was changed by hand since it was generated, nothing is
+  written and the toolbar asks, in place, with two buttons that say what each does
+  ("Replace it", "Keep it"). There is no dialog.
+- These controls are 12 px, under the standard's 14 px floor, because every control of
+  that toolbar is. They go when the builder is redrawn.
+
 ## 7. Motion
 
 One movement: when a level opens, the view glides to it in 220 ms. It shows where the new

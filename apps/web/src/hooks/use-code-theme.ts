@@ -40,6 +40,14 @@ export const useCodeTheme = (): CodeTheme => {
     };
   }, []);
 
+  // The page is given its theme before the first paint (index.html). Say it again when
+  // the canvas mounts, so that what the control shows and what the page wears agree even
+  // if the stored choice changed while another view was open.
+  useEffect(() => {
+    applyThemeChoice(choice, document.documentElement, storage());
+    // Only on mount: later changes go through `setChoice`.
+  }, []);
+
   const setChoice = useCallback((next: ThemeChoice) => {
     applyThemeChoice(next, document.documentElement, storage());
     setChoiceState(next);

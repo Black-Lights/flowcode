@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useExecution } from '../../hooks/use-execution';
 import { useUndoRedo } from '../../hooks/use-undo-redo';
+import { isLocalMode } from '../../lib/local-mode';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { RUN_MODE } from '../../stores/execution-store';
 import { useHistoryStore } from '../../stores/history-store';
@@ -10,6 +11,7 @@ import { AgentButton } from '../agent/AgentButton';
 import { ExportDialog } from '../dialogs/ExportDialog';
 
 import { QuotaBar } from './QuotaBar';
+import { SaveToProject } from './SaveToProject';
 
 // ============================================================
 //  Props
@@ -119,7 +121,9 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
             ref={nameInputRef}
             type="text"
             value={nameDraft}
-            onChange={(e) => { setNameDraft(e.target.value); }}
+            onChange={(e) => {
+              setNameDraft(e.target.value);
+            }}
             onBlur={handleNameCommit}
             onKeyDown={handleNameKeyDown}
             className="rounded border border-accent bg-surface px-1 text-xs text-primary outline-none"
@@ -227,6 +231,20 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
         >
           Export
         </button>
+        {/* Local mode: the server serves an open project folder, and the pipeline can be
+            saved into it. The code canvas of that project is one link away. */}
+        {isLocalMode() && (
+          <>
+            <SaveToProject />
+            <a
+              href="#/code/project%3A."
+              className="rounded-md bg-surface-secondary px-2 py-1 text-xs text-secondary hover:bg-surface-tertiary"
+              title="Back to the code of the open project"
+            >
+              Code canvas
+            </a>
+          </>
+        )}
         <AgentButton />
         <QuotaBar />
         {onOpenSettings && (
@@ -236,7 +254,13 @@ export const CanvasToolbar = ({ className = '', onOpenSettings }: CanvasToolbarP
             className="rounded-md bg-surface-secondary p-1.5 text-secondary hover:bg-surface-tertiary hover:text-primary"
             title="Settings"
           >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
               <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
               <circle cx="12" cy="12" r="3" />
             </svg>

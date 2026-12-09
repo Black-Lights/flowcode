@@ -1,4 +1,4 @@
-import { FlowCodeError, SOURCE_CONFLICT } from '@flowcode/types';
+import { FlowCodeError, PIPELINE_EXISTS, SOURCE_CONFLICT } from '@flowcode/types';
 import type { SourceConflict } from '@flowcode/types';
 
 /** Thrown when the graph is asked for before the first index has finished. */
@@ -45,6 +45,23 @@ export class SourceWriteError extends FlowCodeError {
   constructor(message: string, context?: Record<string, unknown>) {
     super(message, 'INVALID_SOURCE', context);
     this.name = 'SourceWriteError';
+  }
+}
+
+/**
+ * Thrown when saving a pipeline would replace a file of the same name whose content is
+ * different: it may have been edited by hand since it was generated.
+ */
+export class PipelineExistsError extends FlowCodeError {
+  constructor(path: string) {
+    super(
+      `${path} exists and differs from what would be saved; nothing was written`,
+      PIPELINE_EXISTS,
+      {
+        path,
+      },
+    );
+    this.name = 'PipelineExistsError';
   }
 }
 

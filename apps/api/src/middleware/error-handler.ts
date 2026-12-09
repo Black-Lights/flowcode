@@ -27,6 +27,7 @@ const ERROR_STATUS_MAP: ReadonlyMap<string, number> = new Map([
   ['SOURCE_UNAVAILABLE', 404],
   ['INVALID_LAYOUT', 400],
   ['SOURCE_CONFLICT', 409],
+  ['PIPELINE_EXISTS', 409],
   ['INVALID_SOURCE', 400],
 ]);
 

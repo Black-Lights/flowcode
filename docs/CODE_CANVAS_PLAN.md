@@ -488,6 +488,20 @@ _Status: done 2026-12-09 on `feat/code-canvas`._
   1.75 s to the new graph alone. The watcher's 120 ms wait for further events is in
   those numbers.
 
+**HTML and the join of the two modes (2026-12-09, from Step 5).**
+
+- **HTML.** An HTML file is a file block with `loads-script`, `loads-style` and `links-to`
+  edges to files of the project, and a CSS file is a file block with nothing inside.
+  Checked against parse5 on six projects: 181 pages, 15,498 elements that load or link, no
+  difference (`packages/indexer/scripts/README.md`).
+- **The cheap join.** In local mode the pipeline builder opens at `#/pipeline` with no
+  login, and "Save to project" writes `pipelines/<name>.py` and `pipelines/<name>.fc` into
+  the open folder (`POST /api/v1/pipelines`). The server generates the Python from the
+  blocks itself, the file name can only be a plain name inside `pipelines`, and a file
+  that was edited by hand is not replaced without asking. The watcher indexes the file, so
+  the pipeline is in the code canvas at once. Running a pipeline and the AI features still
+  need the hosted server.
+
 **Step 5 - HTML + dogfooding.**
 Add the HTML grammar and the HTML edges (`loads-script`, `loads-style`, `links-to`); use
 the tool on FlowCode itself and one external repo; fix performance (lazy levels), layout

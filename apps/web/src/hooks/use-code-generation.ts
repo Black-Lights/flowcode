@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 
 import type { FlowGraph } from '@flowcode/types';
 
+import { localFetch } from '../lib/local-mode';
+
 // ============================================================
 //  Types
 // ============================================================
@@ -44,7 +46,7 @@ export const useCodeGeneration = () => {
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
     try {
-      const response = await fetch('/api/v1/code/generate', {
+      const response = await localFetch('/api/v1/code/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

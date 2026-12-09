@@ -11,7 +11,9 @@ import type { CodeGraph, HealthStatus } from '@flowcode/types';
 
 import { PROJECT_ROOT_ENV, resolveTrustedOrigins } from '../config/mode';
 import { createErrorHandler } from '../middleware/error-handler';
+import { registerCodeGenRoutes } from '../routes/code-gen';
 import { registerCodeGraphRoutes } from '../routes/code-graph';
+import { registerCodePipelineRoute } from '../routes/code-pipelines';
 import { registerCodeTerminalRoute } from '../routes/code-terminal';
 import { registerCodeWatchRoute } from '../routes/code-watch';
 import { createCodeGraphService } from '../services/code-graph-service';
@@ -155,6 +157,10 @@ export async function buildLocalApp(options: LocalAppOptions): Promise<LocalApp>
     data: { status: 'ok', mode: APP_MODE.LOCAL },
   }));
   registerCodeGraphRoutes(app, { graph, layout });
+  // The pipeline canvas works in local mode too: it turns blocks into Python here, with
+  // no account and no AI, and saves the result into the open project.
+  registerCodeGenRoutes(app);
+  registerCodePipelineRoute(app, { root });
 
   // Saved positions follow nodes whose file was moved or renamed. This listener is added
   // before the change stream's, so a client that reloads a level finds them in place.

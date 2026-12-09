@@ -9,7 +9,14 @@ import { AppShell } from './components/layout/AppShell';
 export const App = () => {
   return (
     <ErrorBoundary label="FlowCode">
-      <ModeGate>
+      <ModeGate
+        // Local mode has no accounts: the pipeline canvas opens without a login there.
+        pipelineCanvas={
+          <ReactFlowProvider>
+            <AppShell />
+          </ReactFlowProvider>
+        }
+      >
         <AuthGuard fallback={<LoginPage />}>
           <ReactFlowProvider>
             <AppShell />

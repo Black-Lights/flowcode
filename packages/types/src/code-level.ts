@@ -18,6 +18,8 @@ import type {
   EdgeConfidence,
   SourceRange,
 } from './code-graph';
+import { FlowGraphSchema } from './graph';
+import type { FlowGraph } from './graph';
 
 // ============================================================
 //  Const Objects (Not Enums!)
@@ -697,3 +699,64 @@ export function isLevelView(data: unknown): data is LevelView {
 export function isLayoutSidecar(data: unknown): data is LayoutSidecar {
   return LayoutSidecarSchema.safeParse(data).success;
 }
+
+// ============================================================
+//  A built pipeline saved into the open project
+// ============================================================
+
+/** The folder of the project that pipelines built on the pipeline canvas are saved into. */
+export const PIPELINES_FOLDER = 'pipelines';
+
+/** Error code of a save that would replace a pipeline file with different content. */
+export const PIPELINE_EXISTS = 'PIPELINE_EXISTS';
+
+const MAX_PIPELINE_NAME = 64;
+
+/**
+ * The file name (without extension) a pipeline is saved under: lower case, with every
+ * run of other characters turned into one underscore. "Sales report (v2)" is
+ * `sales_report_v2`. A name with nothing usable in it is `pipeline`.
+ */
+export function pipelineFileName(name: string): string {
+  const safe = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, MAX_PIPELINE_NAME)
+    .replace(/_+$/g, '');
+  return safe === '' ? 'pipeline' : safe;
+}
+
+/** Body of `POST /api/v1/pipelines`. */
+export interface SavePipelineRequest {
+  /** The pipeline's name as the user wrote it. The file name is made from it. */
+  name: string;
+  graph: FlowGraph;
+  /** Replace a file of that name whose content differs. Without it such a save is refused. */
+  overwrite?: boolean;
+}
+
+/** Answer of `POST /api/v1/pipelines`. Paths are POSIX, relative to the project. */
+export interface SavePipelineResult {
+  /** The generated Python, e.g. `pipelines/sales_report.py`. */
+  path: string;
+  /** The pipeline as blocks, beside it, to open it on the pipeline canvas again. */
+  projectFile: string;
+  /** The node ID the Python file has in the code graph. */
+  nodeId: string;
+  /** True when a file of that name was there before. */
+  replaced: boolean;
+}
+
+export const SavePipelineRequestSchema = z.object({
+  name: z.string().min(1).max(200),
+  graph: FlowGraphSchema,
+  overwrite: z.boolean().optional(),
+});
+
+export const SavePipelineResultSchema = z.object({
+  path: z.string().min(1),
+  projectFile: z.string().min(1),
+  nodeId: z.string().min(1),
+  replaced: z.boolean(),
+});

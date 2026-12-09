@@ -13,6 +13,7 @@ import { useSplitSize } from '../../hooks/use-split-size';
 import { useWatch } from '../../hooks/use-watch';
 import { THEME_CHOICE } from '../../lib/code-theme';
 import type { ThemeChoice } from '../../lib/code-theme';
+import { PIPELINE_HASH } from '../../lib/local-mode';
 import {
   SPLIT,
   TERMINAL_DOCK,
@@ -172,6 +173,13 @@ export const CodeCanvasShell = () => {
         )}
 
         <div className="ml-auto flex shrink-0 items-center gap-3">
+          <a
+            href={PIPELINE_HASH}
+            className={BUTTON}
+            title="Build a pipeline from blocks and save it into this project as pipelines/<name>.py"
+          >
+            Pipeline builder
+          </a>
           <button
             type="button"
             className={`${BUTTON} flex items-center gap-2`}

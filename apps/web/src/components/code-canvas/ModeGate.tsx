@@ -6,6 +6,7 @@ import type { AppMode } from '@flowcode/types';
 import { CodeApiError, SESSION_TOKEN_REQUIRED, createCodeApi } from '../../lib/code-api';
 import type { CodeApi } from '../../lib/code-api';
 import { MODE_STORAGE_KEY } from '../../lib/code-theme';
+import { isPipelineHash } from '../../lib/local-mode';
 import { forgetSessionToken, takeTokenFromAddress } from '../../lib/session-token';
 
 import { BUTTON } from './controls';
@@ -22,6 +23,11 @@ const CodeCanvasShell = lazy(() =>
 interface ModeGateProps {
   /** The hosted app: login and the pipeline builder. */
   readonly children: React.ReactNode;
+  /**
+   * The pipeline builder as local mode shows it, at `#/pipeline`: with no login, working
+   * on the open project folder.
+   */
+  readonly pipelineCanvas?: React.ReactNode;
 }
 
 /**
@@ -89,8 +95,19 @@ export async function askServer(api: Pick<CodeApi, 'getHealth'> = createCodeApi(
  * arrives in the link the server prints; it is taken from the address here, before the
  * first request.
  */
-export const ModeGate = ({ children }: ModeGateProps) => {
+export const ModeGate = ({ children, pipelineCanvas }: ModeGateProps) => {
   const [gate, setGate] = useState<Gate>(GATE.ASKING);
+  // In local mode the address says which of the two canvases is open.
+  const [onPipeline, setOnPipeline] = useState(() => isPipelineHash(window.location.hash));
+  useEffect(() => {
+    const onHashChange = (): void => {
+      setOnPipeline(isPipelineHash(window.location.hash));
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, []);
   const askAgain = useRef<() => void>(() => undefined);
 
   // A page that found no server asks again by itself, while its tab is on screen, and
@@ -148,6 +165,7 @@ export const ModeGate = ({ children }: ModeGateProps) => {
       />
     );
   }
+  if (onPipeline && pipelineCanvas !== undefined) return <>{pipelineCanvas}</>;
   return (
     <Suspense
       fallback={

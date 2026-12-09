@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { FlowGraph } from '@flowcode/types';
 
+import { localFetch } from '../../lib/local-mode';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { useProjectStore } from '../../stores/project-store';
 
@@ -81,7 +82,7 @@ export const ExportDialog = ({ open, onClose }: ExportDialogProps) => {
 
     void (async () => {
       try {
-        const response = await fetch(`${apiUrl}/api/v1/code/export`, {
+        const response = await localFetch(`${apiUrl}/api/v1/code/export`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ graph }),
